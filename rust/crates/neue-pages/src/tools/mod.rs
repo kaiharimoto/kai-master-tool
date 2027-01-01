@@ -262,6 +262,16 @@ pub struct Caller {
 }
 
 impl Caller {
+    /// The deck of its own that whoever asks keeps to, whatever is open: a campaign's unit's, its swarm's, a study's.
+    pub(crate) fn own_deck(&self) -> Option<String> {
+        let unit = self.agent.as_ref().and_then(|agent| agent.unit.as_ref()).map(|unit| unit.deck().to_string());
+        let study = || self.study.as_ref().map(|study| study.deck.clone());
+        let own = unit.or_else(|| self.about.as_ref().map(|(deck, _)| deck.clone())).or_else(study);
+        own.filter(|deck| !neue_core::kotlin::is_blank(deck))
+    }
+}
+
+impl Caller {
     /// What the call is held to, where it is Claude at the desk who makes it.
     fn law(&self) -> Option<Rc<dyn Law>> {
         self.operator.as_ref().map(|o| o.law.clone())

@@ -120,13 +120,15 @@ struct Bench {
 type Asks = (Option<AiConnection>, Option<(String, String)>);
 
 impl Bench {
-    fn of(app: &mut App, within: Within, (connection, crew): Asks) -> Result<Self, String> {
+    fn of(app: &mut App, (within, own): (Within, Option<String>), (connection, crew): Asks) -> Result<Self, String> {
         let shelf = Shelf::new(app.folder.clone().ok_or(NO_FOLDER)?);
         // It asks for no lists where nothing may be reached.
         let host = on_worlds(app, |w, app| {
             w.kept_lists = within.kept_lists;
+            w.goes_by(own);
             let host = w.host_now(app);
             w.kept_lists = false;
+            w.goes_by(None);
             host
         });
         let host: neue_script::Host = Arc::new(CardsAndDecks(host));
@@ -170,7 +172,7 @@ pub(crate) struct Sorts(Bench);
 
 impl Sorts {
     pub(crate) fn of(app: &mut App) -> Result<Self, String> {
-        Bench::of(app, Within::default(), (None, None)).map(Self)
+        Bench::of(app, (Within::default(), None), (None, None)).map(Self)
     }
 
     /// `classify(deck, name, hands)`.
@@ -197,7 +199,7 @@ fn called(at: &mut Desk<'_>, name: &str, i: &Object) -> Result<Reply, String> {
     let deck = named.map(String::from).or_else(|| at.app.builder.deck_id.clone()).ok_or(UNSAVED)?;
     let own = at.caller.agent.as_ref().and_then(|agent| agent.connection.clone());
     let connection = own.or_else(|| at.talk.run_connection.clone()).or_else(|| at.prefs().connection().cloned());
-    let within = at.caller.within;
+    let (within, own_deck) = (at.caller.within, at.caller.own_deck());
     let crew = super::helpers::crew_of(at);
     let app = &mut *at.app;
     let (package, args) = (string("name"), string("args"));
@@ -214,11 +216,11 @@ fn called(at: &mut Desk<'_>, name: &str, i: &Object) -> Result<Reply, String> {
         let author = connection.as_ref().map(|c| c.model.clone()).unwrap_or_default();
         let (kind, summary, example) = (string("kind"), string("summary"), string("example"));
         let of = Proposed { name: package, kind, summary, main, tests, example, author };
-        let bench = Bench::of(app, within, (connection, crew))?;
+        let bench = Bench::of(app, (within, own_deck), (connection, crew))?;
         let made = move |ending: &Ending| bench.with(ending, |library| library.propose(&deck, of));
         return Ok(apart(app, "a package judged", made, |_, said| said.into()));
     }
-    let bench = Bench::of(app, within, (connection, crew))?;
+    let bench = Bench::of(app, (within, own_deck), (connection, crew))?;
     Ok(match name {
         "code_run" => {
             let ran = move |ending: &Ending| bench.with(ending, |library| library.run(&deck, &package, &args));
@@ -357,7 +359,7 @@ pub fn agent_role(
     by: Asks,
 ) -> Result<impl FnOnce(&Ending) -> Result<AgentRole, String> + Send + 'static, String> {
     let name = kotlin::trim(role.strip_prefix(agent_recipe::PREFIX).unwrap_or(role)).to_string();
-    let (deck, bench) = (deck.to_string(), Bench::of(app, Within::default(), by)?);
+    let (deck, bench) = (deck.to_string(), Bench::of(app, (Within::default(), None), by)?);
     Ok(move |ending: &Ending| {
         let r = bench.with(ending, |library| library.ran(&deck, &name, "{}", true))?;
         if r.p.kind != "agent" {
@@ -372,11 +374,17 @@ pub fn agent_role(
 pub(crate) struct DeckCode {
     shelf: Option<Shelf>,
     deck: RefCell<Option<String>>,
+    /// One that is gone by in place of the open one.
+    own: RefCell<Option<String>>,
 }
 
 impl DeckCode {
     pub(crate) fn of(app: &App) -> Self {
-        Self { shelf: app.folder.clone().map(Shelf::new), deck: RefCell::new(app.builder.deck_id.clone()) }
+        Self {
+            shelf: app.folder.clone().map(Shelf::new),
+            deck: RefCell::new(app.builder.deck_id.clone()),
+            own: RefCell::default(),
+        }
     }
 }
 
@@ -386,9 +394,14 @@ impl WorldMount for DeckCode {
     }
 
     fn follow(&self, app: &App) {
-        if *self.deck.borrow() != app.builder.deck_id {
-            self.deck.borrow_mut().clone_from(&app.builder.deck_id);
+        let of = self.own.borrow().clone().or_else(|| app.builder.deck_id.clone());
+        if *self.deck.borrow() != of {
+            *self.deck.borrow_mut() = of;
         }
+    }
+
+    fn keeps_to(&self, deck: Option<&str>) {
+        *self.own.borrow_mut() = deck.map(String::from);
     }
 
     fn dir(&self) -> String {

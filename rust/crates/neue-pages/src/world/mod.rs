@@ -175,6 +175,8 @@ pub struct Worlds {
     pub library: Library,
     /// What runs now may not have the banlists read again.
     pub(crate) kept_lists: bool,
+    /// The deck what runs now takes for the open one, where it keeps to one of its own.
+    own_deck: Option<String>,
     disk: WorldFiles,
     running: Option<Running>,
     typing: Option<Typing>,
@@ -313,6 +315,7 @@ impl Worlds {
             chosen_in_menu: None,
             library: Library::new(app.folder.clone()),
             kept_lists: false,
+            own_deck: None,
             disk: WorldFiles::new(app.folder.clone()),
             running: None,
             typing: None,
@@ -1143,6 +1146,12 @@ impl Worlds {
         scope.starts_with(world::SCOPE_WEB).then(|| "web".to_string())
     }
 
+    /// What runs from now on takes `deck` for the open one, and the code let in for it for the deck's; none is the builder's again.
+    pub(crate) fn goes_by(&mut self, deck: Option<String>) {
+        self.mounts.iter().for_each(|mount| mount.keeps_to(deck.as_deref()));
+        self.own_deck = deck;
+    }
+
     /// What the app's own folders let a script read.
     fn mounted(&self, app: &App) -> Vec<Mounted> {
         let of = |m: &dyn WorldMount| Mounted {
@@ -1161,6 +1170,11 @@ impl Worlds {
         let files = self.open.as_ref().map(|w| WorldFiles::files_folder(&w.id));
         let mounts = self.mounted(app);
         let known = self.library.ready.then(|| std::sync::Arc::clone(&self.library.catalog));
-        snapshot::take(app, &mut self.pool, Reaches { files, mounts, known }, self.kept_lists)
+        snapshot::take(
+            app,
+            &mut self.pool,
+            Reaches { files, mounts, known },
+            (self.kept_lists, self.own_deck.as_deref()),
+        )
     }
 }

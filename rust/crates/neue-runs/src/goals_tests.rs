@@ -25,7 +25,10 @@ use neue_pages::ai::{AiState, hands};
 use neue_pages::goals;
 use neue_pages::library;
 use neue_pages::operator::{self, AtDesk, View};
+use neue_pages::present::holder::Presentations;
+use neue_pages::shell::PageId;
 use neue_pages::tools::crews::{Crews as _, Wrote};
+use neue_pages::world::Worlds;
 
 use crate::crew_tools::Policy;
 use crate::crews::tests::{Room, Says};
@@ -418,7 +421,7 @@ fn a_swarm_on_another_deck_leaves_the_open_one_alone() {
 }
 
 fn leaves_the_open_one_alone(aside: bool, other: bool) {
-    const CALLS: [(&str, &str); 7] = [
+    const CALLS: [(&str, &str); 15] = [
         ("set_groups", r#"{"groups":[{"name":"Bells","cards":["Example Knight"]}]}"#),
         ("similar_cards", r#"{"group":"Nobody's"}"#),
         ("rename_deck", r#"{"name":"Stolen Name"}"#),
@@ -426,6 +429,14 @@ fn leaves_the_open_one_alone(aside: bool, other: bool) {
         ("match_request", "{}"),
         ("context_status", "{}"),
         ("similar_cards", r#"{"card":"Nobody"}"#),
+        ("train_tune", "{}"),
+        ("mapper_map", r#"{"deck_id":"Open"}"#),
+        ("run_instrument", r#"{"name":"composition"}"#),
+        ("world_new", r#"{"title":"Odds","scope":"open"}"#),
+        ("world_run", r#"{"code":"print('open: ' + ygo.deck().name)"}"#),
+        ("shootout_rubric", r#"{"action":"read"}"#),
+        ("shootout_whatif", r#"{"from":"Nobody"}"#),
+        ("present_edit", r#"{"ops":[{"action":"create"}]}"#),
     ];
     let gate = Gate::default();
     let opens = gate.clone();
@@ -452,6 +463,8 @@ fn leaves_the_open_one_alone(aside: bool, other: bool) {
         room.host.app.builder.deck_id = None;
         room.host.app.builder.name = "Glass Bells".into();
         library::save_builder(&mut room.host.app).expect("the other deck is kept");
+        room.host.app.go(PageId::Shootout, None);
+        room.ticks(100);
     }
     gate.0.store(true, Ordering::SeqCst);
     room.until("over", |room| room.runs.crews().budgeted(&talk).is_none().then_some(()));
@@ -459,12 +472,21 @@ fn leaves_the_open_one_alone(aside: bool, other: bool) {
     let kept: AiSession = neue_core::kotlinx::decode(&String::from_utf8_lossy(&text), &SESSION_JSON).expect("read");
     let said: Vec<String> = kept.turns.iter().flat_map(|t| t.tool_results()).map(|r| r.content.clone()).collect();
     assert_eq!(said.len(), CALLS.len(), "{said:?}");
-    let refused = said.iter().map(|said| said.contains("another than this swarm's, \u{201c}Paper Lanterns\u{201d}"));
-    let alone = [true, true, true, true, true, false, false].map(|alone| alone && other);
+    let refused = said.iter().map(|said| said.contains("is another than this swarm's, \u{201c}Paper Lanterns\u{201d}"));
+    let alone = [true, true, true, true, true, false, false, true, true, false, false, false, true, true, false]
+        .map(|alone| alone && other);
     assert_eq!(refused.collect::<Vec<_>>(), alone, "{said:?}");
     assert!(other || said[4].contains("Give a change"), "its own deck is no other to compare with: {}", said[4]);
     let guide = if aside { "The guide to Paper Lanterns (guide): 1" } else { "The guide to Stolen Name (guide): 1" };
     assert!(said[5].contains(guide) && !said[5].contains("Glass Bells"), "{}", said[5]);
+    // What the app's own studies and its scripts take for the open deck is its own, and so is the world it makes for it.
+    let name = if other { "Paper Lanterns" } else { "Stolen Name" };
+    assert!(said[9].contains(name) && !said[9].contains("Glass Bells"), "{}", said[9]);
+    assert!(said[11].contains(&format!("open: {name}")), "{}", said[11]);
+    let made = room.host.app.held::<Worlds>().and_then(|w| w.open.clone()).expect("a world");
+    assert_eq!(made.scope, Some(format!("deck:{mine}")));
+    let shown = room.host.app.held::<Presentations>().and_then(|p| p.open()?.deck.clone()).expect("a presentation");
+    assert_eq!(shown.deck_id.as_deref(), Some(&*mine), "{}", said[14]);
     if other {
         let app = &room.host.app;
         assert!(app.builder.named() == "Glass Bells" && app.builder.groups.groups.groups.is_empty());

@@ -104,7 +104,14 @@ impl SharedPool {
 }
 
 /// The app read now for a script of a world's.
-pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept: bool) -> Host {
+///
+/// `keeps_to` is the deck taken for the open one by whoever keeps to one; with that one gone none is open.
+pub(super) fn take(
+    app: &mut App,
+    pool: &mut SharedPool,
+    reaches: Reaches,
+    (kept, keeps_to): (bool, Option<&str>),
+) -> Host {
     // Where the outside is not allowed, a script reads the lists there are.
     for region in [Format::Tcg, Format::Ocg].into_iter().filter(|_| !kept) {
         if region == app.builder.format || app.held::<Banlists>().is_some_and(|b| b.of(region).is_some()) {
@@ -135,14 +142,19 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
     let logged = prep.map(|p| p.doc().games.iter().filter(|g| g.round.is_none()).cloned().collect::<Vec<_>>());
     let games =
         test_stats::mirrored(&net_match::as_told(logged.unwrap_or_default()), mine.as_deref(), &Vec::from_iter(own));
-    let open = (!b.deck.is_empty()).then(|| DeckEntry {
-        id: open_id,
+    let built = || DeckEntry {
+        id: open_id.clone(),
         name: b.name.clone(),
         deck: b.deck.clone(),
         created_at: 0,
         updated_at: 0,
         notes: String::new(),
-    });
+    };
+    // As the builder has it where that is the one: what is not saved yet too.
+    let open = match keeps_to.filter(|own| b.deck_id.as_deref() != Some(own)) {
+        Some(own) => stored.iter().find(|deck| deck.entry.id == own).map(|deck| deck.entry.clone()),
+        None => (!b.deck.is_empty()).then(built),
+    };
     Arc::new(WorldSnapshot {
         index: pool.of(&b.cards, b.loads),
         open,

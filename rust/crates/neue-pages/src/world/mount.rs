@@ -11,6 +11,9 @@ pub trait WorldMount {
     /// The app as it stands, before a world is used: a folder that goes with the deck on the builder follows it.
     fn follow(&self, _app: &App) {}
 
+    /// From now on `deck` is gone by in place of the one on the builder, by such a folder; none is the builder's again.
+    fn keeps_to(&self, _deck: Option<&str>) {}
+
     /// Where its files live, in the app's folder.
     fn dir(&self) -> String;
 

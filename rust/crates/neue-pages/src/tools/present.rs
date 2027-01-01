@@ -62,7 +62,17 @@ impl Group for PresentTools {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
         Some(match name {
             "present_state" => state(desk.app, i).unwrap_or_else(|why| Answer::fail(why).into()),
-            "present_edit" => edit(desk.app, tool_spec::objects(i, "ops").into_iter().cloned().collect()),
+            "present_edit" => {
+                let mut ops: Vec<Object> = tool_spec::objects(i, "ops").into_iter().cloned().collect();
+                // One that names no deck is of the deck that is open, and a swarm's of its own.
+                if let Some(own) = desk.caller.own_deck() {
+                    let begins = |op: &&mut Object| tool_spec::string(op, "action") == Some("create");
+                    for op in ops.iter_mut().filter(begins).filter(|op| tool_spec::string(op, "deck_id").is_none()) {
+                        op.put("deck_id", Element::string(own.as_str()));
+                    }
+                }
+                edit(desk.app, ops)
+            }
             "present_view" => view(desk, i.get("slide")).unwrap_or_else(|why| Answer::fail(why).into()),
             _ => return None,
         })

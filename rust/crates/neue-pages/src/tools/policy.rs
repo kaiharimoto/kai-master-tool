@@ -46,6 +46,7 @@ use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
 use crate::present::holder::Presentations;
 use crate::shell::{App, PageId};
+use crate::shootout::Shootouts;
 use crate::webs::Webs;
 use crate::world::Worlds;
 
@@ -1004,7 +1005,7 @@ impl Host {
 /// the person opens meanwhile.
 fn given_deck(spec: &ToolSpec, input: &mut Object, deck: &str) {
     let takes = matches!(spec.schema.get("properties"), Some(Element::Object(of)) if of.get("deck_id").is_some());
-    if takes && given(input, "deck_id").is_none_or(|d| d.is_empty() || d == "open") {
+    if takes && given(input, "deck_id").is_none_or(|d| d.is_empty() || kotlin::equals_ignore_case(d, "open")) {
         input.put("deck_id", Element::string(deck));
     }
 }
@@ -1037,16 +1038,30 @@ const OPEN_ALONE: &[&str] = &[
     "deck_ratios",
     "mapper_preset",
     "match_request",
+    "train_tune",
+    "train_pause",
 ];
+/// Those that take a deck and run on the open one alone: with it named they say to open it, which a swarm may not.
+const RUNS_ON_THE_OPEN: &[&str] = &["mapper_map", "train_start", "train_gate"];
+/// The Shootout's, which are of the deck on its page.
+const ON_THE_PAGE: &[&str] = &["shootout_results", "shootout_whatif", "shootout_rubric"];
 
 /// Why a swarm's call would be about the deck the person has open, and not about its own: it is judged as its own, and would change or
 /// measure theirs.
 fn of_the_open_deck(app: &App, j: &Judged, name: &str) -> Option<String> {
     let (own, called) = j.caller.about.as_ref()?;
+    if ON_THE_PAGE.contains(&name) {
+        let shown = app.held::<Shootouts>().and_then(|page| Some(page.rubric_target(None)?.deck));
+        return shown.filter(|shown| shown != own).map(|_| {
+            format!("{name} is of the deck on the Shootout page, and that is another than this swarm's, \u{201c}{called}\u{201d}: the person chose it. Say in your report what you would ask there.")
+        });
+    }
     // Cards like those of one of the deck's groups: of the open one's.
     let grouped = name == "similar_cards" && given(&j.input, "group").is_some();
     let other = app.builder.deck_id.as_ref() != Some(own);
-    (other && (grouped || OPEN_ALONE.contains(&name))).then(|| {
+    let runs =
+        RUNS_ON_THE_OPEN.contains(&name) || name == "mapper_starters" && tool_spec::bool(&j.input, "run") == Some(true);
+    (other && (grouped || runs || OPEN_ALONE.contains(&name))).then(|| {
         format!(
             "{name} works on the deck that is open in the builder, and that is another than this swarm's, \u{201c}{called}\u{201d}: the person opened it. Work with the tools that take a deck_id, and say in your report what is left to do."
         )

@@ -103,20 +103,26 @@ pub(super) fn reads_outside(app: &mut App, name: &str, i: &Object) -> bool {
 
 impl Group for WorldTools {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
-        let kept = desk.caller.within.kept_lists;
+        let (kept, own) = (desk.caller.within.kept_lists, desk.caller.own_deck());
         let app = &mut *desk.app;
         // What a script reads of the app is read before the call goes on: it asks for no lists where nothing may be reached.
         if matches!(name, "world_run" | "world_tool" | "run_instrument") {
-            on_worlds(app, |w, _| w.kept_lists = kept);
+            on_worlds(app, |w, _| {
+                w.kept_lists = kept;
+                w.goes_by(own);
+            });
             let reply = ran(app, name, i);
-            on_worlds(app, |w, _| w.kept_lists = false);
+            on_worlds(app, |w, _| {
+                w.kept_lists = false;
+                w.goes_by(None);
+            });
             return Some(reply);
         }
         let string = |key: &str| tool_spec::string(i, key);
         let int = |key: &str| tool_spec::int(i, key);
         Some(match name {
             "world_state" => told(state(app, string("world_id"))),
-            "world_new" => told(make(app, string("title"), string("scope"), string("world_id"))),
+            "world_new" => told(make(app, string("title"), (string("scope"), own), string("world_id"))),
             // A card's script is judged by the library, so it is read first.
             "world_write" if tool_spec::string(i, "path").is_some_and(in_library) => {
                 let i = i.clone();
@@ -277,7 +283,7 @@ fn at_the_files(w: &mut Worlds, app: &mut App) {
     w.arrive_now(app, &files, &AiDoes::Read(files.clone(), "the files".into()));
 }
 
-fn make(app: &mut App, title: Option<&str>, scope: Option<&str>, id: Option<&str>) -> Said {
+fn make(app: &mut App, title: Option<&str>, (scope, own): (Option<&str>, Option<String>), id: Option<&str>) -> Said {
     on_worlds(app, |w, app| {
         if let Some(id) = id {
             if !w.keep_editor(app) {
@@ -294,7 +300,7 @@ fn make(app: &mut App, title: Option<&str>, scope: Option<&str>, id: Option<&str
         let scope = match scope.filter(|s| !kotlin::is_blank(s)) {
             None => None,
             Some(s) if kotlin::equals_ignore_case(kotlin::trim(s), "open") => {
-                app.builder.deck_id.as_ref().map(|deck| format!("{SCOPE_DECK}{deck}"))
+                own.or_else(|| app.builder.deck_id.clone()).map(|deck| format!("{SCOPE_DECK}{deck}"))
             }
             Some(s) if s.starts_with(SCOPE_DECK) || s.starts_with(SCOPE_WEB) => Some(kotlin::trim(s).to_string()),
             Some(_) => return Err("scope is deck:<id>, web:<id> or open.".into()),
