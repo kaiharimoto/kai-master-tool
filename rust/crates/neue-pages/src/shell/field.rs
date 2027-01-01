@@ -4,6 +4,7 @@
 use neue_core::kotlin::is_whitespace_char;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::reader::{Is, What};
 use neue_kit::text::{Caret, from_the_right};
 
 use crate::letters;
@@ -329,7 +330,8 @@ impl Field {
             Modifier::Editable(self.text.clone()),
             Modifier::Silent,
         ]));
-        Node::stack((Bias::START, Bias::START), line)
+        // Its name to a reader, also once there are words in place of the placeholder's.
+        Node::stack((Bias::START, Bias::START), line).is(Is::a(What::Field).called(placeholder))
     }
 }
 

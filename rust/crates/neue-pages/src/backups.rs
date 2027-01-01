@@ -104,6 +104,8 @@ enum Told {
     Note(String),
     /// Said for long enough to be read twice.
     Lasting(String),
+    /// What of the Kotlin app's could not be read, and where all of it is kept: said again only where the start's own words are gone.
+    Unread(String, String),
     /// One made to be kept elsewhere.
     Exported(String, Vec<u8>),
     /// A backup is read whole, how things are is kept, and its files are put in the place of these from now on.
@@ -755,12 +757,11 @@ pub fn began(app: &mut App, began: &Began) {
             let webs = app.library.as_ref().and_then(|library| prefs::webs(library).ok());
             let on_format = webs.map_or(0, |webs| held.iter().filter(|deck| webs.value.holds(&deck.entry.id)).count());
             let decks = decks_here(held.len(), on_format);
-            app.notes.beside(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
-            // One note takes the place of another, so this one says again where the copy is.
+            app.notes.beside(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN).staying());
             begin(app, None, move |work| {
                 let unread = start::unread(&work.root);
                 if !unread.is_empty() {
-                    work.say(Told::Lasting(format!("{}. {is_kept}", unread_words(&unread))));
+                    work.say(Told::Unread(format!("{}.", unread_words(&unread)), is_kept));
                 }
             });
             return;
@@ -804,14 +805,15 @@ fn whole_again(app: &App) {
     let _ = app.folder.as_ref().map(|root| root.remove_file(HALF));
 }
 
-/// The settings, the webs and Prep where they hold something this version does not know: it never saves over them ([`prefs::kept_as_it_is`]),
-/// so the person is told as the app opens, before anything is changed. Nothing where all is known.
+/// The settings, the webs and Prep where they do not read here: nothing is ever saved over them ([`prefs::does_not_read`]), so the
+/// person is told as the app opens, before anything is changed. Nothing where all three read: what a newer version alone knows in them
+/// stays there, beside what is changed.
 fn not_kept_words(app: &App) -> String {
     let documents =
         [(documents::NEUE_UI, "settings"), (documents::WEBS, "webs"), (documents::PREP, "events and games")];
     let held = |key| {
         let text = app.library.as_ref().and_then(|library| prefs::get(library, key).ok().flatten());
-        text.is_some_and(|text| prefs::kept_as_it_is(key, &text).is_some())
+        text.is_some_and(|text| prefs::does_not_read(key, &text))
     };
     let names: Vec<&str> = documents.into_iter().filter(|(key, _)| held(key)).map(|(_, name)| name).collect();
     let Some((last, before)) = names.split_last() else { return String::new() };
@@ -1085,6 +1087,11 @@ pub fn follow(app: &mut App) -> bool {
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
+            Told::Unread(words, kept) => {
+                let stands = app.notes.said().is_some_and(|note| note.words().contains(&kept));
+                let words = if stands { words } else { format!("{words} {kept}") };
+                app.notes.beside(Note::new(words).lasting(READ_IN).staying());
+            }
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
             // Not before: of a file that turns out damaged nothing is put back, and what was refused is owed still.
             Told::PutsBack => world::lets_go_of_refused(app),

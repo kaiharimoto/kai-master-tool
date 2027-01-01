@@ -1,5 +1,7 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
+**What came after `8a6c809e28` is [the second tree](second-tree.md), with a page of its own.**
+
 **Seventh version, 1 January, 00:00 UTC.** The lead's line at `9212221541` is in, the last of 1.90.3. The tests named under *Which tests have run* are through, and the kept answers are the last commit but
 notes. Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
@@ -254,8 +256,8 @@ handed over.
   them on a press.
 - **Next to nothing**: a line of which less than one was surely lost, of those of its own days (`Weak::slight`), waits on a press at its group's end. A phone names a line's
   files on a press of their own.
-- **The switch**, Settings, Ai's runs, *What is weak*; its list is there only while it is on. It is kept in `ai/better/device.json`, which `backup::paths::ai_private` keeps
-  out of a sync and a backup, so it is off on every device until somebody turns it on there. Kotlin has no word for that path; no lane asks it of one.
+- **The switch**, Settings, Ai's runs, *What is weak*; its list is there only while it is on. It is kept in `ai/run/better.json`, which `backup::paths::ai_private` keeps
+  out of a sync and a backup, so it is off on every device until somebody turns it on there. An older app keeps all of that folder at home, and empties it: put back on this computer, it turns the list off.
 - **Ai's own seat** at this device's table is read off the duels' records here, since the ledger of games has none of them: only where Ai played its seat itself, so not the
   app's own search, not where the person moved for it, and not one played on from a replay.
 - **When 126, 127 or 132 has a file**, it is read in `read.rs` into `Records::{questions, goals, rules}`, and its line under *Not counted* goes by itself.

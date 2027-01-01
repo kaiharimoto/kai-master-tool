@@ -192,11 +192,16 @@ impl<'p, 'a> Paper<'p, 'a> {
         }
     }
 
-    /// `place(p, at)`: a piece with its top on a line, and the links it asks for.
+    /// `place(p, at)`: a piece with its top on a line, and the links it asks for: to a place in the book, or out of it.
     fn place(&mut self, p: &Piece, at: i32) {
         let (sheet, top) = (self.sheets.len() - 1, GRID.line_y(at));
         self.paint(sheet, &p.drawing, top);
         let page = self.sheets[sheet].page;
+        for (tag, a) in p.drawing.tags() {
+            if let Some((url, _)) = tag.strip_prefix(book_flow::WEB).and_then(|web| web.split_once(' ')) {
+                self.press.pdf.draw_on(page).web((GRID.margin + a.x, top + a.top, a.w, a.h), url);
+            }
+        }
         for prefix in ["chapter:", "link:"] {
             for (tag, a) in p.drawing.tags() {
                 if let Some(id) = tag.strip_prefix(prefix) {

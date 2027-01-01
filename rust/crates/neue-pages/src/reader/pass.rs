@@ -397,6 +397,7 @@ impl ChapterPass {
             soul: String::new(),
             tools: Vec::new(),
             deck: None,
+            crew: None,
         };
         let ending = Ending::default();
         let ends = Ends(ending.clone());

@@ -23,6 +23,7 @@ use rustls::{ClientConfig, ClientConnection};
 use rustls_platform_verifier::BuilderVerifierExt;
 
 use crate::ends::{Carries, Ends};
+use crate::first::{self, Of};
 use crate::identity;
 use crate::line::{Until, WRITE, late, shake};
 
@@ -312,7 +313,7 @@ fn reach(at: &Address, until: Instant) -> io::Result<Box<dyn Carries>> {
     let all: Vec<_> = (at.host.as_str(), at.port).to_socket_addrs()?.collect();
     let none = if all.is_empty() { io::ErrorKind::NotFound } else { io::ErrorKind::TimedOut };
     let mut one = |to, wait| TcpStream::connect_timeout(&to, wait);
-    let under = crate::first::first(all, until, &mut one, &crate::line::late);
+    let under = first::first(all, until, &mut one, &|why| if crate::line::late(why) { Of::Late } else { Of::No });
     let under = under.map_err(|why| why.unwrap_or_else(|| none.into()))?;
     let _ = under.set_nodelay(true);
     if at.secure { secured(at, under, until) } else { Ok(Box::new(under)) }

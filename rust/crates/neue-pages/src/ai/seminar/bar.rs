@@ -82,7 +82,7 @@ pub(crate) fn draw(kit: &Kit, app: &App) -> Option<Node> {
         };
         let off = ActionStyle { disabled: paused, ..plain };
         let marks = Press::new(MARK).tip("Mark this moment: it matters", keys(DeskAction::SeminarMark).as_deref());
-        let marks = marks.unless(paused, Some("Paused: nothing is stamped until you carry on"));
+        let marks = marks.unless(paused, Some("Paused: nothing is recorded until you carry on"));
         let stops = Press::new(STOP).tip("Stop and keep the seminar", keys(DeskAction::SeminarRecord).as_deref());
         vec![
             kit.words(if paused { "Paused" } else { "Recording" }, !paused, paused),

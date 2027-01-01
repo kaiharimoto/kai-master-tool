@@ -191,6 +191,10 @@ fn wanted(app: &App) -> Option<Wanted> {
 fn install(app: &mut App) {
     let (Some(wanted), Some(root)) = (wanted(app), app.folder.clone()) else { return };
     let waker = app.waker.clone();
+    // Claude at the desk may be installing just now: what it goes back with and what it is about to run are not this download's to clear.
+    let extension = wanted.name.rsplit_once('.').map_or("", |(_, end)| end);
+    let newer = available(app).map_or("", |update| &update.version_name);
+    let kept = [&*app.version, newer].map(|version| installers::kept_names(version, extension));
     app.with(|updates: &mut Updates, _| {
         let Some(fetch) = updates.installs.clone().filter(|_| updates.coming.is_none()) else { return };
         updates.coming = Some(0);
@@ -205,7 +209,8 @@ fn install(app: &mut App) {
                     waker.wake();
                 }
             };
-            let ended = installers::take(&root, &wanted, None, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
+            let keep: Vec<&str> = kept.iter().flatten().map(String::as_str).collect();
+            let ended = installers::take(&root, &wanted, &keep, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
             // The app may have closed; then there is no one to tell.
             let _ = tell.send(Came::Ended(ended));
             waker.wake();
@@ -448,6 +453,14 @@ pub fn privacy(app: &mut App) {
     app.asked.push(Ask::Browse(PRIVACY.to_string()));
 }
 
+/// How a Lounge is set up, a step at a time.
+const LOUNGE_STEPS: &str = "https://github.com/kaiharimoto/kai-master-tool/blob/main/docs/help/lounge.md";
+
+/// The Lounge's steps opened in the browser.
+pub fn lounge_steps(app: &mut App) {
+    app.asked.push(Ask::Browse(LOUNGE_STEPS.to_string()));
+}
+
 /// An issue begun in the browser.
 pub fn report(app: &mut App) {
     let url = issue(&app.version, None, &[]);
@@ -468,7 +481,11 @@ fn said(notes: &str) -> (String, Vec<Span>) {
         let from = text.len();
         text.push_str(&line.text);
         if line.heading {
-            headings.push(Span { of: from..text.len(), look: Look { medium: true, ..Look::default() }, press: None });
+            headings.push(Span {
+                of: from..text.len(),
+                look: Look { medium: true, ..Look::default() },
+                ..Span::default()
+            });
         }
     }
     (text, headings)
@@ -627,6 +644,9 @@ mod tests {
             ("/home/someone/.local/share/neue".to_string(), "<data>"),
             ("C:\\Users\\Some One\\".to_string(), "<home>"),
             ("/".to_string(), "<root>"),
+            ("/etc".to_string(), "<one part>"),
+            ("/srv/made up/".to_string(), "<srv>"),
+            ("D:/Made Up/box".to_string(), "<box>"),
         ];
         let said = "at /home/someone/.local/share/neue/a.db, /HOME/Someone/x, C:\\Users\\Some One\\y, \
                     \"C:\\\\Users\\\\some one\\\\z\", C:/Users/Some One/w and /etc/hosts \u{b7} \u{130}";
@@ -635,6 +655,8 @@ mod tests {
             told,
             "at <data>/a.db, <home>/x, <home>\\y, \"<home>\\\\z\", <home>/w and /etc/hosts \u{b7} \u{130}"
         );
+        // Named with a stroke after it, or with its strokes the other way.
+        assert_eq!(without_folders("/srv/made up, D:\\Made Up\\box\\q", &folders), "<srv>, <box>\\q");
         // A folder whose name is in what stands for it ends all the same.
         assert_eq!(without_folders("/a/b/a/b", &[("/a/b".to_string(), "</a/b>")]), "</a/b></a/b>");
         let crash = issue("0.4.0", Some(said), &folders).to_lowercase();

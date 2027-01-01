@@ -225,6 +225,9 @@ fn most_pixels(bytes: usize) -> i64 {
     i64::try_from(bytes).unwrap_or(MOST).saturating_mul(A_BYTE).clamp(ANY, MOST)
 }
 
+/// The most a WebP may have of them: its reader holds some ten bytes a point while it reads, where Skia holds four.
+const MOST_WEBP: i64 = 80_000_000;
+
 /// A picture's file as pixels, now and once, rather than at every draw of a lazy picture: the one door for a file of the person's, a
 /// course's, a pack's or a site's. None for what is no picture, and for one that says it is far larger than its file could be: its size is
 /// read off its first bytes, before any pixel. What Skia does not read may be a WebP, which today's app reads (B1588); a page of the
@@ -232,7 +235,7 @@ fn most_pixels(bytes: usize) -> i64 {
 pub fn pixels(encoded: &[u8]) -> Option<Image> {
     let most = most_pixels(encoded.len());
     let Some(image) = Image::from_encoded(Data::new_copy(encoded)) else {
-        return if crate::GUESTS_ALONE { None } else { webp::image(&webp::points(encoded, most)?) };
+        return if crate::GUESTS_ALONE { None } else { webp::image(&webp::points(encoded, most.min(MOST_WEBP))?) };
     };
     if i64::from(image.width()) * i64::from(image.height()) > most {
         return None;

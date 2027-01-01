@@ -50,7 +50,18 @@ fn playbook_write() -> ToolSpec {
         &["Writes the deck's playbook. op add: entries [...], each {kind, title, body, cards, sources, …} — a line needs needs, ", "steps (card, action, result) and end_board, and says through and weak_to; a decision needs situation, choice and why; ", "a matchup needs against. op update: id and entry (fields given replace; sources are added to, never lost). op merge: ", "keep and fold (ids): one entry from several, every source kept. op remove: id. Search first: the same entry twice is ", "refused with the one it repeats — update that one with your source instead. Every entry says where it was learned ", "(sources: [{ref: \"ch. 4 §3\"}, {ref: \"replay 12, game 2, turn 3\"}, {ref: \"the person, 2026-10-07\", note: \"what they said, word for word\"}]) and how ", "sure it is (confidence: stated by the author or the person, shown in a replay, inferred by you; \"verified\" is the app's, ", "given only when a tool has run the entry). Card names are read as the cards they mean and written as printed — ", "\"Ash\" is Ash Blossom & Joyous Spring — and the answer says what was not a card. A matchup or decision about one ", "opponent says against: the deck's name as the library has it, so the table finds it when that deck sits across."].concat(),
         schema(|b| {
             b.enumeration("op", "What to do", &["add", "update", "merge", "remove"], true);
-            b.any("entries", "op add: the entries. A matchup's siding, in its body: \u{201c}Going first, out: 2 Card\u{201d}, and \u{201c}in:\u{201d} alike", false);
+            b.any(
+                "entries",
+                &[
+                    "op add: the entries. What an opponent plays (a matchup, a card of theirs) names what you read as its source: general knowledge is none. ",
+                    "A percentage or odds is one a tool computed here or the person said, or its author's, (per <author>), else (estimate). ",
+                    "A matchup's siding stands in lines of its body, each card with its count, as many in as out, only what the deck holds: ",
+                    "\u{201c}Going first, out: 2 Card Name, 1 Card Name\u{201d} and on the next line \u{201c}Going first, in: 3 Card Name\u{201d} (or Going second). ",
+                    "One entry that fails any of this stops the call: nothing of it is written",
+                ]
+                .concat(),
+                false,
+            );
             b.any("entry", "op update: the fields to change", false);
             b.string("id", "op update, remove: the entry", false);
             b.boolean("run", "op add, update, of lines alone: each is run on the written effects first, as playbook_check runs a written one, and written, verified, only where its run passes", false);
@@ -67,7 +78,7 @@ fn playbook_write() -> ToolSpec {
 fn playbook_gaps() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "playbook_gaps",
-        &["What the playbook does not know yet, counted by the app: the deck's cards with no card entry, lines with nothing on what ", "they play through or are weak to, decisions resting on one source, entries Ai inferred that nothing has confirmed, ", "whether there is any matchup entry and anything on going second, and how many entries each kind has."].concat(),
+        &["What the playbook does not know yet, counted by the app: the deck's cards with no card entry, lines with nothing on what ", "they play through or are weak to, decisions resting on one source, entries Ai inferred that nothing has confirmed, ", "names that are no card's, matchups tied to no deck of the library, whether there is any matchup entry and anything on ", "going second, and how many entries each kind has."].concat(),
         schema(|b| {
             b.string("deck_id", "Another deck (default: the deck in view)", false);
         }),
@@ -80,7 +91,7 @@ fn playbook_gaps() -> ToolSpec {
 fn playbook_check() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "playbook_check",
-        &["Checks playbook lines on the written effects: each line's needs are dealt as the hand (beside cards that do nothing, ", "never a lucky extra card), going first unless it says second, and the engine searches for a way that makes its steps ", "in order, card by card, and ends the turn on its end board. Verified, the app marks it verified (the only way an entry ", "is): the note says on which scripts — Ai-written ones are untested. Otherwise it says where it stops, that it could not ", "decide (a card with no written effect: fx_request offers it), or what it could not read. Write each step's card as ", "printed, its action with the summon's kind (\"Normal Summon\", \"Synchro Summon\" …) when it is one, and end_board as ", "cards and where they end: \"Card A, Card B on the field; Card C in GY; set Card D; Card E in hand; Card F banished\" — ", "a clause with anything else (\"2 negates\") is not read. At most ", &line_check::MOST.to_string(), " lines a call, within ", &line_check::SECONDS.to_string(), " s."].concat(),
+        &["Checks playbook lines on the written effects: each line's needs are dealt as the hand (beside cards that do nothing, ", "never a lucky extra card), going first unless it says second, and the engine searches for a way that makes its steps ", "in order, card by card, and ends the turn on its end board. Verified, the app marks it verified (only a run of the ", "app's does, this one or playbook_write's run): the note says on which scripts — Ai-written ones are untested. Otherwise it says where it stops, that it could not ", "decide (a card with no written effect: fx_request offers it), or what it could not read. Write each step's card as ", "printed, its action with the summon's kind (\"Normal Summon\", \"Synchro Summon\" …) when it is one, and end_board as ", "cards and where they end: \"Card A, Card B on the field; Card C in GY; set Card D; Card E in hand; Card F banished\" — ", "a clause with anything else (\"2 negates\") is not read. At most ", &line_check::MOST.to_string(), " lines a call, within ", &line_check::SECONDS.to_string(), " s."].concat(),
         schema(|b| {
             b.strings("ids", "Line ids from playbook_search, e.g. line-3", true, None);
             b.string("deck_id", "Another deck's playbook (default: the deck in view)", false);

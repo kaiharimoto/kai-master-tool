@@ -130,6 +130,23 @@ fn a_wrong_claim_is_said_under_the_answer_and_put_right_once() {
     assert!(reads(&mut room).contains(SAID));
 }
 
+/// A check that found nothing to look at is paid for all the same: what it cost is in its conversation, and nothing stands under the answer
+/// (B1522).
+#[test]
+fn a_check_that_found_nothing_is_counted() {
+    let (mut room, asked) = chat(|body| Says::Words(if checks(body) { r#"{\"claims\": []}"# } else { ANSWER }));
+    room.says("Can it attack?");
+    let talk = settled(&mut room);
+    assert_eq!((count(&asked, checks), talk.checks.len()), (1, 0));
+    assert_eq!((talk.usage.input, talk.usage.output), (20, 10), "the answer and its check");
+    let at = format!("ai/sessions/{}.json", talk.id);
+    room.until("it to be kept", |room| {
+        let kept = room.root.read(&at).ok()?;
+        let kept: AiSession = neue_core::kotlinx::constant(&String::from_utf8_lossy(&kept));
+        (kept.usage == talk.usage).then_some(())
+    });
+}
+
 /// What the check found not true of a card is a rule that waits for the person's yes, on the deck in view and on no other; and with no
 /// deck in view there is none.
 #[test]

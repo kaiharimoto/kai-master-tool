@@ -2037,7 +2037,7 @@ fn whoever_was_here_is_listed_and_let_go_of_with_their_decks() {
     let mut done = Ok(());
     l.with(|host, around| done = host.lets_go(&ash, around));
     assert_eq!(done, Ok(()));
-    let why = "Rowan let you go: your name and decks here are gone";
+    let why = "Rowan removed you from this Lounge. Your name and decks here are deleted";
     assert!(l.took(5).iter().any(|w| matches!(w, LoungeWire::Rejected(r) if r.reason == why)) && l.shut.contains(&5));
     let kept = |l: &Lounge, who: &str, deck: &str| l.root.read(&format!("lounge/decks/{who}/{deck}.json")).is_ok();
     assert!(theirs.iter().all(|deck| !kept(&l, &ash, deck)) && kept(&l, &kim, &kims));

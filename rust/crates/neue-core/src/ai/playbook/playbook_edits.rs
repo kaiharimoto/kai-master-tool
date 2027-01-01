@@ -65,14 +65,23 @@ pub const ACCOUNT: &str = "Ai's account of the person";
 /// `PlaybookEdits.fromPerson(d, said, kept)`: the draft with "the person" as a source only where `said`, what they said, holds the
 /// words (B1398): the source's note, or a whole sentence of the entry, as they said it. Any other is Ai's account of them, and an
 /// entry that rests on nothing else is inferred. A source of `kept`, the entry's own before, stands as it was.
+///
+/// `is_card`: whether words, as [`playbook_search::norm`] leaves them, are a card's name and nothing more. That they named a card says nothing of it.
 #[must_use]
-pub fn from_person(d: &Draft, said: &[String], kept: &[Source]) -> (Draft, Option<String>) {
+pub fn from_person(
+    d: &Draft,
+    said: &[String],
+    kept: &[Source],
+    is_card: &dyn Fn(&str) -> bool,
+) -> (Draft, Option<String>) {
     let lower = |reference: &str| kotlin::lowercase(kotlin::trim(reference));
     let heard: Vec<String> = said.iter().map(|s| format!(" {} ", playbook_search::norm(s))).collect();
     let theirs_are = |words: &str| {
         let words = playbook_search::norm(words);
         let whole = || heard.iter().any(|said| said.contains(&format!(" {words} ")));
-        words.split(' ').count() >= 3 && whole() || heard.iter().any(|said| spoken::by_letters(&words, said))
+        let theirs =
+            words.split(' ').count() >= 3 && whole() || heard.iter().any(|said| spoken::by_letters(&words, said));
+        theirs && !is_card(&words)
     };
     let fields = [&d.title, &d.body, &d.situation, &d.choice, &d.why, &d.end_board];
     let whole = fields

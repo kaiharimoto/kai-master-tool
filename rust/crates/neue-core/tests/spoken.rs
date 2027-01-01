@@ -3,6 +3,8 @@
 use neue_core::ai::playbook::playbook::{Confidence, Source};
 use neue_core::ai::playbook::playbook_edits::{ACCOUNT, Draft, from_person};
 
+const CARD: &str = "made up lantern of dawn";
+
 /// Whether a source with `note` counts as the person's, who said `said`.
 fn counts(note: &str, said: &str) -> bool {
     let source = Source { ref_: "the person".into(), note: note.into() };
@@ -12,7 +14,7 @@ fn counts(note: &str, said: &str) -> bool {
         title: Some("A title of Ai's own".into()),
         ..Draft::default()
     };
-    let (out, told) = from_person(&draft, &[said.to_string()], &[]);
+    let (out, told) = from_person(&draft, &[said.to_string()], &[], &|words| words == CARD);
     let theirs = out.sources.as_ref().is_some_and(|all| !all[0].ref_.starts_with(ACCOUNT));
     assert_eq!((theirs, theirs), (told.is_none(), out.confidence == Some(Confidence::Stated)));
     theirs
@@ -47,4 +49,36 @@ fn words_with_spaces_are_found_as_ever() {
     assert!(!counts("the Lantern", said), "two are too few");
     assert!(!counts("old the Lantern", said) && !counts("hold the Lan", said), "whole words");
     assert!(!counts("hold a Lantern", said));
+}
+
+/// That they named a card is not that they said what stands of it.
+#[test]
+fn a_cards_name_alone_makes_nothing_theirs() {
+    let said = "What does Made-up Lantern of Dawn do? Hold the Made-up Lantern of Dawn until they act.";
+    for name in ["Made-up Lantern of Dawn", "made-up lantern of dawn!"] {
+        assert!(!counts(name, said), "{name}");
+    }
+    assert!(counts("Hold the Made-up Lantern of Dawn", said));
+    // Nor as a sentence of the entry's own.
+    let source = Source { ref_: "the person".into(), note: String::new() };
+    let draft =
+        |title: &str| Draft { sources: Some(vec![source.clone()]), title: Some(title.into()), ..Draft::default() };
+    let theirs = |title: &str| from_person(&draft(title), &[said.to_string()], &[], &|w| w == CARD).1.is_none();
+    assert!(!theirs("Made-up Lantern of Dawn"));
+    assert!(theirs("Hold the Made-up Lantern of Dawn until they act"));
+}
+
+/// Each script that is written without spaces, by its own letters.
+#[test]
+fn every_script_without_spaces_is_read_by_its_letters() {
+    for first in [0x0e01_u32, 0x1000, 0x1780, 0x3041, 0x3400, 0x4e00, 0xf900] {
+        let text = |from: u32, n: u32| (from..from + n).filter_map(char::from_u32).collect::<String>();
+        let said = text(first, 20);
+        assert!(counts(&text(first + 5, 8), &said), "{first:x}");
+        assert!(!counts(&text(first + 5, 5), &said), "{first:x}: too few");
+    }
+    // A name in halfwidth katakana is one word, as in the other.
+    let named = "\u{ff92}\u{ff72}\u{ff84}\u{ff9e}\u{ff71}\u{ff6f}\u{ff8c}\u{ff9f}";
+    let said = format!("{named}\u{306f}\u{4f55}\u{3092}\u{3059}\u{308b}\u{306e}");
+    assert!(!counts(named, &said) && counts(&format!("{named}\u{306f}\u{4f55}\u{3092}\u{3059}"), &said));
 }

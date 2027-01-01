@@ -162,15 +162,18 @@ pub struct Screen {
     pub way: ScreenOrientation,
     /// Dark ink in the system's bars, over paper; else light, over ink.
     pub paper: bool,
+    /// Whether 60 frames a second are enough of a screen that can do more (`MainActivity`'s `calm`).
+    pub calm: bool,
     /// Whether it stays on past the system's timeout.
     pub on: bool,
 }
 
 impl Screen {
-    /// The three as `NeueActivity.ask(SCREEN, …)` reads them: `portrait paper sleeps`.
+    /// The four as `NeueActivity.ask(SCREEN, …)` reads them: `portrait paper quick sleeps`.
     pub fn words(self) -> String {
         let bars = if self.paper { "paper" } else { "ink" };
+        let pace = if self.calm { "calm" } else { "quick" };
         let on = if self.on { "stays on" } else { "sleeps" };
-        format!("{} {bars} {on}", self.way.key())
+        format!("{} {bars} {pace} {on}", self.way.key())
     }
 }

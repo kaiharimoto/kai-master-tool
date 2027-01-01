@@ -11,6 +11,7 @@ use neue_core::world::world::{EventKind, WorldEvent, YOU};
 use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -338,6 +339,7 @@ impl View<'_> {
         Node::stack((Bias::START, Bias::START), vec![inside]).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::HeightIn(least, most),
+            Modifier::Is(Box::new(Is::a(What::Field).called(f.label))),
             Modifier::Press(Press::field(name.clone())),
             Modifier::Named(name),
             Modifier::Padding(0, down, 0, down),

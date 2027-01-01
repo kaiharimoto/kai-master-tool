@@ -205,6 +205,7 @@ fn begins(ai: &mut AiState, app: &mut App, back: ReadBack) {
         soul: String::new(),
         tools: offered,
         deck: None,
+        crew: None,
     };
     let ending = Ending::default();
     let ends = Ends(ending.clone());

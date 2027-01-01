@@ -120,6 +120,8 @@ fn a_phone_with_no_keyboard_is_told_of_no_key() {
         w.go(PageId::Duel);
         w.tap("duel:bar:new");
         w.settled();
+        w.tap("duel:setup:who:1");
+        w.settled();
         assert_eq!((w.mentions("Tab sits you"), w.mentions("Sit at the other seat")), (keyboard, !keyboard));
         w.tap("duel:setup:deal");
         w.settled();

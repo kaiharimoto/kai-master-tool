@@ -274,6 +274,9 @@ pub trait Dialog: Any {
     }
 }
 
+/// What the scrolling box of every dialog begins with.
+pub(super) const SCROLLS: &str = "scroll:dialog:";
+
 /// What the scrolling box of the dialog `at` from the first is called.
 pub(super) fn scroll(at: usize) -> String {
     format!("scroll:dialog:{at}")

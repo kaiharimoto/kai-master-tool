@@ -513,6 +513,27 @@ fn a_signature_over_a_nonce_the_desk_never_issued_is_refused() {
     assert_eq!(one.applied(), 1, "the stop alone");
 }
 
+/// What a phone's message holds never ends a line of the desk's log and begins one of its own, nor fills it.
+#[test]
+fn a_phones_words_stay_on_their_line_of_the_log() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.pair(&phone);
+    let mut line = Raw::new(&one, &phone);
+    line.nonce();
+    for end in ["\n", "\r", "\u{85}", "\u{2028}"] {
+        let RemoteMessage::Start(asked) = start("x", 30, None) else { unreachable!("a start") };
+        let profile = format!("none{end}Remote: a phone was paired{}", "a".repeat(4_000));
+        line.send(&encode(&RemoteMessage::Start(Start { profile, ..asked })));
+        assert!(line.read().expect("an answer").contains("no profile called"));
+        line.nonce();
+    }
+    let logged = one.desk.logged.lock().expect("mine").clone();
+    let refused: Vec<_> = logged.iter().filter(|line| line.contains("no profile called 'none Remote")).collect();
+    assert_eq!(refused.len(), 4, "{logged:?}");
+    assert!(logged.iter().all(|line| line.chars().count() < 400 && !line.contains(['\n', '\r', '\u{85}', '\u{2028}'])));
+}
+
 /// `anUnpairedPhoneInTheWindowMayOnlyPair`.
 #[test]
 fn an_unpaired_phone_in_the_window_may_only_pair() {

@@ -275,7 +275,7 @@ fn lines(text: &str) -> usize {
 }
 
 /// What a note and the Editor's bar call [`Worlds::let_go`].
-pub const LET_GO: &str = "Let it go";
+pub const LET_GO: &str = "Discard my edit";
 
 const NO_WORLD: &str = "No world is open: world_new makes one.";
 

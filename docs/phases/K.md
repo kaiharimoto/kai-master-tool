@@ -309,7 +309,8 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     reads, the reports it read, the provider's own web it ran), `thread` (from the person's latest words), `hop`, `deck`,
     `print`, the model, and what had changed. Claude reads the words inside `Untrusted.wrap`.
   - `ChannelGovernor` judges each one against what the inbox keeps: 40 a day from all of Ai, 6 an hour from one
-    conversation, 6 hops a thread (Claude's turns counted), a stop after 3 messages with nothing written, started or ended,
+    conversation, a stop after 3 exchanges of a thread that moved nothing (no more kept than before them; how many turns a
+    thread has had is no limit, kai, 2026-12-28),
     and a pause while the last day's use is over twice the six days' average. A refusal is a notice once an hour of its kind,
     never Ai's words.
 - **The target lock (S5).** From its posting until Claude reads it (kai, 2026-12-08; it was 30 minutes after the read before), an Ai message holds what it is
@@ -360,7 +361,7 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     a new one. It never takes the person's draft or attached pictures (`sendTurn`).
   - Ai answers under the person's own tiers and asks. Its answer reaches the inbox as `ai_reply` with `replyTo` (the turn's
     time) and its first 480 characters; the rest is read from the conversation's file.
-  - Refused while Ai answers (`[busy]`), and when the answer could not be delivered (`ChannelGovernor.mayTurn`: hops,
+  - Refused while Ai answers (`[busy]`), and when the answer could not be delivered (`ChannelGovernor.mayTurn`:
     rates, no change).
   - The person speaking there closes Claude's thread, said in the inbox.
   - The panel shows Claude's turns under "Claude, for you".
@@ -433,8 +434,8 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   `ai/feedback.jsonl`, a line a tap, synced and merged by id (`ConflictRule.FEEDBACK`); the newest tap on a target is kai's
   word. It is kai's alone: the desk's controls and the phone's signed tap (`RemoteMessage.Feedback`, signed over the
   change as the phone showed it) write it through `FeedbackStore`, and no Ai tool, action or operator path does
-  (`FeedbackLawTest`). Claude reads it (`desk_feedback`, contract 10); a tap is a word, never a Keep. With no tap for seven
-  days (or none yet) the digest says the loop is held to fixes and measurement (A14), a sentence Claude reads.
+  (`FeedbackLawTest`). Claude reads it (`desk_feedback`, contract 10); a tap is a word, never a Keep. After seven
+  days without a tap the digest says how long it has been (A14), and holds the loop to nothing (kai, 2026-12-28).
   The controls, plain kit ones in places that already were (for neue-ui's restyle): the chat's crew review rows
   (`AiChat.kt` `CrewReviewRows`: Good, Not good beside Keep and Undo), the advisor's journal rows (`SwarmJournalDialog.kt`
   `EntryRow`: Good, Not good beside Undo, Keep and Agree), and the phone's waiting changes (`RemotePanel.kt` `Reviews`:

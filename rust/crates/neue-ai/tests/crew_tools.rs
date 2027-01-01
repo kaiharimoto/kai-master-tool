@@ -14,6 +14,7 @@ use neue_ai::crews::asked::Ask;
 use neue_ai::crews::tools::{Answer, Call};
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{self, Part, ToolResult};
+use neue_core::ai::compaction;
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
@@ -98,6 +99,193 @@ fn an_agent_reaches_its_own_and_no_other() {
     let proposed = held(&room.desk.proposed);
     assert_eq!((proposed.len(), proposed[0].brief.as_str()), (1, "x"));
     assert_eq!(proposed[0].preset, run_profile::LOOK_ONLY);
+}
+
+/// A report of `of`, `long` letters of it, each line its own.
+fn long_report(of: &str, long: usize) -> String {
+    let lines = (0..).map(|n| format!("{of} line {n:05}\n"));
+    let mut all = String::new();
+    for line in lines {
+        if all.len() + line.len() > long {
+            return all;
+        }
+        all += &line;
+    }
+    unreachable!()
+}
+
+/// How often each line of each report stands in what was handed over: once.
+fn once(handed: &[Answer], reports: impl IntoIterator<Item = String>) {
+    let all = handed.iter().map(|one| one.content.as_str()).collect::<Vec<_>>().join("\n");
+    for line in reports.into_iter().flat_map(|r| r.lines().map(String::from).collect::<Vec<_>>()) {
+        assert_eq!(all.matches(&line).count(), 1, "{line}");
+    }
+    for one in handed {
+        assert!(!one.is_error && neue_core::kotlin::length(&one.content) < compaction::RESULT_CAP - 1_000);
+    }
+}
+
+/// A root that waits as it goes reads each report once and whole: what it had is not handed over again, and nothing is cut from the middle of
+/// an answer without a word (B1627).
+#[test]
+fn every_report_is_handed_over_once_and_none_is_lost() {
+    let room = Room::new();
+    room.mind(|_, request, _| {
+        let of = brief(request);
+        let of = of.lines().find(|line| line.starts_with("part ")).expect("a part").to_string();
+        let long = of.rsplit(' ').next().and_then(|n| n.parse().ok()).expect("how long");
+        vec![answers(&long_report(&of, long))]
+    });
+    let sends = |crew: &str, n: usize, long: usize| {
+        spawned(&room, crew, &format!(r#"{{"role":"scout","brief":"part {n:02} of {long}"}}"#));
+    };
+    let reads = |n: usize, long: usize| long_report(&format!("part {n:02} of {long}"), long);
+    // Two at a time, and all of its own waited for after each.
+    let mut handed = Vec::new();
+    for n in 0..6 {
+        (0..2).for_each(|of| sends("twos", 2 * n + of, 2_000));
+        let waited = room.tool("twos", "agent_wait", r#"{"seconds":60}"#);
+        assert_eq!(waited.summary, "2 of 2 agents ended");
+        handed.push(waited);
+    }
+    once(&handed, (0..12).map(|n| reads(n, 2_000)));
+    let more = room.tool("twos", "agent_wait", r#"{"seconds":60}"#);
+    assert_eq!((more.is_error, more.summary.as_str()), (false, "No new reports"));
+    assert!(more.content.starts_with("You have the reports of all 12 agents"), "{}", more.content);
+    // By its id one is read again.
+    let again = room.tool("twos", "agent_wait", r#"{"ids":["t3"]}"#);
+    once(&[again], [reads(2, 2_000)]);
+
+    // Named all at once, the same call over and over: what there was no room for comes next, and once all were handed over it begins again.
+    (0..10).for_each(|n| sends("named", n, 2_000));
+    ended(&room, "named");
+    let all = r#"{"ids":["t1","t2","t3","t4","t5","t6","t7","t8","t9","t10"]}"#;
+    let handed = [room.tool("named", "agent_wait", all), room.tool("named", "agent_wait", all)];
+    once(&handed, (0..10).map(|n| reads(n, 2_000)));
+    let (first, second) = (&handed[0].content, &handed[1].content);
+    assert!(first.ends_with("agent_wait with ids t8, t9, t10 hands them over]"), "{first}");
+    assert!(second.contains("[You have the reports of t1, t2, t3, t4, t5, t6, t7 already: agent_wait"), "{second}");
+    once(&[room.tool("named", "agent_wait", all)], (0..7).map(|n| reads(n, 2_000)));
+
+    // More at once than one answer holds, one of them longer than that: whole ones in their order, what waits named, and the long one in parts.
+    let long = [6_000, 5_000, 4_000, 40_000, 3_000, 9_000];
+    long.iter().enumerate().for_each(|(n, long)| sends("many", n, *long));
+    ended(&room, "many");
+    let mut handed = vec![room.tool("many", "agent_wait", "{}")];
+    assert!(
+        handed[0]
+            .content
+            .contains("[No room here for t3, t4, t5, t6, ended too: agent_wait with ids t3, t4, t5, t6 hands"),
+        "{}",
+        handed[0].content
+    );
+    while handed.len() < 12 {
+        let next = room.tool("many", "agent_wait", "{}");
+        if next.summary == "No new reports" {
+            break;
+        }
+        handed.push(next);
+    }
+    assert!(handed.len() < 8, "{}", handed.len());
+    let next = &handed[2].content;
+    assert!(next.contains(" more letters of t4's report: agent_wait with its id"), "{next}");
+    once(&handed, long.iter().enumerate().map(|(n, long)| reads(n, *long)));
+}
+
+/// "The first that ends" is the first since it was last asked, and an end read in the inbox is not handed over again; one that is taken up
+/// again and ends anew is.
+#[test]
+fn the_first_to_end_is_the_first_since_it_was_last_asked() {
+    let room = Room::new();
+    let hold = Stop::new();
+    let h = hold.clone();
+    room.mind(move |_, request, stop| {
+        let slow = brief(request).contains("slow");
+        while slow && !h.stopped() && !stop.wait(Duration::from_millis(3)) {}
+        vec![answers(if slow { "Slow report" } else { "Quick report" })]
+    });
+    spawned(&room, "s", r#"{"role":"scout","brief":"quick"}"#);
+    spawned(&room, "s", r#"{"role":"scout","brief":"slow"}"#);
+    let first = room.tool("s", "agent_wait", r#"{"until":"any"}"#);
+    assert!(
+        first.content.contains("Quick report") && first.content.contains("t2 (scout): working"),
+        "{}",
+        first.content
+    );
+    for asks in [r#"{"until":"any","seconds":5}"#, r#"{"ids":["t1","t2"],"until":"any","seconds":5}"#] {
+        let began = std::time::Instant::now();
+        let none = room.tool("s", "agent_wait", asks);
+        assert!(
+            began.elapsed() >= Duration::from_secs(4) && !none.content.contains("Quick report"),
+            "{}",
+            none.content
+        );
+    }
+    hold.stop();
+    let second = room.tool("s", "agent_wait", r#"{"ids":["t1","t2"],"until":"any"}"#);
+    assert!(second.content.contains("Slow report") && !second.content.contains("Quick report"), "{}", second.content);
+    // Read as a message.
+    spawned(&room, "s", r#"{"role":"scout","brief":"quick again"}"#);
+    ended(&room, "s");
+    let inbox = room.tool("s", "agent_inbox", "{}");
+    assert!(inbox.content.contains("report from t3: Quick report"), "{}", inbox.content);
+    assert_eq!(room.tool("s", "agent_wait", "{}").summary, "No new reports");
+}
+
+/// Once a swarm's run is over, agents are a new run, which the person starts: none is begun without a budget, before the app is opened again
+/// and after (B1628). A helper for one reading is had there as in any conversation, and an agent in one that never had a swarm.
+#[test]
+fn no_agent_is_begun_after_its_run_is_over() {
+    let mut room = Room::new();
+    room.mind(|_, _, _| vec![answers("Report")]);
+    room.crews.begin("s", &preset(run_profile::LOOK_ONLY)).expect("begun");
+    spawned(&room, "s", r#"{"role":"scout","brief":"one"}"#);
+    ended(&room, "s");
+    room.crews.root_busy("s");
+    spawned(&room, "s", r#"{"role":"scout","brief":"two"}"#);
+    ended(&room, "s");
+    room.crews.root_done("s", Some("its work is done"));
+    assert!(room.crews.budgeted("s").is_none(), "over");
+    let asks = |room: &Room| room.tool("s", "agent_spawn", r#"{"role":"scout","brief":"three"}"#);
+    let refused = asks(&room);
+    assert!(refused.is_error && refused.content.contains("profile_propose"), "{}", refused.content);
+    assert_eq!(room.crews.of("s").snapshot().tasks.len(), 2);
+    assert_eq!(room.crews.delegate("s", "Read it", 4, &Stop::new()), Some(Ok("Report".into())));
+    room.crews.settle();
+    room.again();
+    assert!(asks(&room).is_error, "the log says it");
+    spawned(&room, "another", r#"{"role":"scout","brief":"one"}"#);
+}
+
+/// Messages too long for one answer come in their order, the rest with the next.
+#[test]
+fn messages_past_one_answer_come_with_the_next() {
+    let room = Room::new();
+    room.mind(|_, _, stop| {
+        while !stop.wait(Duration::from_millis(3)) {}
+        vec![answers("Report")]
+    });
+    spawned(&room, "s", r#"{"role":"worker","brief":"one"}"#);
+    let me = worker("s", "t1", "chat");
+    let notes: Vec<String> =
+        (0..5).map(|n| long_report(&format!("note {n}"), if n == 1 { 20_000 } else { 6_000 })).collect();
+    for note in &notes {
+        let to = json::to_text(&Element::string(note.as_str()));
+        assert!(!as_agent(&room, &me, "agent_send", &format!(r#"{{"to":"root","text":{to}}}"#)).is_error);
+    }
+    // Beside a wait they have half of its room.
+    let mut handed = vec![room.tool("s", "agent_wait", r#"{"seconds":5}"#)];
+    assert!(handed[0].content.ends_with("[4 more notes: agent_inbox]"), "{}", handed[0].content);
+    loop {
+        let next = room.tool("s", "agent_inbox", "{}");
+        if next.content == "No new messages." {
+            break;
+        }
+        handed.push(next);
+    }
+    assert!(handed.len() < 7);
+    once(&handed, notes);
+    room.crews.stop("s");
 }
 
 /// Claude at the person's desk speaks to a crew at work (improvement 130): led as Claude's, told of with the next answer of whoever

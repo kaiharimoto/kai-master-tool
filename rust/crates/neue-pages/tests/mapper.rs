@@ -1,4 +1,4 @@
-//! Gameplay Mapper pressed as a window presses it (`MapperPage.kt`): the moments, the library at its densities and as a map, the
+//! Mapper pressed as a window presses it (`MapperPage.kt`): the moments, the library at its densities and as a map, the
 //! weights, bounds, cards and presets, the board chosen and its lines, the starters, the keys and the ways back, on the desk
 //! and on a phone, at the window's edges too.
 
@@ -343,16 +343,16 @@ fn the_starter_table_reads_a_starter_and_shows_its_boards_alone() {
 #[test]
 fn what_the_engine_cannot_play_is_said_and_shown() {
     let mut w = desk();
-    says(&w, "played as inert, so every share is at least what it says.");
+    says(&w, "played as blanks, so every share is what it says or higher.");
     w.click("coverage:which");
-    says(&w, "The deck, the inert cards dimmed");
+    says(&w, "The deck, the blanks dimmed");
     says(&w, "Most copies first: ");
     w.click(&format!("coverage:card:{SCOUT}"));
     assert_eq!(w.hands.app.desk.viewing.map(|id| id.0), Some(SCOUT));
     w.key("escape");
     assert_eq!(called(&w, "fx:write:pane:").len(), 1);
     w.click("coverage:which");
-    never(&w, "The deck, the inert cards dimmed");
+    never(&w, "The deck, the blanks dimmed");
 }
 
 #[test]

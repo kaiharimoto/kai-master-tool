@@ -604,6 +604,52 @@ fn it_waits_between_its_moves() {
     assert!(moves > 0 && slow >= quick / 2 + moves * 400, "{moves} moves in {slow} ms, {quick} at once");
 }
 
+/// An attack stands on the table before what it comes to, or nobody at the table sees which monster struck.
+#[test]
+fn its_attack_is_seen_before_what_it_comes_to() {
+    let mut t = seated(7);
+    slowly(&mut t);
+    let (made, seen) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+    for turn in [3, 5, 7] {
+        end(&mut t);
+        until(&mut t, "its turn's end", |t| {
+            let game = t.duel().game.as_ref().expect("a duel");
+            let attacks =
+                |e: &neue_core::duel::log::DuelEntry| matches!(e.action, DuelAction::Attack(_)) && e.seat == Some(1);
+            made.set(game.entries.iter().filter(|e| attacks(e)).count());
+            let shows = game.entries.last().is_some_and(attacks);
+            seen.set(seen.get() + usize::from(shows));
+            assert!(!shows || !t.window.has("duel:battle:apply"), "it applies its own battles");
+            t.state().turn == turn && idle(t)
+        });
+    }
+    assert!(made.get() > 0, "it attacks in three turns");
+    assert!(seen.get() >= made.get(), "{} attacks, looked at {} times", made.get(), seen.get());
+}
+
+/// While it plays, the log's foot says whose turn it is, and an End turn pressed once too often does not end it, nor the
+/// person's next one with it.
+#[test]
+fn its_turn_is_said_and_is_its_own_to_end() {
+    let mut t = seated(7);
+    slowly(&mut t);
+    t.window.settled();
+    assert!(t.window.says("Your turn") && !t.window.says("Your move"), "{:?}", t.window.said());
+    end_and_look(&mut t);
+    let mut said = None;
+    t.window.hands.app.with(|d: &mut Duels, app| {
+        assert!(!d.go_phase(app, None, true));
+        said.clone_from(&d.problem);
+    });
+    assert_eq!(said.as_deref(), Some("Sam is still playing its turn."));
+    t.window.hands.lay_out();
+    assert!(t.window.says("Sam's turn"), "{:?}", t.window.said());
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+    t.window.settled();
+    assert!(t.window.says("Your turn"));
+    t.window.hands.app.with(|d: &mut Duels, app| assert!(d.go_phase(app, None, true)));
+}
+
 /// A duel that is over waits on nobody.
 #[test]
 fn it_makes_nothing_of_a_duel_that_has_ended() {

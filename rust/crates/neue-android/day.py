@@ -780,6 +780,9 @@ class Day:
         phone.more("duel")
         if not phone.stands("duel:table", 4):
             phone.tap("duel:bar:new")
+            # Both sides, whose dice are thrown: a first duel is offered as a test hand, and an older app asks nothing.
+            if phone.stands("duel:setup:who:1", 2):
+                phone.tap("duel:setup:who:1")
             phone.tap("duel:setup:deal", 6)
             # Both throw again where they tie.
             for _ in range(6):

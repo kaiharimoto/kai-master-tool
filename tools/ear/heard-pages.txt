@@ -1,0 +1,89 @@
+What Orca 46.1 says of the walk `pages` in tools/ear/walk.py, 31 December, everything made up. Slides: the second name after Down is gone since.
+
+(as it opens) Builder frame.
+
+## Groups
+to:Groups      Groups toggle button not pressed. | Turn on.
+Return         pressed | Turn off
+Tab            Set 1 push button.
+to:Made-up openers Made-up openers, red, 16 cards, opens 94% going first, 96% going second push button. | Isolate.
+Tab            Name it entry Made-up openers.
+to:New group   New group push button. | Name a group, then click its cards in the main deck · N.
+Return         Builder frame.
+to:Red         Red, colour 1 of 6. | not selected radio button
+Tab            Orange, colour 2 of 6. | not selected radio button
+to:Cancel      Cancel push button.
+Return         New group push button. | Name a group, then click its cards in the main deck · N.
+
+## Slides
+ctrl+6         Present frame.
+to:New deck profile New deck profile push button.
+Return         Present | New deck profile dialog The deck stays as saved. Every slide is editable. 40 Main   15 Extra   15 Side    ·    Saved groups and guide notes One slide per card in each pile   (42) No guide found. The profile will use just the deck. Instrument Sans, as in the player’s guide. Reserve space for a video overlay. This leaves the camera and microphone off. The Theme tab lets you change this later.
+to:Neue        Neue. | selected radio button
+Tab            Neue Ink. | not selected radio button
+to:Make the profile Make the profile push button.
+Return         42 prints are missing. Use Check to attach them before recording. | Slide 1 of 55, deck. | Present frame.
+.2             (nothing)
+to:Presentation title Presentation title entry deck deck profile. | deck deck profile.
+to:Slide 1     Slide 1 of 55, deck, in view push button.
+Tab            Main Deck push button. | Rename.
+Tab            Slide 2 of 55, deck push button.
+Return         Slide 2 of 55, deck. | Slide 2 of 55, deck, in view
+Down           Slide 3 of 55, Made-up openers. | Slide 2 of 55, deck
+Down           Slide 4 of 55, Made-up Lantern.
+to:Title       (never come to by Tab in 60)
+shift+F5       Slide 4 of 55, Made-up Lantern. | Present frame.
+Right          Slide 5 of 55, Made-up Heron.
+b              The screen is black.
+b              The slide is shown again.
+Escape         Slide 5 of 55, Made-up Heron. | New slide push button.
+
+## The World
+ctrl+8         World | World frame.
+to:New world   New world push button. | A new world: a folder of Ai's own · Alt N.
+Return         (nothing)
+alt+3          Terminal window.
+to:A command   A command entry.
+=help          (nothing)
+Return         run <file>          Runs a .js or .py file of this world / js <code>           Evaluates JavaScript here and prints the value / py <code>           The same in Python, where Python is allowed on this computer / tool <name> {json}  Runs an instrument with its arguments / open <address>      Opens a page, a file or an app: world://home, world://boards/<id>, world://files/<path> / ls [folder]         Lists the world's files / cat <file>          Prints a file / clear               Clears the Terminal / help                This list
+alt+1          Files window.
+alt+2          Editor window.
+to:The code    (never come to by Tab in 60)
+
+## Hands judged
+ctrl+9         Shootout
+to:Begin       Begin a session push button.
+Return         Shootout frame. | Going first. Your hand: Made-up Heron, Made-up Compass, Made-up Anchor, Made-up Pergola, Made-up Quill. How often does a hand like this do what the deck wants? 1 Plays through, 2 Likely does, 3 Coin flip, 4 Likely not, 5 Bricks.
+b              Bricked.
+c              Decided by Made-up Heron.
+d              Drew Made-up Thimble.
+3              You answered: Coin flip. Going second. Your hand: Made-up Orchard, Made-up Ledger, Made-up Thimble, Made-up Rafter, Made-up Sextant. Drawn for the turn: Made-up Ledger.
+to:Made-up     Made-up Orchard, Made-up extenders. A made-up card for the builder's scene, number 5. It does nothing. push button. | Decided it.
+2              You answered: Likely does. Going first. Your hand: Made-up Lantern, Made-up Heron, Made-up Orchard, Made-up Anchor, Made-up Pergola. | Shootout frame.
+r              Results.
+.1             (nothing)
+Tab            Shootout: Open the index push button.
+Tab            Card art, 0% push button. | Settings →
+Tab            Ai, idle push button. | Open.
+
+## The Mapper
+ctrl+shift+m   Mapper | Mapper frame.
+to:Library     Library. | selected radio button
+Tab            Starters. | not selected radio button
+Tab            Stress. | not selected radio button
+to:Hands       Hands entry 500.
+Tab            Seed entry 1.
+Tab            Re-roll push button.
+
+## What stands on a slide, by the keys (B1614), and a window of the World opened by one (B1616), heard by tools/ear/hear.py
+Down           Slide 2 of 55, deck.
+bracketright   Text, 1 of 44: Main Deck.
+bracketright   Text, 2 of 44: deck.
+Right          92 from the left, 130 from the top.
+Return         Present frame. (the words have the keys, and nothing says so yet)
+Escape         Text, 2 of 44: deck.
+Delete         Deleted. | Present frame.
+ctrl+a         43 things selected.
+Escape         Nothing selected.
+alt+1          Files window. | README.md open push button. | Select.
+alt+3          Terminal window. | A command entry.
