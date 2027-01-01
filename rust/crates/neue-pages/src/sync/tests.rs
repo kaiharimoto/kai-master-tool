@@ -21,8 +21,11 @@ use std::rc::Rc;
 
 use neue_core::ai::crew::crew_clearing;
 use neue_core::deck::deck_groups_codec::StoredGroups;
-use neue_core::model::card::{CardId, Format};
-use neue_core::model::deck::Deck;
+use neue_core::model::card::{Card, CardId, Format};
+use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::model::unknown_card;
+use neue_core::stored::generated::NeueTheme;
+use neue_core::sync::gave_way::SaidOf;
 use neue_core::sync::http::Http;
 use neue_core::sync::sync::{self, BLOBS, SyncError, SyncReport, SyncState, SyncStore, Version};
 use neue_core::sync::synced_deck::SyncedDeck;
@@ -1307,7 +1310,14 @@ fn what_gives_way_in_a_document_is_kept_and_said() {
         pair.settle();
         assert!(quiet.gave_way.is_empty());
         let loser = if phone_is_later { "Desk" } else { "Phone" };
-        let gone = ("cardLists".to_string(), "Handtraps".to_string(), "Desk".to_string(), !phone_is_later);
+        let gone = SaidOf {
+            field: "cardLists".into(),
+            name: "Handtraps".into(),
+            device: "Desk".into(),
+            mine: !phone_is_later,
+            also: vec![2],
+            without: Vec::new(),
+        };
         assert_eq!(report.gave_way, [gone], "and the foil is nothing to tell of");
         for device in [&pair.desk, &pair.phone] {
             assert_eq!(device.app.borrow().settings().card_lists, [list(&[1, 3])]);
@@ -1317,15 +1327,14 @@ fn what_gives_way_in_a_document_is_kept_and_said() {
         assert!(kept.starts_with(&format!("sync/kept/prefs/cardLists Handtraps (from {loser}) ")), "{kept}");
         let words = pair.phone.read(kept).expect("words");
         assert!(words.contains(r#""ids":[1,2]"#) && words.contains(loser), "{words}");
-        let said = super::centre::gave_way(&report.gave_way).expect("said");
+        let said = super::centre::gave_way(&pair.phone.app.borrow(), &report.gave_way).expect("said");
         let whose = if phone_is_later {
-            "Yours is newer, and in use. The one from Desk is"
+            "Yours is newer, and in use. The one from Desk"
         } else {
-            "The one from Desk is newer, and in use. Yours is"
+            "The one from Desk is newer, and in use. Yours"
         };
-        let wanted = format!(
-            "Your list \u{201c}Handtraps\u{201d} was changed on two devices. {whose} kept in the data folder, under sync/kept."
-        );
+        let wanted =
+            format!("Your list \u{201c}Handtraps\u{201d} was changed on two devices. {whose} also had one card.");
         assert_eq!(said, wanted);
     }
 }
@@ -1333,7 +1342,16 @@ fn what_gives_way_in_a_document_is_kept_and_said() {
 /// Each says what kind of thing it is before its name, and a phone, which has no folder to open, says what can be done.
 #[test]
 fn what_gave_way_is_said_by_its_kind() {
-    let of = |field: &str, name: &str| (field.to_string(), name.to_string(), "Desk".to_string(), true);
+    let app = Device::new("Phone").app;
+    let app = app.borrow();
+    let of = |field: &str, name: &str| SaidOf {
+        field: field.into(),
+        name: name.into(),
+        device: "Desk".into(),
+        mine: true,
+        ..SaidOf::default()
+    };
+    let says = |all: &[SaidOf]| super::centre::gave_way(&app, all);
     for (field, name, what) in [
         ("cardLists", "Moss", "Your list \u{201c}Moss\u{201d} was"),
         ("events", "Lake Cup", "The event \u{201c}Lake Cup\u{201d} was"),
@@ -1342,30 +1360,113 @@ fn what_gave_way_is_said_by_its_kind() {
         ("material", "", "The look Material was"),
         ("profile", "", "Your profile in Prep was"),
     ] {
-        let said = super::centre::gave_way(&[of(field, name)]).expect("said");
+        let said = says(&[of(field, name)]).expect("said");
         assert!(said.starts_with(&format!("{what} changed on two devices.")), "{said}");
+        assert!(said.ends_with("Yours is kept in the data folder, under sync/kept."), "{said}");
     }
     let all: Vec<_> = (0..20).map(|_| of("cardLists", "Moss")).collect();
     assert_eq!(
-        super::centre::gave_way(&all).as_deref(),
+        says(&all).as_deref(),
         Some(
             "Your list \u{201c}Moss\u{201d} and 19 other things were changed on two devices. The newer of each is in use. \
              The others are kept in the data folder, under sync/kept."
         )
     );
-    assert_eq!(super::centre::gave_way(&[]), None);
-    // All that one sync put aside is one note, or the last would stand alone.
-    let app = Device::new("Phone").app;
-    let mut report = SyncReport { aside: strings(&["ai/SOUL.md"]), gave_way: all, ..SyncReport::default() };
-    report.replaced = strings(&["duel/rulings.json"]);
-    let said = super::centre::put_by(&app.borrow(), &report).expect("said");
+    assert_eq!(says(&[]), None);
+    // All that one sync put aside is one note, or the last would stand alone: until it is put away, and with its folder.
+    let report = SyncReport {
+        aside: strings(&["ai/SOUL.md"]),
+        replaced: strings(&["duel/rulings.json"]),
+        gave_way: all,
+        ..SyncReport::default()
+    };
+    let note = super::centre::put_by(&app, &report).expect("said");
     for part in ["Ai's voice was changed", "The table's list of house rulings was not the same", "Your list"] {
-        assert!(said.contains(part), "{said}");
+        assert!(note.words().contains(part), "{}", note.words());
     }
-    assert_eq!(super::centre::put_by(&app.borrow(), &SyncReport::default()), None);
+    assert!(note.acts() && note.lasts() > 3_600_000);
+    assert!(super::centre::put_by(&app, &SyncReport::default()).is_none());
+    // A list says what was on it, and no folder.
+    let list = SaidOf { also: vec![1, 2], ..of("cardLists", "Moss") };
+    let note =
+        super::centre::put_by(&app, &SyncReport { gave_way: vec![list], ..SyncReport::default() }).expect("said");
+    assert!(note.words().ends_with("Yours also had 2 cards.") && !note.acts(), "{}", note.words());
     let kept = super::centre::kept;
     assert_eq!(kept("Yours is", false, true), "Yours is kept on this device. To have it back, change it here again.");
     assert!(kept("The others are", true, true).ends_with("To have one back, change it here again."));
+}
+
+/// A list of cards says what was on it by the cards' names: three at most, and then how many more.
+#[test]
+fn what_was_on_a_list_is_said_by_name() {
+    let mut app = Device::new("Phone").app.into_inner();
+    let ids: Vec<i32> = (900_000_001..=900_000_005).collect();
+    let names = ["Glass Bells", "Paper Lanterns", "Salt Road", "Reed Boat", "Lamp Oil"];
+    let card =
+        |(id, name): (&i32, &str)| Card { name: name.into(), ..unknown_card::of(CardId(*id), DeckSection::Main) };
+    let cards = ids.iter().zip(names).map(card).collect();
+    app.builder = BuilderState::new(cards, Deck::default(), "", StoredGroups::default(), "2026-12-15");
+    let says = |also: &[i32], without: &[i32]| {
+        let one = SaidOf {
+            field: "cardLists".into(),
+            name: "Moss".into(),
+            device: "Desk".into(),
+            mine: true,
+            also: also.to_vec(),
+            without: without.to_vec(),
+        };
+        let said = super::centre::gave_way(&app, &[one]).expect("said");
+        said.split_once("in use. ").expect("two parts").1.to_string()
+    };
+    assert_eq!(says(&ids[..1], &[]), format!("Yours also had {}.", names[0]));
+    assert_eq!(says(&ids[..2], &[]), format!("Yours also had {} and {}.", names[0], names[1]));
+    assert_eq!(says(&ids, &[]), format!("Yours also had {}, {}, {} and 2 more.", names[0], names[1], names[2]));
+    assert_eq!(says(&[], &ids[..1]), format!("Yours no longer had {}.", names[0]));
+    assert_eq!(says(&ids[..1], &ids[1..2]), format!("Yours also had {}, and no longer {}.", names[0], names[1]));
+    assert_eq!(says(&[1, ids[0]], &[]), format!("Yours also had {} and 1 more.", names[0]));
+}
+
+/// Of the settings and of Prep too, what stood here before the first meeting is kept whole and named; what every new device begins with, and what
+/// the app writes by itself, is nothing anybody had (B1856).
+#[test]
+fn settings_and_prep_of_before_the_first_meeting_are_kept() {
+    let pair = Pair::new();
+    pair.desk.app.borrow_mut().update_settings(|s| s.foil = "made up".into());
+    pair.sync(&pair.desk);
+    pair.phone.app.borrow_mut().update_settings(|s| s.legal_as_of = "2026-01-01".into());
+    let report = pair.sync(&pair.phone);
+    assert_eq!((report.replaced, report.replaced_fields), (Vec::new(), Vec::new()), "a new device had nothing");
+
+    let pair = Pair::new();
+    for (device, name) in [(&pair.desk, "Rowan"), (&pair.phone, "Ash")] {
+        let mut app = device.app.borrow_mut();
+        app.update_settings(|s| s.theme = if name == "Ash" { NeueTheme::Ink } else { NeueTheme::Paper });
+        app.with(|prep: &mut crate::prep::Prep, app| {
+            let mut doc = prep.doc().clone();
+            doc.profile.name = name.into();
+            prep.commit(app, doc, false);
+        });
+    }
+    let first = pair.sync(&pair.desk);
+    assert!(first.replaced.is_empty());
+    let report = pair.sync(&pair.phone);
+    assert_eq!(report.replaced, ["prefs/neue.json", "prefs/prep.json"]);
+    assert_eq!(report.replaced_fields, ["theme", "profile"]);
+    assert_eq!(pair.phone.app.borrow().settings().theme, NeueTheme::Paper, "what wins is as it was");
+    let kept = pair.phone.root.files("sync/kept").expect("a folder");
+    let words: Vec<_> = kept.iter().filter_map(|file| pair.phone.read(file)).collect();
+    assert!(words.len() == 2 && words.iter().any(|w| w.contains("INK")) && words.iter().any(|w| w.contains("Ash")));
+    let app = pair.phone.app.borrow();
+    let says = |paths: &[&str], fields: &[&str]| super::centre::replaced(&app, paths[0], paths.len(), &strings(fields));
+    assert_eq!(
+        says(&["prefs/neue.json"], &["theme"]),
+        "Some of your settings were not the same here as on your other devices. Theirs are in use, the look among them. \
+         Yours are kept in the data folder, under sync/kept."
+    );
+    assert!(says(&["prefs/prep.json"], &["profile"]).starts_with("Your profile in Prep was not the same"));
+    assert!(
+        says(&["ai/SOUL.md", "prefs/neue.json"], &["material"]).contains("are in use, the look Material among them.")
+    );
 }
 
 /// A device that had files of its own before it met the others takes theirs, and puts its own aside, each said (B1751): they were written over
@@ -1392,7 +1493,7 @@ fn what_a_device_had_before_it_met_the_others_is_put_aside() {
         assert_eq!(pair.phone.read(file).as_deref(), Some("the phone's"), "{file}");
     }
     assert_eq!(
-        super::centre::replaced(&pair.phone.app.borrow(), "ai/SOUL.md", 1),
+        super::centre::replaced(&pair.phone.app.borrow(), "ai/SOUL.md", 1, &[]),
         "Ai's voice was not the same here as on your other devices. Theirs is in use. \
          Yours is kept in the data folder, under sync/kept."
     );

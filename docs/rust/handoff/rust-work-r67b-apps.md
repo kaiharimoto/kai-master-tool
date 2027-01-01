@@ -44,6 +44,10 @@
   sync that went well (`sync/left.rs`), what Ai made of a deck goes where the deletion agreed with the others is thirty days old, the file has lain as it is for as long, and the deck
   is in no library, web, copy or shelf. **Nothing new is stored**: the deletion's own day in `sync/state.json` says when. Decided here: a guide, its marks and `ai/decks` may hold a
   person's words and stay, as do combos; a file whose deck nothing says was deleted stays too.
+- **B1856, and the lead's word on the notes** (reviewer A reads, critic A the words, kai sees `r67b-b1751-note-*.png` and `r67b-b1856-note-*.png`): what this device had set in its settings and
+  in Prep before it met the others is kept whole in `sync/kept` and named (`gave_way::at_first`): only what is neither as on a new device nor written by the app as it goes (`THE_APPS`). What wins
+  is as it was. A list of cards says what was on the one not in use, by name, three at most; anything else has *Show the folder* on a desk; more than one thing to say stands until
+  it is put away.
 - **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
 
   | What | After a restore | Held by |

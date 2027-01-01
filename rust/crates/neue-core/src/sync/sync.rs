@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
+use super::gave_way::SaidOf;
 use super::guide_history::GuideHistory;
 use super::hash_order::HashOrdered;
 use super::sha256;
@@ -385,7 +386,8 @@ pub trait SyncLocal {
     }
 
     /// Both `sides`, this device's and another's, were changed since `base` and are `made` one: what gave way in it may be kept and said
-    /// (`gave_way.rs`). `names` are the two devices'.
+    /// (`gave_way.rs`). `names` are the two devices'. Without a `base` the two meet for the first time, or as if they did: then it is what this
+    /// device had before.
     ///
     /// # Errors
     ///
@@ -393,7 +395,7 @@ pub trait SyncLocal {
     fn gave_way(
         &self,
         _path: &str,
-        _base: &[u8],
+        _base: Option<&[u8]>,
         _sides: [&[u8]; 2],
         _made: &[u8],
         _names: [&str; 2],
@@ -601,9 +603,10 @@ pub struct SyncReport {
     pub aside: Vec<String>,
     /// The files of this device's that the place's took the place of as the two met for the first time, each put aside (B1751).
     pub replaced: Vec<String>,
-    /// What gave way in a document that is otherwise of both, each kept: its field, its name, the other device, and whether this one's
-    /// gave way or the other's.
-    pub gave_way: Vec<(String, String, String, bool)>,
+    /// The fields of its settings and of Prep that were among those: "material".
+    pub replaced_fields: Vec<String>,
+    /// What gave way in a document that is otherwise of both, each kept.
+    pub gave_way: Vec<SaidOf>,
     /// What waits, for one of its sides does not read here.
     pub unread: Vec<String>,
     /// When.

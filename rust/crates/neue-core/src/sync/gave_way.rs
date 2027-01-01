@@ -47,6 +47,27 @@ pub const QUIET: &[&str] = &[
     "earlier",
 ];
 
+/// What the app itself writes as it goes, where it stands in the document: at a first meeting it is nothing a person had.
+pub const THE_APPS: &[&str] =
+    &["activeList", "active", "legalAsOf", "ai.chessyGifts", "present.open", "duel.deckId", "duel.opponentDeckId"];
+
+/// What a sync says of one thing that gave way and was kept.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SaidOf {
+    /// The field of the document it stands in.
+    pub field: String,
+    /// What the person calls it; empty where it has no name.
+    pub name: String,
+    /// The other device's name.
+    pub device: String,
+    /// Whether this device's gave way, or the other's.
+    pub mine: bool,
+    /// Of a list of cards: those that what gave way had and the one in use has not.
+    pub also: Vec<i32>,
+    /// And those in use that were in the list both began from, which what gave way had no more.
+    pub without: Vec<i32>,
+}
+
 /// One thing that two devices changed the same field of.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GaveWay {
@@ -58,6 +79,10 @@ pub struct GaveWay {
     pub mine: bool,
     /// The whole of what gave way, as it was on its device.
     pub value: Element,
+    /// [`SaidOf::also`].
+    pub also: Vec<i32>,
+    /// [`SaidOf::without`].
+    pub without: Vec<i32>,
 }
 
 /// What of `mine` and `theirs`, both changed since `base`, is not in `made`, which was made of the two.
@@ -70,7 +95,10 @@ pub fn found(base: &Object, mine: &Object, theirs: &Object, made: &Object) -> Ve
         let mut one = |was: Option<&Object>, m: &Object, t: &Object, now: &Object| {
             let Some(mine) = lost(was, m, t, now) else { return };
             let gone = if mine { m } else { t };
+            let (before, had, has) = (was.map(cards).unwrap_or_default(), cards(gone), cards(now));
             out.push(GaveWay {
+                also: had.iter().filter(|id| !has.contains(id)).copied().collect(),
+                without: before.iter().filter(|id| has.contains(id) && !had.contains(id)).copied().collect(),
                 field: (*field).to_string(),
                 name: name(gone),
                 mine,
@@ -120,4 +148,36 @@ fn by_id<'a>(of: &'a [Element], id: &Element) -> Option<&'a Object> {
 fn name(of: &Object) -> String {
     let said = ["name", "opponentName"].iter().find_map(|key| of.get(key)?.content());
     said.unwrap_or_default().to_string()
+}
+
+/// The cards of a list of cards, each once.
+fn cards(of: &Object) -> Vec<i32> {
+    let Some(Element::Array(ids)) = of.get("ids") else { return Vec::new() };
+    crate::ai::distinct(ids.iter().filter_map(|id| id.content()?.parse().ok()))
+}
+
+/// The fields in which this device had something of its own before it met the others, which `made` has not: `mine` beside what every new
+/// device begins with, `fresh`.
+#[must_use]
+pub fn at_first(fresh: &Object, mine: &Object, made: &Object) -> Vec<String> {
+    let gone = mine.entries().filter(|(field, had)| gone(field, fresh.get(field), had, made.get(field)));
+    gone.map(|(field, _)| field.to_string()).collect()
+}
+
+fn gone(at: &str, fresh: Option<&Element>, had: &Element, now: Option<&Element>) -> bool {
+    if THE_APPS.contains(&at) || now == Some(had) || fresh == Some(had) {
+        return false;
+    }
+    let within = |fresh: Option<&Object>, had: &Object, now: &Object| {
+        had.entries()
+            .any(|(key, had)| gone(&format!("{at}.{key}"), fresh.and_then(|of| of.get(key)), had, now.get(key)))
+    };
+    match (had, now) {
+        (Element::Object(had), Some(Element::Object(now))) => within(fresh.and_then(Element::as_object), had, now),
+        (Element::Array(had), Some(Element::Array(now))) => had.iter().any(|one| {
+            let there = one.as_object().and_then(|one| Some((one, by_id(now, one.get("id")?)?)));
+            there.map_or_else(|| !now.contains(one), |(one, now)| within(None, one, now))
+        }),
+        _ => true,
+    }
 }

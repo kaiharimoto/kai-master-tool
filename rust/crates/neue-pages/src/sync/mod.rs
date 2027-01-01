@@ -162,6 +162,9 @@ fn met(
     let (next, mut report) = engine.run(&state, known)?;
     report.aside.extend(items.aside.take());
     report.gave_way = items.gave_way.take();
+    let (paths, fields) = items.before.take();
+    report.replaced.extend(paths);
+    report.replaced_fields = fields;
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
     // The time alone is no reason to write it all again; one that ended before all of it was written is.

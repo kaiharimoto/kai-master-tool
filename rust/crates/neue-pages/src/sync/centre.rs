@@ -20,6 +20,7 @@ use neue_core::ai::remote::remote_mail;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::web::one_line;
 use neue_core::kotlin;
+use neue_core::model::card::CardId;
 use neue_core::prep::dates;
 use neue_core::present::present_model::Presentation;
 use neue_core::present::profile_plan::picture_names;
@@ -27,6 +28,7 @@ use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::SyncPrefs;
 use neue_core::sync::cloud_sign_in::{self as sign_in, Cloud, CloudClient, CloudTokens, DRIVE};
 use neue_core::sync::cloud_stores::GoogleDriveStore;
+use neue_core::sync::gave_way::SaidOf;
 use neue_core::sync::http::Http;
 use neue_core::sync::own_place::OwnPlace;
 use neue_core::sync::sha256;
@@ -679,8 +681,8 @@ impl SyncCenter {
                 if !counted(&report).is_empty() {
                     self.did = Some(report.clone());
                 }
-                if let Some(words) = put_by(app, &report) {
-                    app.notes.beside(Note::new(words).lasting(20_000));
+                if let Some(note) = put_by(app, &report) {
+                    app.notes.beside(note);
                 }
                 (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
                 remote::synced(app);
@@ -1273,13 +1275,29 @@ fn art(art: Art) -> String {
     }
 }
 
-/// All that a sync put aside, in one note: a second would take the place of the first.
-pub(super) fn put_by(app: &App, report: &SyncReport) -> Option<String> {
-    let of = |all: &[String], said: fn(&App, &str, usize) -> String| all.first().map(|one| said(app, one, all.len()));
-    let all = [of(&report.aside, aside), of(&report.replaced, replaced), gave_way(&report.gave_way)];
+/// All that a sync put aside, in one note: a second would take the place of the first. Where there is more than one thing to say it stands until
+/// it is put away, and where what was put aside is a file to be looked at, a desk shows its folder.
+pub(super) fn put_by(app: &App, report: &SyncReport) -> Option<Note> {
+    let all = [
+        report.aside.first().map(|first| aside(app, first, report.aside.len())),
+        report.replaced.first().map(|first| replaced(app, first, report.replaced.len(), &report.replaced_fields)),
+        gave_way(app, &report.gave_way),
+    ];
     let all: Vec<String> = all.into_iter().flatten().collect();
-    (!all.is_empty()).then(|| all.join(" "))
+    if all.is_empty() {
+        return None;
+    }
+    let note = Note::new(all.join(" ")).lasting(if all.len() == 1 { 20_000 } else { UNTIL_PUT_AWAY });
+    let folder = !PHONE && note.words().contains(super::items::ASIDE);
+    Some(if folder {
+        note.with("Show the folder", |app| crate::art_library::shows(app, super::items::ASIDE))
+    } else {
+        note
+    })
 }
+
+/// A day: nobody leaves a note standing longer.
+const UNTIL_PUT_AWAY: i64 = 24 * 3_600_000;
 
 /// What is said of the files changed on two devices, whose older version was put aside.
 pub(super) fn aside(app: &App, first: &str, count: usize) -> String {
@@ -1288,32 +1306,75 @@ pub(super) fn aside(app: &App, first: &str, count: usize) -> String {
     format!("{what} changed on two devices. The newer is in use. {}", kept(rest, many, PHONE))
 }
 
-/// What is said of the files that were here before this device met the others at their place, which stands.
-pub(super) fn replaced(app: &App, first: &str, count: usize) -> String {
-    let (rest, many) = if count == 1 { ("Yours is", false) } else { ("Yours are", true) };
-    let what = and_others(&called(app, first), count);
-    format!("{what} not the same here as on your other devices. Theirs is in use. {}", kept(rest, many, PHONE))
+/// What is said of the files that were here before this device met the others at their place, whose stand: of the settings and of Prep, `fields`
+/// gave way.
+pub(super) fn replaced(app: &App, first: &str, count: usize, fields: &[String]) -> String {
+    let had = |all: &[&str]| fields.iter().any(|field| all.contains(&field.as_str()));
+    let settings = first == window::SETTINGS;
+    let first = match first {
+        window::SETTINGS => "Some of your settings".to_string(),
+        window::PREP if fields.iter().all(|field| field == "profile") => "Your profile in Prep".to_string(),
+        _ => called(app, first),
+    };
+    let many = settings || count > 1;
+    let what = if settings && count == 1 { format!("{first} were") } else { and_others(&first, count) };
+    let (theirs, yours) = if many { ("Theirs are", "Yours are") } else { ("Theirs is", "Yours is") };
+    let look = if had(&["material"]) {
+        ", the look Material among them"
+    } else if had(&["look", "theme"]) {
+        ", the look among them"
+    } else {
+        ""
+    };
+    let look = if many { look } else { "" };
+    format!("{what} not the same here as on your other devices. {theirs} in use{look}. {}", kept(yours, many, PHONE))
 }
 
-/// What is said of what gave way in a document: the one thing both devices changed, whose is newer, and where the other is (B1751).
-pub(super) fn gave_way(all: &[(String, String, String, bool)]) -> Option<String> {
-    let (field, name, from, mine) = all.first()?;
-    let (name, from) = (library::named(name), library::named(from));
-    let what = match field.as_str() {
+/// What is said of what gave way in a document: the one thing both devices changed, whose is newer, and where the other is (B1751), or of a list of
+/// cards, which were on it.
+pub(super) fn gave_way(app: &App, all: &[SaidOf]) -> Option<String> {
+    let first = all.first()?;
+    let (name, from) = (library::named(&first.name), one_line::flat(&first.device, NAME_MOST));
+    let what = match first.field.as_str() {
         "cardLists" => format!("Your list \u{201c}{name}\u{201d}"),
         "events" => format!("The event \u{201c}{name}\u{201d}"),
-        "games" if kotlin::is_blank(&all[0].1) => "A game in Prep".to_string(),
+        "games" if kotlin::is_blank(&first.name) => "A game in Prep".to_string(),
         "games" => format!("The game against \u{201c}{name}\u{201d}"),
         "material" => "The look Material".to_string(),
         _ => "Your profile in Prep".to_string(),
     };
-    let (stands, rest) = match (all.len(), *mine) {
-        (1, true) => (format!("The one from {from} is newer, and in use."), "Yours is".to_string()),
-        (1, false) => ("Yours is newer, and in use.".to_string(), format!("The one from {from} is")),
-        _ => ("The newer of each is in use.".to_string(), "The others are".to_string()),
+    let (stands, other) = match (all.len(), first.mine) {
+        (1, true) => (format!("The one from {from} is newer, and in use."), "Yours".to_string()),
+        (1, false) => ("Yours is newer, and in use.".to_string(), format!("The one from {from}")),
+        _ => ("The newer of each is in use.".to_string(), "The others".to_string()),
     };
     let what = and_others(&what, all.len());
-    Some(format!("{what} changed on two devices. {stands} {}", kept(&rest, all.len() > 1, PHONE)))
+    let rest = match all {
+        [one] if !(one.also.is_empty() && one.without.is_empty()) => had(app, &other, one),
+        _ => kept(&format!("{other} {}", if all.len() > 1 { "are" } else { "is" }), all.len() > 1, PHONE),
+    };
+    Some(format!("{what} changed on two devices. {stands} {rest}"))
+}
+
+/// What the list of `whose` had, beside the one in use: the app knows it, so nobody has to open a file for it.
+fn had(app: &App, whose: &str, of: &SaidOf) -> String {
+    let cards = |ids: &[i32]| {
+        let names = ids.iter().filter_map(|id| app.builder.cards.by_id(CardId(*id)).map(|card| card.name.as_str()));
+        let mut said: Vec<String> = names.take(3).map(String::from).collect();
+        match (ids.len() - said.len(), said.len()) {
+            (0, _) => {}
+            (1, 0) => said.push("one card".to_string()),
+            (n, 0) => said.push(format!("{n} cards")),
+            (n, _) => said.push(format!("{n} more")),
+        }
+        let last = said.pop().unwrap_or_default();
+        if said.is_empty() { last } else { format!("{} and {last}", said.join(", ")) }
+    };
+    match (of.also.is_empty(), of.without.is_empty()) {
+        (false, true) => format!("{whose} also had {}.", cards(&of.also)),
+        (true, _) => format!("{whose} no longer had {}.", cards(&of.without)),
+        (false, false) => format!("{whose} also had {}, and no longer {}.", cards(&of.also), cards(&of.without)),
+    }
 }
 
 /// `first` of `count` things, and how many more there are, up to what is said of them.

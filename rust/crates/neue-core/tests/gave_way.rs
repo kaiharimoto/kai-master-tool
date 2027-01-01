@@ -71,3 +71,37 @@ fn every_field_that_travels_is_worth_a_word_or_is_not() {
     known.sort();
     assert_eq!(travels, known);
 }
+
+/// The cards that tell two lists apart, for whoever says what was on the one not in use.
+#[test]
+fn a_list_says_which_cards_were_on_it() {
+    let list = |ids: &str| read(&format!(r#"{{"cardLists":[{{"id":"l","name":"Lanterns","ids":[{ids}]}}]}}"#));
+    let (base, mine, theirs) = (list("1,2"), list("1,3,4"), list("1,2,5"));
+    let made = three_way(Some(&base), &mine, &theirs, false, DEPTH);
+    let one = &gave_way::found(&base, &mine, &theirs, &made)[0];
+    assert_eq!((one.also.as_slice(), one.without.as_slice()), ([3, 4].as_slice(), [2].as_slice()));
+}
+
+/// At a first meeting what this device had set is found, and neither what every device begins with nor what the app writes.
+#[test]
+fn what_was_set_before_the_first_meeting_is_found() {
+    let fresh = read(
+        r#"{"theme":"auto","foil":"holo","activeList":null,"cardLists":[],"ai":{"name":"Ai","effort":""},"covers":{}}"#,
+    );
+    let met = |mine: &str, theirs: &str| {
+        let (mine, theirs) = (read(mine), read(theirs));
+        gave_way::at_first(&fresh, &mine, &three_way(None, &mine, &theirs, false, DEPTH))
+    };
+    assert_eq!(met(r#"{"theme":"dark","foil":"holo"}"#, r#"{"theme":"auto","foil":"none"}"#), ["theme"]);
+    assert!(met(r#"{"theme":"dark"}"#, r#"{"theme":"dark"}"#).is_empty(), "the same on both");
+    assert!(met(r#"{"activeList":"a"}"#, r#"{"activeList":"b"}"#).is_empty(), "the app's own");
+    assert_eq!(met(r#"{"ai":{"name":"Nova","effort":""}}"#, r#"{"ai":{"name":"Ai","effort":"high"}}"#), ["ai"]);
+    assert!(met(r#"{"ai":{"name":"Ai","effort":""}}"#, r#"{"ai":{"name":"Nova","effort":"high"}}"#).is_empty());
+    let list = |id: &str, ids: &str| format!(r#"{{"cardLists":[{{"id":"{id}","name":"Lanterns","ids":[{ids}]}}]}}"#);
+    assert!(met(&list("a", "1"), &list("b", "2")).is_empty(), "both lists are there");
+    assert_eq!(met(&list("a", "1"), &list("a", "2")), ["cardLists"]);
+    // What the app writes is among what travels.
+    let known =
+        |field: &&&str| gave_way::WORTH.iter().chain(gave_way::QUIET).any(|one| field.split('.').next() == Some(one));
+    assert!(gave_way::THE_APPS.iter().all(|field| known(&field)));
+}
