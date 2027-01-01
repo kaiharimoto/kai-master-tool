@@ -264,6 +264,8 @@ pub(super) struct Shared {
     asking: Mutex<()>,
     /// The conversations whose run is over and whose last answer is still looked at.
     pub settling: Mutex<BTreeSet<String>>,
+    /// The conversations the last answer of whose run is looked at or put right, and by how many.
+    pub looked_at: Mutex<BTreeMap<String, usize>>,
     /// Each task's asking for an advisor, one at a time: by its conversation and its name.
     pub consulting: Mutex<BTreeMap<Asker, Arc<Mutex<()>>>>,
     pub tray: Tray,
@@ -571,6 +573,7 @@ impl Crews {
             asking: Mutex::default(),
             consulting: Mutex::default(),
             settling: Mutex::default(),
+            looked_at: Mutex::default(),
             tray: Tray::default(),
             live: Mutex::default(),
             reopened: AtomicBool::new(false),

@@ -1061,17 +1061,23 @@ impl Crews {
     }
 
     /// Whether its latest run goes on in this app: an agent works, its root answers, is to be cued in a moment or waits for its provider. One that
-    /// was read again after the app closed under it, and waits for the person's Go on, does not.
+    /// was read again after the app closed under it, and waits for the person's Go on, does not. One that is over does for as long as its last
+    /// answer is looked at ([`Self::looked_at`]).
     #[must_use]
     pub fn goes_on(&self, conversation: &str) -> bool {
+        if held(&self.0.looked_at).contains_key(conversation) {
+            return true;
+        }
         let Some(open) = self.opened(conversation).filter(|open| !open.shut) else { return false };
-        if open.crew.is_over() || open.crew.limited().is_some() {
+        // One whose budget is spent has an answer to end in, and its agents theirs.
+        if open.crew.is_over() {
             return false;
         }
         let of_root = |kind: &str| [crew_log::ROOT_BUSY, crew_log::ROOT_IDLE].contains(&kind);
         let answers = || {
             let entries = open.crew.entries();
-            entries.iter().rfind(|e| of_root(&e.kind)).is_some_and(|e| e.kind == crew_log::ROOT_BUSY)
+            // One nobody has heard of yet has just begun: said to have had the app close under it, it was told of before its first word.
+            entries.iter().rfind(|e| of_root(&e.kind)).is_none_or(|e| e.kind == crew_log::ROOT_BUSY)
         };
         open.crew.snapshot().active().next().is_some()
             || answers()

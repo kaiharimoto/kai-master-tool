@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_ai::crews::LookedAt;
 use neue_ai::crews::running::{Crews, runs_as_cli};
 use neue_ai::helper::{self, Checked as Found, Helper};
 use neue_ai::helping::{Places, Reaching};
@@ -108,6 +109,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -
             talk: None,
             served: None,
             checks: None,
+            looked: None,
             of_a_run: false,
         }));
     });
@@ -215,6 +217,8 @@ struct Desktop {
     served: Option<McpHandle>,
     /// The last answer looked at, while it is.
     checks: Option<Checks>,
+    /// Held while the last answer of a swarm's run is looked at, and while it is put right.
+    looked: Option<LookedAt>,
     /// The answer under way, or the last there was, is one of a swarm's run.
     of_a_run: bool,
 }
@@ -248,6 +252,7 @@ impl Run for Desktop {
             talk: None,
             served: None,
             checks: None,
+            looked: None,
             of_a_run: false,
         }))
     }
@@ -262,7 +267,7 @@ impl Run for Desktop {
         if let Some(crews) = self.runs.as_ref().map(|runs| runs.crews()).filter(|_| work == Work::Answer) {
             // What is still looked at is an answer that this one follows: of a run its last is looked at alone.
             if self.of_a_run {
-                self.checks = None;
+                (self.checks, self.looked) = (None, None);
             }
             self.of_a_run = crews.budgeted(&session.id).is_some();
             crews.goes_its_own_way(&session.id);
@@ -301,6 +306,7 @@ impl Run for Desktop {
             Work::Summary(focus) => talk::Work::Summary { focus },
             Work::Fresh => talk::Work::Fresh,
         };
+        let looked = self.looked.take();
         let talk = self.talker.begin(talk::Begin {
             session,
             connection,
@@ -318,7 +324,7 @@ impl Run for Desktop {
             tells_claude,
         })?;
         // Refused before this, the tools' door has closed again with it.
-        (self.talk, self.served) = (Some(talk), served);
+        (self.talk, self.served, self.looked) = (Some(talk), served, looked);
         Ok(())
     }
 
@@ -331,6 +337,7 @@ impl Run for Desktop {
             talk::Told::Over { problem, out_of_steps } => {
                 self.talk = None;
                 self.served = None;
+                self.puts_right_no_more();
                 let problem = problem.map(|why| Problem { message: why.message, auth: why.auth });
                 Told::Over { problem, out_of_steps }
             }
@@ -387,7 +394,7 @@ impl Run for Desktop {
     }
 
     fn check(&mut self, of: Checking) -> bool {
-        self.checks = None;
+        (self.checks, self.looked) = (None, None);
         let Some(at) = helper::due(&of.session, &of.prefs, of.asked) else { return false };
         // A plan's command-line app runs its own loop, and one that cannot be asked checks nothing.
         if runs_as_cli(&of.connection) {
@@ -398,6 +405,7 @@ impl Run for Desktop {
         // Of a swarm's run its last answer alone is looked at, within its budget: what that costs, and an answer put right by it, are the run's.
         let run = self.runs.as_ref().filter(|_| self.of_a_run).map(|runs| runs.crews().clone());
         let (to, from) = channel();
+        let looked = run.as_ref().map(|crews| crews.looked_at(&of.session.id));
         let (session, traces, ends) = (of.session.id.clone(), self.talker.traces().clone(), stop.clone());
         let mut tools_of = runner(&of.calls, &stop);
         let clock = self.talker.traces().clock();
@@ -446,6 +454,7 @@ impl Run for Desktop {
             return false;
         }
         self.checks = Some(Checks { looks: begun, session, at, from, stop: ends });
+        self.looked = looked;
         true
     }
 
@@ -458,6 +467,7 @@ impl Run for Desktop {
             Ok(found) => found,
         };
         let Some(checks) = self.checks.take() else { return Checked::Over };
+        let looked = self.looked.take();
         let on = on.filter(|s| s.id == checks.session);
         let Some((found, on)) = found.zip(on) else { return Checked::Over };
         // The run under way alone changes its conversation, and tells of it.
@@ -469,6 +479,7 @@ impl Run for Desktop {
         let spent = self.of_a_run && self.runs.as_ref().is_some_and(|runs| runs.crews().is_spent(&on.id));
         let (kept, corrected) = helper::kept(on, checks.at, &found, !spent, now);
         self.talker.talks().save(&kept);
+        self.looked = looked.filter(|_| corrected.is_some());
         Checked::Done(Box::new(kept), corrected.map(Box::new))
     }
 
@@ -477,7 +488,7 @@ impl Run for Desktop {
     }
 
     fn uncheck(&mut self) {
-        self.checks = None;
+        (self.checks, self.looked) = (None, None);
     }
 
     fn stored(&self, id: &str) -> Option<AiSession> {
@@ -509,15 +520,24 @@ impl Run for Desktop {
 }
 
 impl Desktop {
+    /// An answer is over: where it was one that put the last of a run right, nothing more comes of that run.
+    fn puts_right_no_more(&mut self) {
+        if self.checks.is_none() {
+            self.looked = None;
+        }
+    }
+
     /// The answer under way ended by `ends`, and the conversation as it left it.
     fn lets_go(&mut self, ends: impl FnOnce(&Talk) -> Option<AiSession>) -> Option<AiSession> {
         let talk = self.talk.take()?;
         self.served = None;
         // One that ended before that may have told of its end already: what it left is the last it told.
-        ends(&talk).or_else(|| {
+        let left = ends(&talk).or_else(|| {
             let told = std::iter::from_fn(|| talk.next());
             told.filter_map(|told| if let talk::Told::Session(left) = told { Some(*left) } else { None }).last()
-        })
+        });
+        self.puts_right_no_more();
+        left
     }
 
     fn read(&self, path: &str) -> Option<String> {
