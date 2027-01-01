@@ -1636,6 +1636,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "left",
         "`Reviews::gone` keeps by it what waits of a deleted conversation, as neue-ai's crew_reviews asks",
     ),
+    ("ai/crew/crew_review.rs", "is_under", "`Reviews::undo` refuses by it, which crew-review asks"),
+    ("ai/crew/crew_review.rs", "LATER", "`Reviews::undo` says it, which crew-review asks"),
+    ("ai/crew/crew_review.rs", "rewritten", "`Reviews::undo` refuses by it, which crew-review asks"),
     ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
