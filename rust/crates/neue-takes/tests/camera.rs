@@ -380,6 +380,21 @@ mod made_up {
         assert_eq!((source(), asked(&dir).len()), (Next::Picture(b"abc".to_vec()), 1));
     }
 
+    /// And one that takes longer than cameras do is asked no second time; whoever wants it no more waits no longer (B1606).
+    #[test]
+    fn one_that_takes_its_time_is_not_asked_again() {
+        let (dir, program) = program(&format!("sleep 6\n{PICTURE}\nexec sleep 30"));
+        let mut source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
+        assert_eq!((source(), asked(&dir).len()), (Next::Picture(b"abc".to_vec()), 1));
+        quick(Duration::from_secs(5), || {
+            let began = Instant::now();
+            let given =
+                program.camera(encoder_pick::LINUX, "/dev/video0", &|| began.elapsed() < Duration::from_millis(200));
+            assert!(given.is_err());
+            began.elapsed()
+        });
+    }
+
     #[test]
     fn linux_is_asked_for_its_cameras_itself() {
         let (dir, program) = program("exit 0");
