@@ -261,29 +261,49 @@ fn only_the_rows_in_sight_are_made() {
     assert!(reading.down() > 30_000, "{}", reading.down());
 }
 
-/// A chapter copied with the ids of its blocks, as a book from elsewhere may have it: a turn of the wheel goes on, and never back to the first
-/// of the rows by one name.
-#[test]
-fn a_book_whose_blocks_share_their_ids_is_read_to_its_end() {
-    let mut book = guide();
-    for i in 0..6 {
-        let mut next = book.chapters[0].clone();
-        next.id = format!("more-{i}");
-        book.chapters.push(next);
-    }
-    let long = guide_book::write(&book).expect("a guide");
-    let mut reading = Reading::new(Form::Desk, (1_920, 1_080), 1.0, Some(&long));
-    let mut down = reading.down();
-    loop {
-        reading.wheel(5.0);
-        let now = reading.down();
-        assert!(now >= down, "from {down} back to {now}");
-        if now == down {
-            break;
+/// The wheel turned down to the guide's end and up to its cover, at a desk and on a phone: no turn goes the other way.
+fn read_through(book: &GuideBook, what: &str) {
+    let text = guide_book::write(book).expect("a guide");
+    for (form, size, density) in [(Form::Desk, (1_920, 1_080), 1.0), (Form::Phone { tall: true }, (720, 1_560), 2.0)] {
+        let mut reading = Reading::new(form, size, density, Some(&text));
+        for way in [5.0, -5.0] {
+            let mut stood = reading.down();
+            for turn in 0.. {
+                reading.wheel(way);
+                let now = reading.down();
+                let on = (now - stood) as f32 * way;
+                assert!(on >= 0.0 && turn < 2_000, "{what}, {form:?}, turn {turn} by {way}: from {stood} to {now}");
+                if now == stood {
+                    break;
+                }
+                stood = now;
+            }
+            assert!(if way > 0.0 { stood > 8_000 } else { stood == 0 }, "{what}, {form:?}: {stood}");
         }
-        down = now;
     }
-    assert!(down > 30_000, "{down}");
+}
+
+/// The reader goes by the names of its rows, and a guide may give two of them one: a chapter copied with its blocks' ids, or one called as
+/// the cover or the glossary is (B1639).
+#[test]
+fn a_guide_is_read_to_its_end_and_back_whatever_its_parts_are_called() {
+    read_through(&guide(), "the made-up guide");
+    let mut copied = guide();
+    for i in 0..6 {
+        let mut next = copied.chapters[0].clone();
+        next.id = format!("more-{i}");
+        copied.chapters.push(next);
+    }
+    read_through(&copied, "chapters alike");
+    for (name, sections) in [("Cover", ["Head", "Contents"]), ("Glossary", ["0", "1"])] {
+        let mut called = guide();
+        let chapter = &mut called.chapters[1];
+        (chapter.id, chapter.title) = (String::new(), name.to_string());
+        for (section, title) in chapter.sections.iter_mut().zip(sections) {
+            (section.id, section.title) = (String::new(), title.to_string());
+        }
+        read_through(&called.with_ids(), name);
+    }
 }
 
 #[test]
