@@ -1649,6 +1649,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "TAKE_IT_OUT",
         "duel_host::resolve refuses a card named where it lies in an open Deck with it",
     ),
+    (
+        "duel/net/duel_host.rs",
+        "one_after_the_other",
+        "a room's table refuses a message by it whose later move its first one shut, and neue-core's `several_moves` asks that",
+    ),
     ("duel/net/duel_host.rs", "ONE_AT_A_TIME", "duel_host::resolve refuses a second move inside an open Deck with it"),
     (
         "duel/log.rs",
