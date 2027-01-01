@@ -7,7 +7,7 @@
 
 MISTAKES_CRATE=neue-ai does the same to another crate, against its own tests.
 """
-import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys, threading
+import argparse, concurrent.futures, glob, os, random, resource, shutil, subprocess, sys, threading
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -142,7 +142,9 @@ def ask(program, *names, mistake=None, reached=None):
     env = {k: v for k, v in os.environ.items() if k not in ('MISTAKE', 'REACHED')}
     env.update({'MISTAKE': str(mistake)} if mistake else {}, **({'REACHED': reached} if reached else {}))
     args = [program, '--exact', *names, '--test-threads=1']
-    with subprocess.Popen(args, cwd=f'{COPY}/crates/{CRATE}', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace') as r:
+    # A mistake may fill the memory without end: it is stopped at three gigabytes, and that is noticed.
+    least = lambda: resource.setrlimit(resource.RLIMIT_DATA, (3 << 30, 3 << 30))
+    with subprocess.Popen(args, preexec_fn=least, cwd=f'{COPY}/crates/{CRATE}', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace') as r:
         late = threading.Event()
         end = threading.Timer(300 + 3 * len(names), lambda: (late.set(), r.kill()))
         end.start()

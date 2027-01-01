@@ -109,3 +109,78 @@ impl Seat {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::duel::lounge::rooms::{self, Lounge, Member, Room};
+
+    fn seat(who: &str, mine: bool, ready: bool) -> Seat {
+        Seat { who: Some(who.into()).filter(|who: &String| !who.is_empty()), mine, ready }
+    }
+
+    fn at(seats: [Seat; 2]) -> Told {
+        Told { inside: true, room: Some("Locals".into()), seats: seats.into(), ..Told::default() }
+    }
+
+    #[test]
+    fn who_sits_down_who_goes_and_who_is_ready() {
+        let free = || seat("", false, false);
+        let now = at([seat("Ash", false, false), free()]);
+        assert_eq!(now.news(&at([free(), free()])), "Ash has seat 1");
+        assert_eq!(at([free(), seat("Mira", true, false)]).news(&at([free(), free()])), "You have seat 2");
+        // One goes and another sits down before this page is told of either.
+        assert_eq!(now.news(&at([seat("Kim", false, false), free()])), "Ash has seat 1");
+        assert_eq!(at([seat("Mira", true, false), free()]).news(&now), "You have seat 1");
+        assert_eq!(at([free(), free()]).news(&now), "Seat 1 is free");
+        assert_eq!(at([seat("Ash", false, true), free()]).news(&now), "Ash is ready");
+        assert_eq!(
+            at([seat("Ash", true, true), free()]).news(&at([seat("Ash", true, false), free()])),
+            "You are ready"
+        );
+        assert_eq!(now.news(&now.clone()), "");
+        assert_eq!(now.news(&at([seat("Ash", false, true), free()])), "", "no longer ready is the table's to say");
+        let both = at([seat("Ash", false, false), seat("Mira", true, true)]);
+        assert_eq!(both.news(&at([free(), seat("Mira", true, false)])), "Ash has seat 1. You are ready");
+    }
+
+    #[test]
+    fn what_goes_wrong_is_said_once_and_as_they_come_in_nothing_else_is() {
+        let now = Told {
+            stage: "In".into(),
+            problem: Some("That seat is taken".into()),
+            ..at([seat("Ash", false, true), seat("", false, false)])
+        };
+        assert_eq!(now.news(&Told::default()), "In. That seat is taken");
+        assert_eq!(now.news(&now.clone()), "");
+        // What went wrong is put right: nothing is to be said of it.
+        assert_eq!(Told { problem: None, ..now.clone() }.news(&now), "");
+        let gone = Told { inside: false, stage: "Trying again".into(), ..Told::default() };
+        assert_eq!(gone.news(&now), "Trying again");
+    }
+
+    #[test]
+    fn ai_and_ones_own_seat_are_told_from_the_others() {
+        let member = |id: &str, nick: &str| Member {
+            id: id.into(),
+            nick: nick.into(),
+            room: Some("r1".into()),
+            online: true,
+            host: false,
+        };
+        let mut room = Room::new("r1", "Locals", "a");
+        room.seats[0] = rooms::Seat { ai: true, ready: true, ..rooms::Seat::default() };
+        room.seats[1] = rooms::Seat { member: Some("a".into()), ..rooms::Seat::default() };
+        let lounge =
+            Lounge { members: vec![member("a", "Mira"), member("b", "Ash")], rooms: vec![room], ..Lounge::default() };
+        let told = |me: Option<&str>| {
+            let mut client = Client::default();
+            (client.lounge, client.me) = (lounge.clone(), me.map(Into::into));
+            Told::of(String::new(), (true, false), Came::default(), &client)
+        };
+        assert_eq!(told(Some("a")).seats, [seat("Ai", false, true), seat("Mira", true, false)]);
+        assert_eq!(told(Some("b")).seats, [seat("Ai", false, true), seat("Mira", false, false)]);
+        // Before they are told who they are, an empty seat is not theirs, nor is Ai's.
+        assert!(told(None).seats.iter().all(|seat| !seat.mine));
+    }
+}
