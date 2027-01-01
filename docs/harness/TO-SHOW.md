@@ -49,6 +49,8 @@ to already is not here (`DECISIONS.md` has those).
 | 39 | r78a | To look at, not asked: on a phone *Update* says what it would cut short (an answer, a swarm, a recording, a backup) and waits for a second press, as at a desk (B1883). Picture to come | not shown yet |
 | 40 | r72a-decks | To look at, not asked: a deck duplicated, exported or put into a web is taken as it stands on the builder, and the note says "with the changes you have not saved yet" (LATER 95); a deck nobody named is "Untitled deck" everywhere (B1793) | not shown yet |
 | 41 | hunt/pages | To look at, not asked: after Neue closed by itself the note says first that the deck is as it was left, with *Open* and *Copy report* (B1851); and where the cards did not come whole the empty page says so and tries again by itself (B1853). Picture `docs/rust/handoff/hunt-pages-b1851.png` on `hunt/pages`, in for-kai/show as closed-by-itself.png | not shown yet |
+| 42 | usability | To look at, not asked: where a model of one's own no longer answers because its computer's address at home has changed, *Change the address…* beside *Ask again* changes that same connection (LATER 96, `b0f5712b34`) | not shown yet |
+| 43 | usability | **Asked**: "Shall the first press of End turn wait when you hold more than six cards?" Advice yes: it says "8 cards in your hand: discard 2 first. Or press End turn again.", and the second press ends the turn as today (B1817). Form `docs/usability/a-word-at-end-turn.md`, pictures end-turn-desk.png and end-turn-phone.png in for-kai/show; nothing of it is built | not shown yet |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
