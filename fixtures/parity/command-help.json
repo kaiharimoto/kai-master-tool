@@ -45,7 +45,7 @@
 {"name":"examples 13","input":{"op":"row","list":"examples","at":12},"expect":{"left":"s h2 m3; bp","right":"Two moves, made in order"}},
 {"name":"examples 14","input":{"op":"row","list":"examples","at":13},"expect":{"left":"open ogy","right":"Lay their GY open"}},
 {"name":"examples 15","input":{"op":"row","list":"examples","at":14},"expect":{"left":"close","right":"Close the open pile"}},
-{"name":"examples 16","input":{"op":"row","list":"examples","at":15},"expect":{"left":"read om2","right":"Read their M2 in the inspector"}},
+{"name":"examples 16","input":{"at":15,"list":"examples","op":"row"},"expect":{"left":"read om2","right":"Read the details of their M2"}},
 {"name":"examples 17","input":{"op":"row","list":"examples","at":16},"expect":{"left":"?m3","right":"Ask what is in M3"}},
 {"name":"examples 18","input":{"op":"row","list":"examples","at":17},"expect":{"left":"hand","right":"Ask what is in your hand"}},
 {"name":"examples 19","input":{"op":"row","list":"examples","at":18},"expect":{"left":"field","right":"Ask what is on your field"}},

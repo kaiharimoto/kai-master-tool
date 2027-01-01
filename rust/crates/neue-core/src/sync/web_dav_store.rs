@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use super::http::{Answer, Http, Request, path_part, url_decode};
 use super::sync::{BLOBS, DEVICES, SyncError, SyncStore};
+use crate::ai::providers::providers::plain_http_allowed;
 use crate::kotlin;
 use crate::kotlin::regex::Regex;
 use crate::ydk::deck_exports::base64;
@@ -88,6 +89,10 @@ impl<'a> WebDavStore<'a> {
     }
 }
 
+/// `SENT_ON`: said of a server that sends on to an address on the internet without encryption, which nothing goes to.
+const SENT_ON: &str = "The server sends this device on to an address that is not encrypted, so it was not followed. Check the \
+    server's own https setting.";
+
 /// A list with an address nobody can read: what else it holds is not known, so nothing is synced by it (B150).
 const UNREAD: &str = "The server's list of files could not be read. Try again, or ask whoever runs it.";
 
@@ -137,7 +142,16 @@ fn own_status(about: &str) -> i32 {
 }
 
 fn check(r: &Answer, doing: &str) -> Result<(), SyncError> {
-    if r.ok() { Ok(()) } else { Err(refused(r.status, doing, r.retry_after.as_deref())) }
+    if r.ok() {
+        return Ok(());
+    }
+    let on = r.on.as_deref().map(kotlin::trim).filter(|_| (300..=399).contains(&r.status));
+    let plain = |on: &&str| on.to_ascii_lowercase().starts_with("http://") && !plain_http_allowed(on);
+    Err(if on.as_ref().is_some_and(plain) {
+        SyncError::said(SENT_ON)
+    } else {
+        refused(r.status, doing, r.retry_after.as_deref())
+    })
 }
 
 fn refused(code: i32, doing: &str, wait: Option<&str>) -> SyncError {

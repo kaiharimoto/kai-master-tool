@@ -25,6 +25,7 @@ use neue_core::ai::crew::study_claims;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_tiers::ASK;
+use neue_core::ai::wire::provider_trouble;
 use neue_core::stored::generated::AiPrefs;
 use neue_net::live::Stop;
 use scripted::{Model, Round, Tools};
@@ -372,13 +373,21 @@ fn a_root_with_no_list_or_a_ticked_one_is_asked_before_it_is_done() {
 #[test]
 fn a_stop_an_error_and_another_conversation_end_the_crews_run() {
     let room = Room::new();
-    for (id, how) in [("s-stop", "stop"), ("s-fail", "fail"), ("s-left", "left")] {
+    for (id, how) in
+        [("s-stop", "stop"), ("s-fail", "fail"), ("s-empty", "empty"), ("s-key", "key"), ("s-left", "left")]
+    {
         room.crews.begin(id, &free(&["Part one"])).expect("begun");
         *held(&room.desk.plan) = vec!["[ ] Part one".into()];
         let stopped = Arc::new(AtomicBool::new(false));
         let by_then = Arc::clone(&stopped);
         let mind = move |_: &TurnRequest| match how {
             "fail" => BackendEvent::Failed { message: "made up".into(), auth: false, retryable: false },
+            "empty" => BackendEvent::Failed {
+                message: provider_trouble::worded("made up", 402, None),
+                auth: false,
+                retryable: false,
+            },
+            "key" => BackendEvent::Failed { message: "made up".into(), auth: true, retryable: false },
             "stop" => {
                 // It has nothing to say until the stop is over, so a stop that waited for it would wait for its whole time.
                 let began = Instant::now();
@@ -407,6 +416,9 @@ fn a_stop_an_error_and_another_conversation_end_the_crews_run() {
     }
     assert_eq!(why(&room, "s-stop").as_deref(), Some(crew_carry_on::STOPPED));
     assert_eq!(why(&room, "s-fail").as_deref(), Some(crew_carry_on::FAILED));
+    // Somebody has to fill the account, or give a key that is taken: the page of the morning says which.
+    assert_eq!(why(&room, "s-empty").as_deref(), Some(crew_carry_on::EMPTY));
+    assert_eq!(why(&room, "s-key").as_deref(), Some(crew_carry_on::LOCKED_OUT));
     assert_eq!(why(&room, "s-left").as_deref(), Some("its conversation was no longer the one in the panel"));
     std::thread::sleep(Duration::from_millis(100));
     assert!(held(&room.desk.cues).is_empty());

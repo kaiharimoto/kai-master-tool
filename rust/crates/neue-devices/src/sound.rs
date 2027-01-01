@@ -1,9 +1,11 @@
 //! The machine's own sound, through `cpal`. Each device is opened, held and shut by a thread of its own: a driver that is slow to
 //! open keeps nobody waiting, and one that hangs is let go of as soon as it comes back.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, channel, sync_channel};
+use std::sync::{Arc, OnceLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
@@ -23,6 +25,73 @@ const WAITING: usize = 1024;
 /// Whether a stream's trouble is only a hitch, and it goes on.
 fn a_hitch(kind: ErrorKind) -> bool {
     matches!(kind, ErrorKind::Xrun | ErrorKind::RealtimeDenied | ErrorKind::DeviceChanged)
+}
+
+/// Whether a microphone's `trouble` says only that the system's own is another one now (B1604). Windows says so of a microphone that goes
+/// on, and in the same words of one that was pulled out where another took its place: [`Doubt`] tells the two apart. Every other trouble
+/// of that kind has a message, and ends the stream: lost resources there, a rate another app changed on a Mac.
+fn another_is_the_systems(trouble: &cpal::Error) -> bool {
+    trouble.kind() == ErrorKind::StreamInvalidated && trouble.message().is_none()
+}
+
+/// How long a microphone may give nothing once another is the system's. One that is there gives pieces in a quiet room too.
+const GIVES_AGAIN: Duration = Duration::from_secs(2);
+
+/// Whether a microphone that is no longer the system's own is there at all: nobody says so, and only its sound tells.
+struct Doubt {
+    begun: Instant,
+    /// When it arose, in ms since `begun` and one more; nought for none.
+    since: AtomicU64,
+}
+
+impl Doubt {
+    fn new(begun: Instant) -> Self {
+        Self { begun, since: AtomicU64::new(0) }
+    }
+
+    fn at(&self, now: Instant) -> u64 {
+        u64::try_from(now.saturating_duration_since(self.begun).as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// Another is the system's now. Said again before any sound came, the first word counts.
+    fn arises(&self, now: Instant) {
+        let _ = self.since.compare_exchange(0, self.at(now).saturating_add(1), Ordering::Relaxed, Ordering::Relaxed);
+    }
+
+    /// Some of its sound came. Called from the device's own thread, which waits for nobody.
+    fn goes(&self) {
+        self.since.store(0, Ordering::Relaxed);
+    }
+
+    /// Whether it is taken to be gone.
+    fn gone(&self, now: Instant) -> bool {
+        let since = self.since.load(Ordering::Relaxed);
+        since > 0 && self.at(now).saturating_sub(since - 1) >= GIVES_AGAIN.as_millis() as u64
+    }
+}
+
+/// Kept open for as long as somebody holds `held`'s other end: nothing is ever sent, and that end let go of is what ends it.
+///
+/// # Errors
+///
+/// The microphone is there no more, and nobody but its silence said so.
+fn hold(held: &Receiver<()>, doubt: &Doubt) -> Result<(), String> {
+    while held.recv_timeout(LOOKS) == Err(RecvTimeoutError::Timeout) {
+        if doubt.gone(Instant::now()) {
+            return Err("another one took its place, and it gives no more sound".to_string());
+        }
+    }
+    Ok(())
+}
+
+/// How often a microphone that is held is asked whether it is still there.
+const LOOKS: Duration = Duration::from_millis(200);
+
+static TOLD: OnceLock<fn(&str)> = OnceLock::new();
+
+/// What happens to a device that nobody is told on the screen goes to `log` from now on: the app's own. The first stays.
+pub fn logged_by(log: fn(&str)) {
+    let _ = TOLD.set(log);
 }
 
 /// This machine's microphone in use.
@@ -61,16 +130,15 @@ fn listen(tells: &SyncSender<Sound>, held: &Receiver<()>) -> Result<(), String> 
     let device = cpal::default_host().default_input_device().ok_or("there is no microphone")?;
     let config = device.default_input_config().map_err(|why| why.to_string())?;
     let mixed = Mixed::new(config.channels(), config.sample_rate())?;
-    let stream = built(&device, &config, mixed, tells.clone())?;
+    let doubt = Arc::new(Doubt::new(Instant::now()));
+    let stream = built(&device, &config, mixed, tells.clone(), &doubt)?;
     // Let go of while it opened: it is never started.
     if held.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected) {
         return Ok(());
     }
     stream.play().map_err(|why| why.to_string())?;
     let _ = tells.try_send(Sound::Open);
-    // Nothing is ever sent: the other end let go of is what ends it.
-    let _ = held.recv();
-    Ok(())
+    hold(held, &doubt)
 }
 
 /// A name for each device, as the system has it.
@@ -143,7 +211,8 @@ fn recorded(
     let named = |name: &str| host.input_devices().ok()?.find(|device| called(device).as_deref() == Some(name));
     let device = name.and_then(named).or_else(|| host.default_input_device()).ok_or("there is no microphone")?;
     let config = for_a_take(&device)?;
-    let stream = built(&device, &config, Mixed::whole(config.channels())?, tells.clone())?;
+    let doubt = Arc::new(Doubt::new(Instant::now()));
+    let stream = built(&device, &config, Mixed::whole(config.channels())?, tells.clone(), &doubt)?;
     if held.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected) {
         return Ok(());
     }
@@ -151,8 +220,7 @@ fn recorded(
     let _ = rates.try_send(config.sample_rate());
     let _ = tells.try_send(Sound::Open);
     stream.play().map_err(|why| why.to_string())?;
-    let _ = held.recv();
-    Ok(())
+    hold(held, &doubt)
 }
 
 /// `device`'s stream, whatever its samples are, each piece `mixed` and told.
@@ -161,19 +229,20 @@ fn built(
     config: &SupportedStreamConfig,
     mixed: Mixed,
     to: SyncSender<Sound>,
+    doubt: &Arc<Doubt>,
 ) -> Result<cpal::Stream, String> {
     let format = config.sample_format();
     let config = config.config();
     match format {
-        SampleFormat::I8 => heard::<i8>(device, config, mixed, to),
-        SampleFormat::I16 => heard::<i16>(device, config, mixed, to),
-        SampleFormat::I24 => heard::<cpal::I24>(device, config, mixed, to),
-        SampleFormat::I32 => heard::<i32>(device, config, mixed, to),
-        SampleFormat::U8 => heard::<u8>(device, config, mixed, to),
-        SampleFormat::U16 => heard::<u16>(device, config, mixed, to),
-        SampleFormat::U32 => heard::<u32>(device, config, mixed, to),
-        SampleFormat::F32 => heard::<f32>(device, config, mixed, to),
-        SampleFormat::F64 => heard::<f64>(device, config, mixed, to),
+        SampleFormat::I8 => heard::<i8>(device, config, mixed, to, doubt),
+        SampleFormat::I16 => heard::<i16>(device, config, mixed, to, doubt),
+        SampleFormat::I24 => heard::<cpal::I24>(device, config, mixed, to, doubt),
+        SampleFormat::I32 => heard::<i32>(device, config, mixed, to, doubt),
+        SampleFormat::U8 => heard::<u8>(device, config, mixed, to, doubt),
+        SampleFormat::U16 => heard::<u16>(device, config, mixed, to, doubt),
+        SampleFormat::U32 => heard::<u32>(device, config, mixed, to, doubt),
+        SampleFormat::F32 => heard::<f32>(device, config, mixed, to, doubt),
+        SampleFormat::F64 => heard::<f64>(device, config, mixed, to, doubt),
         other => Err(format!("the microphone gives {other}, which is not read")),
     }
 }
@@ -183,13 +252,16 @@ fn heard<T>(
     config: StreamConfig,
     mut mixed: Mixed,
     tells: SyncSender<Sound>,
+    doubt: &Arc<Doubt>,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample,
     i32: FromSample<T>,
 {
     let gone = tells.clone();
+    let (comes, doubt) = (Arc::clone(doubt), Arc::clone(doubt));
     let data = move |data: &[T], _: &cpal::InputCallbackInfo| {
+        comes.goes();
         let whole = data.iter().map(|s| (i32::from_sample_(*s) >> 16) as i16);
         let some = mixed.push(whole);
         if !some.is_empty()
@@ -199,7 +271,12 @@ where
         }
     };
     let error = move |why: cpal::Error| {
-        if !a_hitch(why.kind()) {
+        if another_is_the_systems(&why) {
+            doubt.arises(Instant::now());
+            if let Some(log) = TOLD.get() {
+                log("the system's microphone changed: the recording goes on with the one it began with");
+            }
+        } else if !a_hitch(why.kind()) {
             let _ = gone.try_send(Sound::Gone(why.to_string()));
         }
     };
@@ -366,7 +443,61 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::Mixed;
+    use std::sync::mpsc::channel;
+    use std::time::{Duration, Instant};
+
+    use cpal::{Error, ErrorKind};
+
+    use super::{Doubt, Mixed, a_hitch, another_is_the_systems, hold};
+
+    /// Only the word that the system's own microphone is another now leaves one open; whatever else ends a stream still does (B1604).
+    #[test]
+    fn a_new_microphone_of_the_systems_is_no_end_of_the_one_in_use() {
+        let ends = |why: &Error| !another_is_the_systems(why) && !a_hitch(why.kind());
+        assert!(another_is_the_systems(&ErrorKind::StreamInvalidated.into()));
+        for why in ["the audio engine was reset", "Device sample rate changed"] {
+            assert!(ends(&Error::with_message(ErrorKind::StreamInvalidated, why)), "{why}");
+        }
+        assert!(ends(&ErrorKind::DeviceNotAvailable.into()));
+        assert!(ends(&Error::with_message(ErrorKind::DeviceNotAvailable, "Device disconnected")));
+        for hitch in [ErrorKind::Xrun, ErrorKind::RealtimeDenied, ErrorKind::DeviceChanged] {
+            assert!(!ends(&hitch.into()) && !another_is_the_systems(&hitch.into()), "{hitch:?}");
+        }
+    }
+
+    #[test]
+    fn a_microphone_that_gives_nothing_once_another_took_its_place_is_gone() {
+        let begun = Instant::now();
+        let at = |ms: u64| begun + Duration::from_millis(ms);
+        let doubt = Doubt::new(begun);
+        assert!(!doubt.gone(at(60_000)), "nobody said a word");
+        doubt.arises(at(0));
+        assert!(!doubt.gone(at(1_999)) && doubt.gone(at(2_000)));
+        // One that is there goes on giving, and is asked anew at the next word.
+        doubt.goes();
+        assert!(!doubt.gone(at(60_000)));
+        doubt.arises(at(70_000));
+        doubt.arises(at(71_500));
+        assert!(!doubt.gone(at(71_999)) && doubt.gone(at(72_000)), "said twice it is the first that counts");
+    }
+
+    #[test]
+    fn one_held_is_held_until_it_is_let_go_of_or_gone() {
+        let (holds, held) = channel::<()>();
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(9)).expect("a while");
+        let doubt = Doubt::new(long_ago);
+        doubt.arises(long_ago);
+        assert_eq!(hold(&held, &doubt), Err("another one took its place, and it gives no more sound".to_string()));
+        doubt.goes();
+        let lets_go = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            let now = Instant::now();
+            drop(holds);
+            now
+        });
+        assert_eq!(hold(&held, &doubt), Ok(()));
+        assert!(Instant::now() >= lets_go.join().expect("let go of"));
+    }
 
     fn mixed(channels: u16, rate: u32, samples: &[i16], pieces: usize) -> Vec<i16> {
         let mut mixed = Mixed::new(channels, rate).expect("a sound");

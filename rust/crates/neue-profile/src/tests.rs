@@ -1383,6 +1383,20 @@ fn a_file_is_cut_back_and_never_made_longer() {
     assert!(root.cut("gone.jsonl", 0).is_err() && root.size("gone.jsonl").is_err(), "none is made");
 }
 
+/// A line that was cut off is ended before the next is added, whether what is added waits for the disk or not: it alone is lost.
+#[test]
+fn a_line_that_was_cut_off_does_not_take_the_next_with_it() {
+    let scratch = DataRoot::scratch().expect("a folder");
+    let root = scratch.root();
+    root.append_entry("log.jsonl", b"one\n").expect("written");
+    root.append("log.jsonl", b"{\"half").expect("cut off");
+    root.append_entry("log.jsonl", b"two\n").expect("written");
+    root.append("log.jsonl", b"{\"ha").expect("cut off");
+    root.append_line("log.jsonl", b"three\n").expect("written");
+    root.append_entry("log.jsonl", b"four\n").expect("written");
+    assert_eq!(root.read("log.jsonl").expect("read"), b"one\n{\"half\ntwo\n{\"ha\nthree\nfour\n");
+}
+
 // ---- The Kotlin app's own folder, taken over (R8) ----
 
 fn planned(env: &Env) -> String {

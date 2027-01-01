@@ -55,7 +55,7 @@ pub use field::Field;
 pub(crate) use keys::nothing_to_step;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use meter::FrameMeter;
-pub use notes::{Note, Notes};
+pub use notes::{LASTS_MS, Note, Notes};
 pub use page::{Bar, Beside, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Pointer, Room};
 pub use palette::{Command, SETS, keys};
 pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
@@ -804,6 +804,7 @@ impl Shell {
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         self.within_reach(app, drawn);
+        let led = self.focus.goes(drawn.placed);
         // However the card opened large was closed, the next one opens at its top (B1274).
         if app.desk.viewing.is_none() {
             app.scrolls.remove(crate::viewer::SCROLL);
@@ -821,7 +822,7 @@ impl Shell {
         let settled = self.shown_mut().settle(app, drawn) || back;
         let stood = app.keys_on.take().filter(|_| !app.covered());
         let stood = stood.is_some_and(|(name, text)| self.stand(app, drawn, &name, text).redraw);
-        settled || stood || rests || dressed || moved || over || panel
+        settled || stood || rests || led || dressed || moved || over || panel
     }
 
     /// A box whose words grew shorter stands at their end from now on (`ScrollState.maxValue`): it is drawn there already, and

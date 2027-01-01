@@ -11,12 +11,12 @@ use neue_core::present::present_codec::{self, geometry};
 use neue_core::present::present_model::{Presentation, Slide};
 use neue_core::present::profile_plan::{ProfilePage, ProfilePlan, Unread, image_key, picture_cards, picture_names};
 use neue_core::present::stage::slide_camera;
-use skia_safe::{Codec, Data, Image};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use super::files::{media_name, valid_media};
 use super::holder::drawable;
+use crate::faces;
 
 /// A travel copy's extension.
 pub const EXT: &str = "neuepresent";
@@ -110,15 +110,10 @@ fn validate(p: &Presentation) -> Result<(), String> {
 /// `checkPicture(bytes, name)`: one that can be drawn, and is no larger than one may be.
 fn check_picture(bytes: &[u8], name: &str) -> Result<(), String> {
     require((1..=IMAGE_MAX).contains(&bytes.len()), || format!("Use a picture up to 16 MB for {name}."))?;
-    let data = Data::new_copy(bytes);
     // Its size first: none too large is ever decoded.
-    let size = Codec::from_data(data.clone()).map(|codec| codec.dimensions());
-    let size = size.ok_or_else(|| format!("Could not read {name}."))?;
-    require(drawable((size.width, size.height)), || {
-        format!("Resize {name} to at most 8192 pixels per side and 24 megapixels.")
-    })?;
-    let decoded = Image::from_encoded(data).and_then(|image| image.make_raster_image(None, None));
-    require(decoded.is_some(), || format!("Could not decode {name}."))
+    let size = faces::size(bytes).ok_or_else(|| format!("Could not read {name}."))?;
+    require(drawable(size), || format!("Resize {name} to at most 8192 pixels per side and 24 megapixels."))?;
+    require(faces::pixels(bytes).is_some(), || format!("Could not decode {name}."))
 }
 
 /// The names in the file's own list, in its order, a name that is there twice told twice.
@@ -345,6 +340,29 @@ mod tests {
         assets.sort();
         kept.sort();
         assert_eq!(assets, kept);
+    }
+
+    /// Most sites give a WebP, which Skia does not read here and the app does (B1588).
+    #[test]
+    fn a_picture_that_is_a_webp_travels_too() {
+        const WEBP: &[u8] = include_bytes!("../../tests/answers/webp/lossy-alpha.webp");
+        let (p, [print, _]) = talk();
+        let name = media_name(WEBP, "webp").expect("a name");
+        let p = Presentation {
+            slides: vec![Slide {
+                background: Some(Fill { media: Some(name.clone()), ..Fill::solid("@bg") }),
+                ..p.slides[0].clone()
+            }],
+            ..p
+        };
+        let kept = [print, (name.clone(), WEBP.to_vec())];
+        let input = read(&pack(&p, &load(&kept)).expect("packed")).expect("read");
+        assert!(input.assets.contains(&(name.clone(), WEBP.to_vec())));
+        // Cut short it says so, as any other does.
+        let cut = [kept[0].clone(), (media_name(&WEBP[..120], "webp").expect("a name"), WEBP[..120].to_vec())];
+        let mut half = p.clone();
+        half.slides[0].background = Some(Fill { media: Some(cut[1].0.clone()), ..Fill::solid("@bg") });
+        assert!(pack(&half, &load(&cut)).expect_err("cut short").contains(&cut[1].0));
     }
 
     #[test]

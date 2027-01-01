@@ -2722,17 +2722,35 @@ fn a_friend_whose_browser_forgot_them_is_known_by_the_doors_cookie() {
     assert!(b.client().decks.is_empty() && b.cookie != cookie, "whom the cookie names from now on");
 }
 
+fn key(b: &mut Browser, key: &str) {
+    b.hands.clock += 500;
+    b.hands.dispatch(Input::Key(key, false, false, false));
+    b.hands.lay_out();
+}
+
+/// Whoever writes to the room as the duel begins has the table's keys, and their words are there when they come back to them.
+#[test]
+fn a_duel_that_begins_takes_the_keys_from_the_rooms_line() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 1);
+    b.click("lounge:ready:0");
+    b.click("lounge:line");
+    b.types("Good lu");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    assert_eq!(b.hands.shell.field(&b.hands.app), None);
+    roll(&mut t, &mut b, &ash);
+    key(&mut b, "d");
+    b.runs(&mut t);
+    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), 6);
+    b.click("guest:screen:0");
+    assert_eq!(b.hands.shell.field(&b.hands.app), Some("Good lu"));
+}
+
 /// What a reader is told the keys are on, by its name.
 fn on(b: &Browser) -> Option<String> {
     let page = b.hands.page.said();
     let on = b.hands.shell.reads_on(&b.hands.app, &b.hands.page).or_else(|| b.hands.page.caret_name());
     page.focused(on.as_deref()).and_then(|id| page.find(id)).map(|said| said.name.clone())
-}
-
-fn key(b: &mut Browser, key: &str) {
-    b.hands.clock += 500;
-    b.hands.dispatch(Input::Key(key, false, false, false));
-    b.hands.lay_out();
 }
 
 /// Whoever plays by ear at a friend's table goes to a card by the arrows and from there into the command box, and hears where they are;
@@ -2863,22 +2881,4 @@ fn a_field_passed_on_the_way_does_not_keep_the_tables_keys() {
     key(&mut b, "d");
     b.runs(&mut t);
     assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), 6, "{:?}", on(&b));
-}
-
-/// Whoever writes to the room as the duel begins has the table's keys, and their words are there when they come back to them.
-#[test]
-fn a_duel_that_begins_takes_the_keys_from_the_rooms_line() {
-    let (mut t, _door, mut b, ash) = seated(DESK, 1);
-    b.click("lounge:ready:0");
-    b.click("lounge:line");
-    b.types("Good lu");
-    b.runs(&mut t);
-    assert_eq!(b.screen(), Screen::Table);
-    assert_eq!(b.hands.shell.field(&b.hands.app), None);
-    roll(&mut t, &mut b, &ash);
-    key(&mut b, "d");
-    b.runs(&mut t);
-    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), 6);
-    b.click("guest:screen:0");
-    assert_eq!(b.hands.shell.field(&b.hands.app), Some("Good lu"));
 }

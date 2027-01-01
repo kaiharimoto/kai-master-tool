@@ -3,9 +3,11 @@
 //! made there and then. Skip never asks again; Later, and Esc and Back, puts the whole of it away until Settings shows it
 //! again.
 //!
-//! The preview's versions are its own, so its steps arrive in versions of its own ([`arrived`]).
+//! The preview's versions are its own, so its steps arrive in versions of its own ([`arrived`]). The app itself goes on from the
+//! Kotlin app's, and somebody who comes from an older one of those is offered what it brought since.
 
 use neue_core::deck::play_choice::PlayChoice;
+use neue_core::edition::SWITCHED;
 use neue_core::kotlin;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::start::start_steps::{self as steps, StartState, StartStep};
@@ -64,9 +66,12 @@ const WIDE: f32 = 840.0;
 /// A card's foils (`Foils.all`), as each is kept and as it is called.
 const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
 
-/// The version of the preview that brought a step.
-fn arrived(step: StartStep) -> &'static str {
+/// The version that brought a step: the Kotlin app's in the app itself, `switched`, which its person last opened; the preview's own in
+/// the preview.
+fn arrived(step: StartStep, switched: bool, android: bool) -> &'static str {
     match step {
+        step if switched && android => step.apk(),
+        step if switched => step.desk(),
         StartStep::Look | StartStep::Play | StartStep::Decks => "0.0.0",
         StartStep::Sync
         | StartStep::Ai
@@ -126,7 +131,8 @@ pub fn art_unanswered(app: &App) -> bool {
         lounge_ready: true,
         seminar_ready: true,
     };
-    let due = steps::pending_in(&app.version, &settings.start, &state, |step| Some(arrived(step)));
+    let due =
+        steps::pending_in(&app.version, &settings.start, &state, |step| Some(arrived(step, SWITCHED, app.android)));
     due.contains(&StartStep::Art)
 }
 
@@ -142,7 +148,7 @@ fn art_put_off(app: &mut App) {
 pub fn offer(app: &mut App, again: bool) {
     let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
     // A version nobody could have written is no reason not to open.
-    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step)));
+    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step, SWITCHED, app.android)));
     if due.is_empty() {
         seen(app);
     } else {
@@ -864,5 +870,29 @@ impl Dialog for Setup {
             .map(|writing| writing.field.text())
             .or_else(|| self.sync.field())
             .or_else(|| self.lounge.field())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Somebody who comes from the Kotlin app is offered what it brought after the version they had, by their kind of device; whoever
+    /// had its last one, nothing.
+    #[test]
+    fn whoever_comes_from_an_older_app_is_offered_what_it_brought_since() {
+        let waits =
+            StartState { record_ready: false, lounge_ready: false, seminar_ready: false, ..StartState::default() };
+        let state = StartState { has_decks: true, ..waits };
+        let due = |seen: &str, switched: bool, android: bool| {
+            let kept = StartPrefs { seen: seen.into(), ..nothing_seen() };
+            steps::pending_in("2.0.0", &kept, &state, |step| Some(arrived(step, switched, android)))
+        };
+        assert!(due("1.3.9", true, false).is_empty());
+        assert_eq!(due("1.2.13", true, false), [StartStep::Seminar]);
+        assert_eq!(due("1.1.44", true, false), [StartStep::Lounge, StartStep::Seminar]);
+        assert!(due("1.4.99", true, true).is_empty());
+        assert_eq!(due("1.4.75", true, true), [StartStep::Record, StartStep::Seminar]);
+        assert_eq!(due("0.4.0", false, false), [StartStep::Art], "the preview goes by its own");
     }
 }

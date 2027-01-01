@@ -201,7 +201,8 @@ fn judged(p: &Proven, again: &[String], print: &str, now: i64) -> Proven {
     // What never hung on the deck (the person's words, a sum) is as it was.
     let kept = p.proofs.iter().filter(|x| x.deck.is_empty());
     let (bare, said): (Vec<&Proof>, Vec<&Proof>) = kept.partition(|x| numbers::BARE_TOOLS.contains(&x.tool.as_str()));
-    let excerpts = |of: Vec<&Proof>| of.into_iter().map(|x| x.excerpt.clone()).collect::<Vec<_>>();
+    let excerpts =
+        |of: Vec<&Proof>| of.into_iter().map(|x| numbers::answer(&x.tool, &x.excerpt).to_string()).collect::<Vec<_>>();
     let sources: Vec<String> = again.iter().cloned().chain(excerpts(said)).collect();
     if numbers::unsourced(&p.entry, &sources, &excerpts(bare)).is_empty() {
         let mut answers = again.iter();

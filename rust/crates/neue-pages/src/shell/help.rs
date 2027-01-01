@@ -93,13 +93,13 @@ impl Dialog for Help {
         let (targets, lines) = table!(shootout_input, ShootoutTarget);
         tables.push(gestures(kit, room, "Shootout: judging hands", &targets, &lines, false));
         let (targets, lines) = table!(mapper_input, MapperTarget);
-        tables.push(gestures(kit, room, "Gameplay Mapper: the board library", &targets, &lines, false));
+        tables.push(gestures(kit, room, "Mapper: the boards", &targets, &lines, false));
         tables.push(command_mode(kit, room));
         if !touch {
             tables.push(card_gestures(kit, form, room));
             tables.push(kit.words(
-                "The index folds away: move to the left edge of the window to bring it out. F11 is immersive mode, where \
-                 the top and bottom bars fold away too.",
+                "The index folds away: move to the left edge of the window to bring it out. F11 is full screen, where the \
+                 top and bottom bars fold away too.",
                 false,
                 true,
             ));

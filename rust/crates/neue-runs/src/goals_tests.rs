@@ -478,6 +478,7 @@ fn a_part_that_is_open_is_asked_after_when_the_goals_are_over() {
 fn an_error_and_a_stop_end_a_night_at_once() {
     for (how, why) in [
         (Answered { failed: true, ..Answered::default() }, crew_carry_on::FAILED),
+        (Answered { failed: true, error: Some(crew_carry_on::EMPTY), ..Answered::default() }, crew_carry_on::EMPTY),
         (Answered { stopped: true, ..Answered::default() }, crew_carry_on::STOPPED),
     ] {
         let mut room = room(|_, _| {
