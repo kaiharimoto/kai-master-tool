@@ -1045,5 +1045,10 @@ questions for kai are 10 and 11 on the page.
 The draft of 2.1.0's page is `docs/releases/drafts/2.1.0.md`, with what could not be said plainly at its end. The twenty sentences when something fails are in
 `critic-a-when-something-fails.md`: three need a mend (the first start without a network, a list pasted then, closing with a deck that could not be saved).
 
+**B1724 with `a969426bec`: yes** (48 sync cases, 162 inside; with the finding by cards taken out its new test falls).
+**B1708 at `a16bc54837`: yes**, the whole of it (`4f7b541333`, `439baff6d7`, `3e7b58cb8d`, `a16bc54837`, with `4d47ce9245`): 108 cases in five files green. Tried beyond its
+tests: a new duel whose first turn is rolled for, against a person and against the app. Undo takes back the throw and then brings the match. Could: settings changed in between are written over as the match comes back.
+The form *Bring decks in*: yes, with one must before it is built: a file of the same cards that has groups, siding plans or notes the deck here has not is not "here already" in silence.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
