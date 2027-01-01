@@ -214,6 +214,7 @@ fn seeds() -> Value {
         "games": Vec::from([1, 2, 3].map(|n| match_series::game_seed(first, n).to_string())),
         "numbers": [
             match_series::BEST_OF.to_string(),
+            match_series::MOST.to_string(),
             match_series::TURNS.to_string(),
             match_series::SEED.to_string(),
             player_series::SEEDS.to_string(),
@@ -231,8 +232,8 @@ fn winners(input: &Value) -> Value {
             .map(|g| kotlinx::decode(&g.to_string(), &WHOLE).expect("a game"))
             .collect();
         let mut out = vec![or_null(match_series::winner(&games)), match_series::over(&games).to_string()];
-        out.extend(games.iter().map(|g| match_series::next_first(g).to_string()));
-        out.extend(games.iter().map(|g| match_series::next_first(&SeriesGame { first: 1, ..g.clone() }).to_string()));
+        out.extend((1..=games.len()).map(|n| match_series::next_first(&games[..n], 7).to_string()));
+        out.extend((1..=games.len()).map(|n| match_series::next_first(&games[..n], 8).to_string()));
         out
     };
     json!(list(input, "games").iter().map(one).collect::<Vec<_>>())
