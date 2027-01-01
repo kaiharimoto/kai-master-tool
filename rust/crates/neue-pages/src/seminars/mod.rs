@@ -472,6 +472,8 @@ impl Seminars {
         if !(0..SAVE_MS).contains(&(now - live.saved)) {
             live.saved = now;
             files.keep_working(&live.recorder.finish(Vec::new()));
+            // The moves it tells of are in the duel's own log, which a crash would take with it.
+            live.keep_duel(files);
         }
         if never {
             app.note(HEARS_NOTHING);
