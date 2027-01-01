@@ -329,3 +329,18 @@ Not read: what only draws, and the duel.
 - **Waited for**: B1810 on every road into `current.json`,
   B1794, B1750.
 - **B1747 on the tree**: yes, whole, to 82b65de712.
+
+## The second tree as one difference (b670a5dabc..d65cebbe03), what keeps things
+
+Read: neue-store, neue-profile, neue-core's sync and backup, neue-pages' sync, backups, Prep, Present and the duel's and the Lounge's files, every file the tree keeps anew; of neue-host,
+neue-app, neue-android, neue-net and neue-operator what starts, closes or writes. Not read line by line: what only draws, and Ai's half, which is reviewer B's.
+
+- **Going back to 1.90.3 deletes nine of `ai/run/`'s new files** (it knows five of fourteen). By a test: the night reports this device wrote are then not shown and called unreadable, for good.
+- **`day-stop.json` is unknown to 1.90.3**, which goes on with a campaign past the amount a day. By reading.
+- **A restore that a crash cut off is not said at the start after it**: the crash's note takes its place. [`review-a-half-restored.patch`](review-a-half-restored.patch) has the test that falls
+  and the one word that mends it; neue-pages' `backups::` 33 green with it.
+- A deck deleted elsewhere leaves `ai/brain/<deck>/`, its checks and `taught.json` here, and by an older app the new synced files too. Nothing shows them.
+- **1.90.3 and the second tree on one sync folder**, by [drawn steps](review-a-two-versions/README.md): 450 roads of two new and one 1.90.3, 300 of two 1.90.3 and one new, 160 of three new: nothing lost,
+  and all hold the same at the end. Where a device changes its version on the way (about 590): nothing of the person's lost; of a file only the second tree knows that both sides changed unsent
+  meanwhile, one side alone stays, since 1.90.3 cannot join the two.
+- Clean: no field was added to settings, webs or Prep; replays, records and the duel in play read both ways.

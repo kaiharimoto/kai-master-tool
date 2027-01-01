@@ -1,0 +1,38 @@
+diff --git a/rust/crates/neue-pages/src/backups.rs b/rust/crates/neue-pages/src/backups.rs
+index 537e61a8f8..7ad7a52a08 100644
+--- a/rust/crates/neue-pages/src/backups.rs
++++ b/rust/crates/neue-pages/src/backups.rs
+@@ -799,7 +799,7 @@ fn half_restored(app: &mut App, newer: &str) -> bool {
+         "Neue was closed while \u{201c}{name}\u{201d} was being restored, so some of it is back and some is not. Restore it again, or \
+          the backup made before it (\u{201c}Before restoring\u{201d}) to have everything as it was.{newer}"
+     );
+-    let ways = Note::new(words).lasting(READ_IN).with("Restore", |app| {
++    let ways = Note::new(words).lasting(READ_IN).staying().with("Restore", |app| {
+         whole_again(app);
+         ask(app);
+     });
+@@ -1593,6 +1593,24 @@ mod tests {
+         assert!(app.dialog_open() && !said(&opens(false)));
+     }
+ 
++    /// The app ended in the middle of a restore by a crash: the same start has the crash to say, and both are read.
++    #[test]
++    fn a_restore_a_crash_ended_is_said_beside_the_crash() {
++        let dir = tempfile::tempdir().expect("a scratch folder");
++        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
++        root.create_dir(DIR).expect("made");
++        root.write(HALF, b"one.nmtbackup").expect("written");
++        let mut app = crate::sync::app_in(&root);
++        began(&mut app, &Began::AsEver);
++        // As the app opens after one (`neue_host::crash::note`), and after an update that did not take.
++        app.notes.beside(Note::new("The app closed by itself last time.").with("Show", |_| ()));
++        let said = app.notes.said().expect("said").words().to_string();
++        assert!(said.contains("one.nmtbackup") && said.contains("closed by itself"), "{said}");
++        let does = app.notes.answer().expect("Restore");
++        does(&mut app);
++        assert!(app.dialog_open() && root.is_none(HALF));
++    }
++
+     /// While a backup is put back, a refused edit waits: closing the presentation, or changing another, tried it again and it landed on
+     /// the one just put in its place (B1386).
+     #[test]
