@@ -289,7 +289,8 @@ fn answer(c: &ToolUse, now: &mut usize) -> ToolResult {
     let input = json::to_text(&Element::Object(c.input.clone()));
     let mut said = format!("{} {} {input} caf\u{e9} \"quoted\"\n", c.id, c.name);
     if let Some(n) = asked.filter(|_| c.name == "look") {
-        said.push_str(&"\u{1d552}b".repeat(n));
+        // Never more than any answer is cut at, whatever it is asked for.
+        said.push_str(&"\u{1d552}b".repeat(n.min(compaction::RESULT_CAP)));
     }
     let picture = |mime: &str, data: Option<&str>| Image {
         file: "a.png".to_string(),

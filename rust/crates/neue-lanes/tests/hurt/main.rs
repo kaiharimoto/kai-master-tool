@@ -314,8 +314,7 @@ fn what_is_broken_ends_no_reader() {
         let few = if DOORS.contains(&lane.name) { 60 } else { 8 };
         let begun = Instant::now();
         found.extend(asked(lane, hurt::seed(), hurt::cases(few)));
-        // The lane of what a model asks has a tool of its own, which says as many words as it is asked for.
-        if DOORS.contains(&lane.name) && lane.name != "ai-mcp" {
+        if DOORS.contains(&lane.name) {
             found.extend(numbers(lane, false));
         }
         if std::env::var("NEUE_HURT_SAYS").is_ok() {
