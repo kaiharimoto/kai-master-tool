@@ -1,8 +1,11 @@
 //! What an answer costs, reckoned by hand from each maker's own page as it stood on the day the table names, beside what the app says of it.
 //! Rust's own. Nobody is asked.
 
-use neue_core::ai::chat::Usage;
+use neue_core::ai::chat::{SESSION_JSON, Usage};
 use neue_core::ai::providers::prices;
+use neue_core::ai::trace::run_trace::{RunTrace, RunTracer};
+use neue_core::kotlinx;
+use neue_core::stored::generated::AiConnection;
 
 /// The dollars of `usage` (new, written, read from a cache, written to it) on `model`.
 fn costs(on: (&str, Option<&str>), model: &str, [input, output, cache_read, cache_write]: [i64; 4]) -> f64 {
@@ -41,4 +44,56 @@ fn an_answer_costs_what_its_makers_page_says() {
         let says = costs(on, model, usage);
         assert!((says - dollars).abs() < 1e-9, "{model} {usage:?}: {says}, and by hand {dollars}");
     }
+}
+
+fn near(says: Option<f64>, dollars: f64) -> bool {
+    says.is_some_and(|says| (says - dollars).abs() < 1e-9)
+}
+
+/// The trace of a run on `provider` at `base` whose rounds used `rounds`.
+fn traced(provider: &str, base: Option<&str>, model: &str, rounds: &[Usage]) -> RunTrace {
+    let mut tracer = RunTracer::new("r", "s", "chat", provider, model, 0).at(base);
+    let whole = rounds.iter().fold(Usage::default(), |sum, used| sum.plus(used));
+    rounds.iter().for_each(|used| tracer.round(used));
+    tracer.done(&whole, false);
+    tracer.finish(1, false)
+}
+
+/// A run's rounds are priced one by one: several short ones are no long one, and one with a cost of its own is not the whole of them.
+#[test]
+fn a_run_costs_what_its_rounds_cost() {
+    let read = |input: i64| Usage { input, output: 1_000, ..Usage::default() };
+    let haiku = traced("anthropic", None, "claude-haiku-5-5", &[read(60_000), read(60_000), read(120_000)]);
+    assert!(near(haiku.cost_usd, 2.0 * (0.006 + 0.0005) + 0.06 + 0.0025), "{:?}", haiku.cost_usd);
+    let searched = Usage { cost_usd: Some(0.5), ..read(10_000) };
+    let mixed = traced("anthropic", None, "claude-opus-5-6", &[read(10_000), searched.clone(), read(10_000)]);
+    assert!(near(mixed.cost_usd, 2.0 * 0.06 + 0.5), "{:?}", mixed.cost_usd);
+    // By where it is asked, as a budget counts it; and not at all where no price is known for one of them.
+    let at = Some("https://api.deepseek.com/v1");
+    assert!(near(traced("compatible", at, "deepseek-flash", &[read(100_000)]).cost_usd, 0.03 + 0.0012));
+    assert_eq!(traced("compatible", None, "made-up", &[read(1_000), searched]).cost_usd, Some(0.5));
+}
+
+fn connection() -> AiConnection {
+    let kept = r#"{"id":"c","provider":"anthropic","label":"","model":"claude-opus-5-6"}"#;
+    kotlinx::decode(kept, &SESSION_JSON).expect("a connection")
+}
+
+/// A conversation shows a cost once a part of it says one: then it is the cost of all of it.
+#[test]
+fn a_cost_said_is_the_cost_of_all_of_it() {
+    let on = connection();
+    let plain = Usage { input: 10_000, output: 2_000, ..Usage::default() };
+    let costed = Usage { cost_usd: Some(0.11), ..plain.clone() };
+    assert_eq!(prices::with(&plain, &plain, &on).cost_usd, None);
+    assert!(near(prices::with(&Usage::default(), &costed, &on).cost_usd, 0.11));
+    assert!(near(prices::with(&plain, &costed, &on).cost_usd, 0.08 + 0.11));
+    assert!(near(prices::with(&costed, &plain, &on).cost_usd, 0.11 + 0.08));
+}
+
+/// Many requests together are not one long request.
+#[test]
+fn an_estimate_of_many_is_at_the_ordinary_price() {
+    let price = prices::of("openai", "gpt-6.2-sol").expect("a price");
+    assert!(near(Some(prices::estimate(price, 2_000_000)), 1.8 * 2.0 + 0.2 * 10.0));
 }
