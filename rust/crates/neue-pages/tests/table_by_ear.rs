@@ -164,6 +164,12 @@ fn what_is_said_of_the_other_seats_moves_names_none_of_their_cards() {
     // The other seat, and back.
     for _ in 0..2 {
         key(&mut t.window, "tab");
+        // Whose turn it is to look is told as the cover comes on, and who sits there once it is off.
+        let heard = said(&t.window);
+        let covered = "\u{2019}s turn to look. Press Enter, or click, when you are the only one here.";
+        assert!(matches!(&heard[..], [one] if one.ends_with(covered)), "{heard:?}");
+        t.pass(5_000);
+        key(&mut t.window, "enter");
         let heard = said(&t.window);
         assert!(matches!(&heard[..], [one] if one.ends_with("'s seat")), "{heard:?}");
         t.pass(5_000);

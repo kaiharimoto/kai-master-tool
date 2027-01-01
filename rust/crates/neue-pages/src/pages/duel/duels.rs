@@ -1305,6 +1305,7 @@ impl Duels {
             return;
         }
         self.covered = true;
+        app.says(&super::around::cover_words(self, app.builder.form.touch()).join(" "));
         self.drawer = None;
         self.hovered = None;
         self.inspected = None;
