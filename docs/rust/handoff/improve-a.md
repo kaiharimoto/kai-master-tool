@@ -1,16 +1,16 @@
 # improve/a: the builder of improvement pair A
 
-**Where it stands** (31 December, 21:30 UTC; ten lines, kept as it goes on). The branch is laid on the joined tree at `3903b9609f`; all before it is in that tree.
+**Where it stands** (1 January, 01:10 UTC; ten lines, kept as it goes on). The branch is laid on the joined tree at `3903b9609f`; all before it is in that tree.
 1. **What Ai is told of siding and plays** (`6a2d56e287`), **B1547** (`40dc17ece5`), **LATER 79** (`709d1130f2`), **B1534** (`93ab7e5325`), **B1535** (`52e22d443d`) and five mends after reviewer B's reading (`3b6d3861f2` to `3cf1b0e052`): reviewer B's yes to all of it, up to `3cf1b0e052`.
-2. **Not yet read by B**: `540cbd2cc7`, `330a6ea8c4`, `410953d65e`, `58f0092e94` and `51f0bf4dc3` (3, 4, 7 and 5).
+2. **Reviewer B's yes** to all that changes what the app does, and to the kept answers: `540cbd2cc7`, `330a6ea8c4`, `410953d65e`, `58f0092e94` with `51f0bf4dc3` (B1634; always joined together) and `8575485c71`. Not read by B: `518afee6f1`, `30f78759c6`, `c20928299b`, `b9a943e7ae`, tests alone.
 3. **A sum with a key withheld from it** (`540cbd2cc7`) proves its answer again. The full check found it: B1534 had made it prove nothing.
 4. **"Contradicted" was untrue** of a number only put into a sum (reviewer B): it is stale now, in words of its own (`330a6ea8c4`).
 5. **An entry's second number** (`58f0092e94`) was not kept with words that hold it: two things the person said, or one long message, kept the first alone, and a later check called the entry contradicted though nothing had changed. Kotlin does the same; a departure, in `tests/evidence_numbers.rs`, and named in `study.rs` (`51f0bf4dc3`), where Kotlin's 400 letters of a chapter end before its number. Entries kept before it hold what they held.
 6. **What a person sees of a guide written before B1534**: every mark stands as it was, and reading takes none away. When an entry with a number of the deck's is checked anew because the deck changed, or its line is written again, a number that was only put into a sum is marked "stale: the number was only put into a sum, which does not work it out — compute it before relying on it". An entry with no number of the deck's is never checked by itself, so its old mark stays until its line is written again.
-7. **Full check** on `3cf1b0e052`: everything ran; five tests were red, all from this branch. Two are 3's (`operate`, `coverage`); two are `study` (Kotlin's words are held but for how siding is written down, `410953d65e`); one is `lab` (a kept answer, written last). Each passes now. **The whole check has not run again on the tip.**
-8. **Kept answers** written: `ai-catalogue`, `ai-skills`, `fixtures/tools`, the pictures of the context (`3cf1b0e052`), and `fixtures/lab` alone in the last commit.
+7. **Full check** on `b9a943e7ae`, the last commit with code in it: nothing red (fmt, clippy, every lane, core, ai, runs, pages, lanes, stores, operator, store). It ran in two parts, for the container restarted between them; the commit was the same.
+8. **Kept answers** written: `ai-catalogue`, `ai-skills`, `fixtures/tools`, the pictures of the context (`3cf1b0e052`), and `fixtures/lab` (`8575485c71`).
 9. **Still so**: "62*1" and "C(62,1)" prove a number that was put in; thirds and halves in words are not read as shares.
-10. **Next step**: every small mistake in `ai/evidence` by `tools/mistakes`, then in `ai/playbook`; then the whole check once more.
+10. **The small mistakes** in `ai/evidence` and `ai/playbook` were looked for with `tools/mistakes`. What would let a number stand unproved, or a plan or a line be misread, has its case now (`evidence_sources`, `evidence_numbers`, `play_numbers`, `siding_words`, `line_read`, `spoken`); no case found a fault of the app. In `ai/playbook` 526 are still noticed by no lane and by no test of neue-core; the pages' tests were not asked, and not each was looked at. **Nothing is in hand.**
 
 **30 December: 132, a rule for every mistake.** The branch began again from the lead's line at `78dc1dadc1`. What is built and decided is in
 [its page](../../improve/a-rule-for-every-mistake.md). The form (`neue-core/src/ai/lint/`, held by
