@@ -1,0 +1,32 @@
+diff --git a/rust/crates/neue-pages/tests/duel_own_match.rs b/rust/crates/neue-pages/tests/duel_own_match.rs
+index 602c33d42f..48cf316fa0 100644
+--- a/rust/crates/neue-pages/tests/duel_own_match.rs
++++ b/rust/crates/neue-pages/tests/duel_own_match.rs
+@@ -382,3 +382,27 @@ fn a_duel_of_one_seat_ends_quietly() {
+     t.still();
+     assert!(t.window.mentions("conceded") && !t.window.has("duel:match:next"), "{:?}", t.window.said());
+ }
++
++/// A drawn game decides nothing, and the next is still of the same match: no game is the fourth of three.
++#[test]
++fn a_drawn_game_makes_no_fourth_of_three() {
++    let (mut t, ..) = seated(table());
++    let draws = |t: &mut Table| {
++        let lp = |seat| DuelAction::Lp(action::Lp { seat, delta: 0, set: Some(0) });
++        t.duels(|d, app| assert!(d.act(app, &[lp(0), lp(1)], Some(0))));
++        t.click("duel:bar:table");
++        t.key("escape");
++    };
++    loses(&mut t, 1);
++    t.click("duel:match:next");
++    t.still();
++    draws(&mut t);
++    t.click("duel:match:next");
++    t.still();
++    loses(&mut t, 0);
++    let said: Vec<_> = t.window.said().into_iter().filter(|s| s.contains(" of 3")).collect();
++    t.click("duel:match:next");
++    t.still();
++    loses(&mut t, 0);
++    assert!(!said.iter().any(|s| s.contains("game 4 of 3")), "{said:?}");
++}
