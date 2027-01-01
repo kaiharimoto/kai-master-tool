@@ -245,7 +245,7 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     if app.builder.dirty && app.builder.deck_id.as_deref() == Some(id) {
         if let Some(deck) = deck {
             // Said as the sync ends (`twice.rs`).
-            copy(app, deck, "another device", now)?;
+            copy(app, deck, ("another device", id), now)?;
         }
         return Ok(Put { held: was.map(str::to_string), text: None, beside: true });
     }
@@ -321,7 +321,7 @@ pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
 pub(super) fn copy(
     app: &mut App,
     deck: &SyncedDeck,
-    from: &str,
+    (from, of): (&str, &str),
     now: i64,
 ) -> Result<Option<(String, String)>, SyncError> {
     let Some(library) = &app.library else { return Err(fault("there is none")) };
@@ -338,7 +338,7 @@ pub(super) fn copy(
     decks::save(library, &id, &name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now).map_err(unwritten)?;
     // As the library has it now, which is what the next sync will find.
     let kept = decks::by_id(library, &id).map_err(fault)?;
-    twice::made(app, &id);
+    twice::made(app, &id, of);
     kept.map(|kept| Ok((id, deck_text(&kept)?))).transpose()
 }
 

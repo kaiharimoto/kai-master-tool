@@ -1710,7 +1710,7 @@ fn a_deck_changed_on_two_devices_is_said_once_on_each_and_its_press_opens_the_ot
         let deck = "Lantern d1";
         Some(format!(
             "\u{201c}{deck}\u{201d} was changed on two devices. Both are kept: {whose} is \u{201c}{deck} (from {of})\u{201d}.{}",
-            if whose == yours { " Undo puts yours back in its place." } else { "" }
+            if whose == yours { " Undo puts yours back here; the other is then under History." } else { "" }
         ))
     };
     for desk_is_later in [false, true] {
@@ -1777,6 +1777,51 @@ fn a_deck_changed_on_two_devices_is_said_once_on_each_and_its_press_opens_the_ot
     }
 }
 
+/// Renamed on either device as well as changed, a deck is still known for the one it is, by its cards, and both names are said (critic A).
+#[test]
+fn a_deck_renamed_on_one_of_the_two_devices_is_known_on_both() {
+    for (renames, desk_is_later) in [("Desk", false), ("Desk", true), ("Phone", false), ("Phone", true)] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let [mut desk, mut phone, mut third] =
+            ["Desk", "Phone", "Tablet"].map(|name| Device::new(name, &Made::default()));
+        for id in ["d1", "d2"] {
+            desk.window.keep(id, &format!("Lantern {id}"), &[0], None);
+        }
+        for device in [&mut desk, &mut phone, &mut third] {
+            device.folder(folder.path());
+        }
+        let called = |device: &str| if device == renames { "River" } else { "Lantern d1" };
+        let order = if desk_is_later { [("Phone", 2), ("Desk", 3)] } else { [("Desk", 3), ("Phone", 2)] };
+        for (name, cards) in order {
+            later(1_000);
+            let device = if name == "Desk" { &mut desk } else { &mut phone };
+            assert!(library::load(device.app(), "d1"));
+            let builder = &mut device.app().builder;
+            builder.deck.main = vec![builder.cards.cards()[cards].id; cards];
+            (builder.name, builder.dirty) = (called(name).into(), true);
+            library::save_builder(device.app()).expect("saved");
+        }
+        let [(lost, _), (won, _)] = order;
+        let says = |whose: &str| {
+            let (here, other) = (called(won), called(lost));
+            format!(
+                "\u{201c}{here}\u{201d} was changed on two devices. Both are kept: {whose} is \u{201c}{other} (from {lost})\u{201d}."
+            )
+        };
+        let mut said = [Vec::new(), Vec::new(), Vec::new()];
+        for _ in 0..3 {
+            for (notes, device) in said.iter_mut().zip([&mut desk, &mut phone, &mut third]) {
+                notes.extend(syncs(device));
+            }
+        }
+        for (name, notes) in ["Desk", "Phone"].into_iter().zip(&said) {
+            let [note] = &notes[..] else { panic!("{name}, {renames} renames, {lost} lost: {notes:?}") };
+            assert!(note.starts_with(&says(if name == lost { "yours" } else { "the other" })), "{note}");
+        }
+        assert_eq!(said[2], Vec::<String>::new(), "{renames} renames, {lost} lost");
+    }
+}
+
 /// Undo puts one's own version back on every device, and then the copy is one's own too: the other device's list is among the deck's versions on
 /// each, and nothing more is said (B1724).
 #[test]
@@ -1805,6 +1850,42 @@ fn undo_after_another_devices_version_came_loses_that_version_nowhere() {
         assert_eq!(all, [("Lantern d1", 2), ("Lantern d1 (from Desk)", 2)]);
         let root = device.app().folder.clone().expect("a folder");
         assert!(library::versions(&root, "d1").iter().any(|version| version.main.len() == 3));
+    }
+}
+
+/// The note stands for a while, and what it speaks of may change under it: after Undo its press opens the copy still, with what Undo brought back
+/// saved as any edit is; and where the copy was deleted, it says so and leaves the builder as it is.
+#[test]
+fn the_press_of_that_note_says_what_is_so_when_it_is_pressed() {
+    for deleted in [false, true] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+        desk.window.keep("d1", "Lantern d1", &[0], None);
+        desk.folder(folder.path());
+        phone.folder(folder.path());
+        each_changes([&mut desk, &mut phone], &["d1"]);
+        assert!(library::load(desk.app(), "d1"));
+        let _ = (syncs(&mut desk), syncs(&mut phone));
+        sync::sync_now(desk.app());
+        desk.rest();
+        desk.app().builder.prefs.auto_save = true;
+        desk.app().builder.undo();
+        let all = neue_store::decks::all(desk.app().library.as_ref().expect("a library")).expect("read");
+        let copy = all.iter().find(|deck| deck.entry.id != "d1").expect("a copy").entry.id.clone();
+        if deleted {
+            library::delete(desk.app(), &copy).expect("deleted");
+        }
+        desk.window.settled();
+        desk.window.click("shell:note");
+        let builder = &desk.app().builder;
+        let stands = (builder.deck_id.as_deref(), builder.deck.main.len());
+        assert_eq!(stands, if deleted { (Some("d1"), 2) } else { (Some(&*copy), 2) });
+        if deleted {
+            assert_eq!(noted(&mut desk).as_deref(), Some("That deck was deleted since. Decks shows those there are."));
+        } else {
+            let kept = neue_store::decks::by_id(desk.app().library.as_ref().expect("a library"), "d1").expect("read");
+            assert_eq!(kept.map(|deck| deck.entry.deck.main.len()), Some(2), "one's own again");
+        }
     }
 }
 

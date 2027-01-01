@@ -22,8 +22,8 @@
 - **The small mistakes of `neue-store/src/backup.rs`**: 550 tried, 62 not seen. `cfa57b0990` holds a damaged backup to its room and asks what it is known
   by. No fault in the code.
 - **B1724**, a deck changed on two devices (reviewer A reads, critic A the words): `neue-pages/src/sync/twice.rs`. Each of the two devices says it
-  once, whichever settled it: "“Lantern Parade” was changed on two devices. Both are kept: yours is “Lantern Parade (from Desk)”. Undo puts yours back in its
-  place.", with *Open it*. One's own version is the oldest step of Undo where the deck is open; what came is kept among the deck's versions first, so
+  once, whichever settled it: "“Lantern Parade” was changed on two devices. Both are kept: yours is “Lantern Parade (from Desk)”. Undo puts yours back
+  here; the other is then under History.", with *Open it*. One's own version is the oldest step of Undo where the deck is open; what came is kept among the deck's versions first, so
   that Undo loses it nowhere. Settings keeps what the last sync that did something did. **Kai sees it before it joins**:
   `r67b-b1724-note-desk.png`, `r67b-b1724-note-phone.png`.
 - **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):

@@ -42,7 +42,7 @@ pub(super) trait Window {
         Ok(decks.iter().map(|_| None).collect())
     }
     /// The deck kept beside another: its id, and it as it is synced; none where it was there already.
-    fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError>;
+    fn copy(&self, deck: synced_deck::SyncedDeck, from: &str, of: &str) -> Result<Option<(String, String)>, SyncError>;
     /// Whether what stands open of `path` may be written over with this, and is on screen from now on ([`window::open_here`]).
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError>;
     /// These conversations are about to come from another device, and are marked so before their files are here ([`Engine::arrived`]).
@@ -359,7 +359,7 @@ impl<'a> Items<'a> {
                 (_, None) => Some(bytes),
                 (ConflictRule::KeepBoth, Some(mine)) => {
                     if let Some(mine) = window::deck_of(mine) {
-                        self.window.copy(mine, "this device")?;
+                        self.window.copy(mine, "this device", synced_deck::id_of(&path).unwrap_or_default())?;
                     }
                     Some(bytes)
                 }
@@ -895,11 +895,9 @@ impl SyncLocal for Items<'_> {
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
-        if synced_deck::id_of(path).is_none() {
-            return Ok(false);
-        }
+        let Some(of) = synced_deck::id_of(path) else { return Ok(false) };
         let Some(deck) = window::deck_of(bytes) else { return Ok(false) };
-        let made = self.window.copy(deck, from)?;
+        let made = self.window.copy(deck, from, of)?;
         self.copied.replace(made.map(|(id, text)| (synced_deck::path(&id), text.into_bytes())));
         self.change("decks");
         Ok(true)

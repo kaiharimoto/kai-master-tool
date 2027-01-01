@@ -105,8 +105,8 @@ impl Window for Device {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, now()))
     }
-    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
-        window::copy(&mut self.app.borrow_mut(), &deck, from, now())
+    fn copy(&self, deck: SyncedDeck, from: &str, of: &str) -> Result<Option<(String, String)>, SyncError> {
+        window::copy(&mut self.app.borrow_mut(), &deck, (from, of), now())
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
         Ok(window::open_here(&mut self.app.borrow_mut(), path, text))
