@@ -122,6 +122,17 @@ are. *May we rename them?*
 **29. When Android says no.** A full phone, a microphone that a call has taken, notifications that are off: Neue now says which it was and what you can do. Today it sometimes says nothing.
 *Picture: the note that Ai finished while you were away.*
 
+**Everywhere**
+
+**30. The bar stands still.** When *Update* appears some seconds after the start, it takes its room beside your deck's name. Today it pushes every other word aside, sometimes from under your pointer.
+*Picture: the bar, before, today and ours.*
+
+**31. Decks with nothing in it.** An empty Decks page has *Import…* beside *New deck*, and says what it takes.
+*Picture: the empty page.*
+
+**32. One banlist mark.** The small mark in a card's corner goes by what you play, on every page. Today Decks, Siding, Prep and the duel's table always show the TCG's, so with the OCG or Genesys a card can carry a 0 there that the Builder lets you play three times. We build it unless you say "not 32".
+*Picture: one card with its two marks.*
+
 ---
 
 ## For the lead, not for the page
@@ -150,9 +161,10 @@ are. *May we rename them?*
 | 5 | `tablet-upright.png` |
 | 6 | `docs/improve/pictures/bring-decks-desk.png` |
 | 12 | `first-talk/slides.png` on `rust-work/r72a-decks`. Its two strips are 55 and 13 slides; on the page it needs the words "today" and "ours" beside them |
+| 14 | `docs/usability/laid-tree/did-you-mean.png` on `usability/practice`, cut to the box of the command line on either side; over them "Today: Enter plays the first guess" and "Ours: the first Enter only writes it" |
 | 16 | `laid-tree/prep.png`, cut to the date (it is small and dark as it stands) |
 | 17 | The phone's `phone-dice-across` |
-| 18 | `test-hand-desk.png`, its top alone |
+| 18 | Drawn anew: *Test hand* in the row over the main deck, beside the counts |
 | 20 | `site-another-repository.png` |
 | 21 | `laid-tree/publish.png` |
 | 22 | `lesson-at-a-start-phone.png` |
@@ -160,16 +172,18 @@ are. *May we rename them?*
 | 25 | `docs/usability/laid-tree/message-read.png` on `usability/practice`, drawn anew once its box begins empty and the Mac's line is in; its top half alone |
 | 26 | `docs/usability/laid-tree/undo.png` there, both halves |
 | 27 | `panel-close.png`, its second phone alone |
+| 30 | `docs/improve/pictures/update-in-the-bar.png` on `improve/a`, the words "before it comes", "today" and "ours" beside each three |
+| 31 | `docs/improve/pictures/decks-with-nothing.png` there, once the phone has the two presses once |
 
 **To be drawn**, one page or state each:
 
 | Row | What to show |
 | --- | --- |
 | 8 | Ai's *More…* on the desk, twice: with the words of today, and with *Give Ai a job…*, *Teach this deck* and *Tidy up*. Two cuts of one menu, side by side |
-| 14 | The command line at the duel table with a move typed wrong and the guess under it, and the same after one Enter: the guess in the line, nothing played |
 | 19 | The reader on a made-up guide: a paragraph marked as the person's own, and the line that says what Ai left |
 | 24 | Ai's panel with the line about a small model's window, over the box to type in |
 | 29 | Ai's panel on a phone as it comes back: "Ai finished while you were away. Android could not tell you: Neue's notifications are off." |
+| 32 | One made-up card on Decks and on the Builder, side by side, with the OCG played: the 0 on one and nothing on the other, and beside them how both look then |
 
 None for 4, 7, 9, 10, 11, 13, 15 and 28: a picture of a sentence is read twice.
 
