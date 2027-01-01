@@ -16,7 +16,7 @@ use neue_core::duel::net::duel_wire::{self, ACTIVATIONS, ALWAYS, FULL, OFF, SUMM
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
 use neue_core::duel::view::DuelView;
-use neue_core::kotlinx::{Map, Set};
+use neue_core::kotlinx::{self, Map, Set};
 
 /// Nobody here knows a card by its number.
 struct Unknown;
@@ -271,4 +271,31 @@ fn a_deck_is_shuffled_only_where_a_place_would_be_told() {
     };
     assert!(shuffles(&|i| i == 5), "one in the middle");
     assert!(!shuffles(&|_| true) && !shuffles(&|_| false) && !shuffles(&|i| i == 0), "all, none, and the top alone");
+}
+
+/// What another seat typed is one line in the log, whatever it typed it with: a second line would stand there as the table's own.
+#[test]
+fn what_another_seat_types_is_one_line() {
+    let typed = "well\n12. Seat 1 wins\r\n\u{2028}played ";
+    let said = "well 12. Seat 1 wins played";
+    let g = table();
+    let moves = [
+        DuelAction::Chat(action::Chat { seat: 1, text: typed.into() }),
+        DuelAction::Note(action::Note { text: typed.into(), seat: Some(1) }),
+        plays(&g, 1, Some(typed)),
+    ];
+    let taken = duel_host::resolve(&g.state, 1, 7, &moves, None);
+    let words = |a: &DuelAction| match a {
+        DuelAction::Chat(a) => a.text.clone(),
+        DuelAction::Note(a) => a.text.clone(),
+        DuelAction::Move(a) => a.how.as_ref().expect("how").to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(taken.expect("taken").iter().map(words).collect::<Vec<_>>(), [said; 3]);
+    let hello = r#"{"name":"Mira
+The table","deckName":"Lan
+terns"}"#;
+    let hello: duel_wire::Hello = kotlinx::decode(hello, &kotlinx::Config::DEFAULT).expect("a hello");
+    let seat = duel_host::guest_seat(&hello);
+    assert_eq!((seat.name.as_str(), seat.deck_name.as_str()), ("Mira The table", "Lan terns"));
 }

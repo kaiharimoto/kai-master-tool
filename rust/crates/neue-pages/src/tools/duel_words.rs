@@ -1,6 +1,7 @@
 //! What a search of the table came to, in words for Ai (`SearchWords.decision` of `core/duel/search/SearchVersion.kt`), and the
 //! log read back a line an entry. Its Kotlin file is pinned, and `duel_search` in `fixtures/tools/` holds what it says.
 
+use neue_core::ai::web::one_line;
 use neue_core::duel::Thrown;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::effects::script_book::ScriptBook;
@@ -71,7 +72,7 @@ pub(super) fn log(g: &DuelGame, viewer: Option<i32>, catalog: &dyn DuelCatalog) 
             Outcome::Ok(next) => next,
             Outcome::Refused(_) => s.clone(),
         };
-        lines.push(format!("{}. {}", e.i, words::say(&s, &after, e, viewer, catalog, &book)?));
+        lines.push(format!("{}. {}", e.i, one_line::joined(&words::say(&s, &after, e, viewer, catalog, &book)?)));
         s = after;
     }
     Ok(lines)

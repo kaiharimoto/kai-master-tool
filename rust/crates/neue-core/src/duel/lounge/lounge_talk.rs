@@ -7,6 +7,7 @@ use super::lounge_wire::TalkEntry;
 use super::room_table::PUBLIC;
 use crate::ai::rules::rules_primer;
 use crate::ai::take;
+use crate::ai::web::one_line;
 use crate::duel::Thrown;
 use crate::duel::ai::brief::{self, Told};
 use crate::duel::log::DuelGame;
@@ -81,7 +82,7 @@ pub fn cue(
     if !lines.is_empty() {
         out.push_str("\nThe log's latest lines:\n");
         for line in lines {
-            out.push_str(&format!("- {}\n", line.text));
+            out.push_str(&format!("- {}\n", one_line::joined(&line.text)));
         }
     }
     Ok(kotlin::trim_end(&out).to_string())

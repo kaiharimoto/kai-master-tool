@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 
+use crate::ai::web::one_line;
 use crate::board::board_card::CardPosition;
 use crate::duel::Thrown;
 use crate::duel::action::{DuelAction, Place};
@@ -507,7 +508,7 @@ pub fn turn_lines(
     let from = ended.map_or(game.floor, |k| k + 1).max(game.floor);
     let lines = duel_host::lines(game, from, viewer, catalog)?;
     let first = lines.len().saturating_sub(cap);
-    Ok(lines[first..].iter().map(|l| format!("{}. {}", l.i, l.text)).collect())
+    Ok(lines[first..].iter().map(|l| format!("{}. {}", l.i, one_line::joined(&l.text))).collect())
 }
 
 /// `turnLines`' own cap.

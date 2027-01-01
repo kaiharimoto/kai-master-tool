@@ -25,6 +25,7 @@ use neue_core::duel::ai::secrets;
 use neue_core::duel::coach::review_words;
 use neue_core::duel::log::{DuelCodec, DuelGame, SeatSetup};
 use neue_core::duel::net::duel_host::MAX_ACTIONS;
+use neue_core::duel::net::net_replay;
 use neue_core::duel::record::duel_results::{AI_VS_AI, CONCEDE, DuelResult, LIMIT, ROLL};
 use neue_core::duel::record::duel_scores;
 use neue_core::duel::replay::past;
@@ -213,7 +214,12 @@ fn state(d: &Duels, app: &App, i: &Object) -> Said {
     if eyes == brief::AUTO {
         said += "\n\nKnowledge: auto \u{2014} duel_peek if a hidden card would change your play; every peek is logged.";
     }
-    Ok(Answer::ok(said, "Read the duel table"))
+    Ok(read_of(g, Answer::ok(said, "Read the duel table")))
+}
+
+/// `answer`, which tells of `g`: what was typed at the other end of a table between two devices came from outside the app.
+fn read_of(g: &DuelGame, answer: Answer) -> Answer {
+    Answer { outside: net_replay::networked(g), ..answer }
 }
 
 fn moves(d: &Duels, app: &App, i: &Object) -> Said {
@@ -255,7 +261,7 @@ fn log(d: &Duels, app: &App, i: &Object) -> Said {
     let lines = duel_words::log(g, viewer, &d.pool(app))?;
     let last = lines[lines.len().saturating_sub(count)..].join("\n");
     let said = if kotlin::is_blank(&last) { "Nothing has happened yet.".to_string() } else { last };
-    Ok(Answer::ok(said, "Read the duel's log"))
+    Ok(read_of(g, Answer::ok(said, "Read the duel's log")))
 }
 
 // ---- worked out away from the window ---------------------------------------------------------------------------------
@@ -1117,7 +1123,7 @@ fn line_of(app: &App, r: &DuelResult, ai: &str) -> String {
         at(k).map_or_else(
             || player(k),
             |s| {
-                let name = if kotlin::is_blank(&s.name) { player(k) } else { s.name.clone() };
+                let name = if kotlin::is_blank(&s.name) { player(k) } else { one_line::joined(&s.name) };
                 let deck = if kotlin::is_blank(&s.deck_name) {
                     String::new()
                 } else {
@@ -1127,7 +1133,7 @@ fn line_of(app: &App, r: &DuelResult, ai: &str) -> String {
             },
         )
     };
-    let called = |k: i32| at(k).map_or_else(|| player(k), |s| s.name.clone());
+    let called = |k: i32| at(k).map_or_else(|| player(k), |s| one_line::joined(&s.name));
     let (year, month, day) = civil((r.ended + (app.zone)(r.ended)).div_euclid(86_400_000));
     let month = usize::try_from(month - 1).ok().and_then(|m| MONTHS.get(m)).copied().unwrap_or_default();
     let mut first = format!("{} first", called(r.first));

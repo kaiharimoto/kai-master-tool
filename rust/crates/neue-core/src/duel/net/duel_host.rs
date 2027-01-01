@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::ai::web::one_line;
 use crate::board::board_card::CardPosition;
 use crate::duel::Thrown;
 use crate::duel::action::{self, DuelAction, Place};
@@ -246,12 +247,14 @@ pub fn clip(text: &str, max: usize) -> String {
     text.chars().take_while(fits).collect()
 }
 
+/// What another seat typed, as it goes into the log: cut short, and on one line, or it could go on as the table's own words.
 fn cut(text: &str) -> String {
-    clip(text, MAX_TEXT)
+    one_line::joined(&clip(text, MAX_TEXT))
 }
 
 fn cut_word(word: &Word) -> Word {
-    if kotlin::length(word) <= MAX_TEXT { word.clone() } else { Word::from(cut(word)) }
+    let own = cut(word);
+    if own == **word { word.clone() } else { Word::from(own) }
 }
 
 const NOT_THERE: &str = "That card is no longer in the deck";
@@ -607,10 +610,10 @@ pub fn update(
     })
 }
 
-/// `DuelHost.guestSeat(hello)`: the seat a guest sits at, its names cut short.
+/// `DuelHost.guestSeat(hello)`: the seat a guest sits at, its names cut short, each on one line.
 #[must_use]
 pub fn guest_seat(hello: &Hello) -> SeatSetup {
-    let named = |name: &str| clip(kotlin::trim(name), MAX_NAME);
+    let named = |name: &str| one_line::joined(&clip(kotlin::trim(name), MAX_NAME));
     let name = Some(named(&hello.name)).filter(|n| !kotlin::is_blank(n)).unwrap_or_else(|| "Guest".to_string());
     SeatSetup {
         name,
