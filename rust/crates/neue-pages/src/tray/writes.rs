@@ -225,12 +225,12 @@ fn is(q: &Question) -> bool {
 /// can be. One that then cannot be is asked again, and says why.
 fn noes(app: &mut App) {
     let mine = crews::engine(app).and_then(|engine| engine.desk());
-    let Some(mine) = mine else { return };
+    let (Some(mine), Ok(doing)) = (mine, super::doings(app)) else { return };
     let mut due: Vec<(i64, String, String)> = Vec::new();
     for of in app.held::<Trays>().iter().flat_map(|trays| &trays.all) {
         for q in of.tray.all().filter(|q| q.state() == State::No && is(q)) {
             let here = of_all(app, q, &known(app)).ok().filter(|(_, d, _)| d.desk == mine);
-            if let Some((_, _, w)) = here.filter(|_| !waits(app, q)) {
+            if let Some((_, _, w)) = here.filter(|_| doing.refuses(&of.deck, q) && !waits(app, q)) {
                 due.push((w.at, of.deck.clone(), q.id.clone()));
             }
         }
@@ -269,7 +269,7 @@ fn refused(app: &App, deck: &str, resource: &str) -> Option<(Vec<String>, Vec<St
     let tray = super::of(app, deck).ok()?;
     let mut entries = crews::engine(app)?.taken_back(resource)?;
     let mut asked = Vec::new();
-    let noes = tray.all().filter(|q| tray.state(q) == State::No).filter_map(data);
+    let noes = tray.all().filter(|q| tray.refused(q)).filter_map(data);
     for d in noes.filter(|d| d.resource == resource) {
         entries.extend(d.added);
         asked.extend(d.asked);
