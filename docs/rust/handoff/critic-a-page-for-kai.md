@@ -9,7 +9,7 @@ question is put so that yes is our advice.
 
 These are built or drawn, and not in your app. They come after your week and after 2.0.0. Have a look, and answer with **"yes to all"**, or **"all but 4"**.
 
-## First, thirteen things to decide
+## First, fifteen things to decide
 
 **At an event**
 
@@ -65,53 +65,59 @@ already made a profile, yours stays as you left it. *Shall it start short?*
 **13. Two plainer names.** "Travel copy" would be *Presentation file*: the whole talk in one file, to open on another device. "Outline (.json or .zip)" would be *Slide plan*: what another assistant fills in for you. Your files stay as they
 are. *May we rename them?*
 
+**Asked before**
+
+**14. "Did you mean…" waits for a second Enter.** When you type a move that Neue doesn't understand, it guesses what you meant. Enter would write the guess into the line, and a second Enter plays it. So a wrong guess never becomes a move. *Shall it wait?*
+
+**15. The three sample decks.** They are in the project's public folder, where anybody can read them. *May they stay there?*
+
 ## Then, what you only need to see
 
 **At an event**
 
-**14. Dates as you write them.** "23 January 2027" is understood now. For 3/4/2027 it asks which is the month. And one press counts a deck as everyone else counts it, so you no longer work out a percentage.
+**16. Dates as you write them.** "23 January 2027" is understood now. For 3/4/2027 it asks which is the month. And one press counts a deck as everyone else counts it, so you no longer work out a percentage.
 *Picture: the event, before and after.*
 
 **At the duel table**
 
-**15. Playing both seats on one screen.** When it is the other seat's turn to throw or choose, the table says so, and one press sits you there.
+**17. Playing both seats on one screen.** When it is the other seat's turn to throw or choose, the table says so, and one press sits you there.
 *Picture: the dice, with the press.*
 
-**16. Test hand beside your deck.** From forty cards on, the Builder has *Test hand*, and an empty deck says how to begin.
+**18. Test hand beside your deck.** From forty cards on, the Builder has *Test hand*, and an empty deck says how to begin.
 *Picture: the Builder's top.*
 
 **Writing and sharing a guide**
 
-**17. What you wrote yourself stays.** When Ai updates a guide it leaves your own paragraphs as they are, and tells you which ones it left. You can show which are yours, and let Ai change one.
+**19. What you wrote yourself stays.** When Ai updates a guide it leaves your own paragraphs as they are, and tells you which ones it left. You can show which are yours, and let Ai change one.
 
-**18. Changing where your guide is published.** If a guide is up and you type another place, Neue asks what happens to the old page: take it down, or leave it there. Today it just forgets it.
+**20. Changing where your guide is published.** If a guide is up and you type another place, Neue asks what happens to the old page: take it down, or leave it there. Today it just forgets it.
 *Picture: the question.*
 
-**19. Plainer words in the guide.** Nothing says "The guide is empty" over a full guide any more. Where *Publish* is grey, *Set it up* takes you to the place.
+**21. Plainer words in the guide.** Nothing says "The guide is empty" over a full guide any more. Where *Publish* is grey, *Set it up* takes you to the place.
 *Picture: Publish, before and after.*
 
 **With Ai**
 
-**20. A lesson you had not answered.** If you close Neue before you say what Ai may keep from a lesson, it asks you the next time. Until you answer, it goes on asking.
+**22. A lesson you had not answered.** If you close Neue before you say what Ai may keep from a lesson, it asks you the next time. Until you answer, it goes on asking.
 *Picture: the question on the phone.*
 
-**21. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*. You can take the answer back.
+**23. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*. You can take the answer back.
 *Picture: the two presses.*
 
-**22. A model too small for the job.** If a model of your own can read only part of what Ai is told, Neue says so, and what to do.
+**24. A model too small for the job.** If a model of your own can read only part of what Ai is told, Neue says so, and what to do.
 
-**23. Ai on your phone, with the model on another computer.** In place of an address to work out, you get a short message to send to whoever runs that computer.
+**25. Ai on your phone, with the model on another computer.** In place of an address to work out, you get a short message to send to whoever runs that computer.
 
-**24. Undo where the change is.** The line that says what Ai changed has *Undo* beside it. What an effect would cost is said only if you use Ai.
+**26. Undo where the change is.** The line that says what Ai changed has *Undo* beside it. What an effect would cost is said only if you use Ai.
 
 **On a phone**
 
-**25. Close, in Ai's panel.** You could only leave it with the phone's Back.
+**27. Close, in Ai's panel.** You could only leave it with the phone's Back.
 *Picture: the panel with Close.*
 
-**26. Setting up speaks to a finger.** It says *tap*, and names no keys.
+**28. Setting up speaks to a finger.** It says *tap*, and names no keys.
 
-**27. When Android says no.** A full phone, a microphone that a call has taken, notifications that are off: Neue now says which it was and what you can do. Today it sometimes says nothing.
+**29. When Android says no.** A full phone, a microphone that a call has taken, notifications that are off: Neue now says which it was and what you can do. Today it sometimes says nothing.
 *Picture: the note that Ai finished while you were away.*
 
 ---
@@ -125,18 +131,49 @@ are. *May we rename them?*
   - In 2, "names of cards in your deck" is not all of it. At the duel table the app gives names of every card the person can see there too, the other player's among them (`tableNames` in `DuelVoice.kt`). So: "in your deck or on the table". And
     "it listens without sending the sound away" is the maker's word, which `privacy.md` says and this leaves out: "Where your phone can, it listens without sending the sound away, as its maker says."
   - In 3, "who they are" may be read as their real name. If the cookie holds a number or a nickname, say that: r712's answer decides. Until it is there, 11 does not go out.
-- **Yours 18** has its words; my reading is below. 27 may stay.
-- **17 of yours, one's own paragraphs**: 17 is true only with what I ask for in `critic-a-own-words.md` ("tells you which ones it left", "let Ai change one"). If the page goes before that is built, take out its second half.
-- **15 and 16 of yours**: being built. No picture, and nobody has read them. 23 and 24 here hold by their words alone.
-- **12 of yours** was three things and two questions. It is 3, 4 and 16 here. In 16 the words over an empty deck are in the form; I have not seen them built. If they are not, 16 ends after *Test hand*.
+- **Yours 18** has its words; my reading is below. 29 may stay.
+- **17 of yours, one's own paragraphs**: 19 is true only with what I ask for in `critic-a-own-words.md` ("tells you which ones it left", "let Ai change one"). If the page goes before that is built, take out its second half.
+- **15 and 16 of yours**: being built. No picture, and nobody has read them. 25 and 26 here hold by their words alone.
+- **12 of yours** was three things and two questions. It is 3, 4 and 18 here. In 18 the words over an empty deck are in the form; I have not seen them built. If they are not, 18 ends after *Test hand*.
 - **8 of yours**: its own sentence in the app says "tokens" twice. Better there: "This model can read about two thirds of what Ai is told here, so it may miss things. Give it a larger window where you run it, or choose
   another." The share is code's to work out; the numbers may stand under it in small.
 
-**Pictures, by row here**: 6 `docs/improve/pictures/bring-decks-desk.png` and `bring-decks-phone.png`; 8 none yet: *More…* drawn twice once the words are agreed (`critic-a-names-for-ai-alone.md`); 1 `r78a/event-opened-again.png`; 2 `r78a/event-bye.png`, its second and fourth phone alone; 3 `improve/pictures/by-hand-phone.png`, its second phone alone; 5 `tablet-upright.png`; 14 `laid-tree/prep.png`, cut to the
-date (it is small and dark as it stands); 15 the phone's `phone-dice-across`; 16 `test-hand-desk.png`, its top alone; 18 `site-another-repository.png`; 19 `laid-tree/publish.png`; 20 `lesson-at-a-start-phone.png`; 21
-`9-a-goal-reached-or-not.png`, its left half (its date reads 1970: draw it with a made-up night of this week); 25 `panel-close.png`, its second phone alone. None for the rest: a picture of a sentence is read twice.
+**Pictures, by row here.** There already:
 
-**Not on the page**: whether Enter on *Did you mean* only writes the guess, and whether the sample decks may stay public. They are asked already. If kai has not answered by then, they belong here as 14 and 15, with the rest moved on by two, and not in a second message.
+| Row | Picture |
+| --- | --- |
+| 1 | `r78a/event-opened-again.png` |
+| 2 | `r78a/event-bye.png`, its second and fourth phone alone |
+| 3 | `improve/pictures/by-hand-phone.png`, its second phone alone |
+| 5 | `tablet-upright.png` |
+| 6 | `docs/improve/pictures/bring-decks-desk.png` |
+| 12 | `first-talk/slides.png` on `rust-work/r72a-decks`. Its two strips are 55 and 13 slides; on the page it needs the words "today" and "ours" beside them |
+| 16 | `laid-tree/prep.png`, cut to the date (it is small and dark as it stands) |
+| 17 | The phone's `phone-dice-across` |
+| 18 | `test-hand-desk.png`, its top alone |
+| 20 | `site-another-repository.png` |
+| 21 | `laid-tree/publish.png` |
+| 22 | `lesson-at-a-start-phone.png` |
+| 23 | `9-a-goal-reached-or-not.png`, drawn anew with the presses under the question, its two left windows |
+| 27 | `panel-close.png`, its second phone alone |
+
+**To be drawn**, one page or state each:
+
+| Row | What to show |
+| --- | --- |
+| 8 | Ai's *More…* on the desk, twice: with the words of today, and with *Give Ai a job…*, *Teach this deck* and *Tidy up*. Two cuts of one menu, side by side |
+| 14 | The command line at the duel table with a move typed wrong and the guess under it, and the same after one Enter: the guess in the line, nothing played |
+| 19 | The reader on a made-up guide: a paragraph marked as the person's own, and the line that says what Ai left |
+| 24 | Ai's panel with the line about a small model's window, over the box to type in |
+| 26 | The note after Ai changed a deck, *Undo* beside it |
+| 29 | Ai's panel on a phone as it comes back: "Ai finished while you were away. Android could not tell you: Neue's notifications are off." |
+
+None for 4, 7, 9, 10, 11, 13, 15, 25 and 28: a picture of a sentence is read twice.
+
+**The two free places**, 14 and 15, are for what kai may have answered by then. If so they come out, and everything from 16 on is two lower, in the draft of 2.1.0 too.
+
+**The sentences for Android, once more** (B1711 to B1716 at `9f7d4d1b9c`), beside Android's own: yes. The four are in, and one word is left over: three sentences of the microphone still say "The recogniser", which Android calls speech recognition and voice typing. "Your phone's speech service …" in all of them:
+"… needs the network, and could not reach it.", "… is busy. Try again.", "… stopped. Try again.", "… did not answer. Try again." And "while it was out of sight" is Android's "in the background"; ours is the plainer.
 
 **The sentences for Android** (your 18, from `8d9a0f7bc7`), read as somebody on a train. Most are right: one knows what happened and what to press. Four could be plainer, and the fifth is right:
 

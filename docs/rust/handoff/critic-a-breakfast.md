@@ -3,7 +3,7 @@
 The morning report, the tray and the notes, read as one in the window of the second tree (`72dcbf4598`), at a desk and on an upright phone, over a made-up night: a swarm wrote seven lines, three of them after reading the web; Ai holds five questions over two decks; Heavy Swarm holds two drafts; one goal. Ai's panel is closed. I pressed *Yes* to everything and counted.
 The drafts' journal I have by reading alone, and the questions are my own, not ones a model asked.
 
-**In short: what it says is good. One sentence, one press and one page lead to the next, and nothing opens by itself. But it takes 19 presses where 10 would do, and one sentence counts three things as done that the next page asks about.**
+**In short: what it says is good. One sentence, one press and one page lead to the next, and nothing opens by itself. But it takes 19 presses where 11 would do, and one sentence counts three things as done that the next page asks about.**
 
 ## The way, as it is
 
