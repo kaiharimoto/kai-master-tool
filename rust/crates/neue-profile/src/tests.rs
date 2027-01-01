@@ -12,6 +12,9 @@ fn text(value: &str) -> Var {
     Var::Text(value.to_string())
 }
 
+/// What is asked of a folder.
+type Asked = fn(&DataRoot) -> Result<(), Refusal>;
+
 fn windows() -> Env {
     Env {
         os: Os::Windows,
@@ -1047,6 +1050,41 @@ fn a_file_that_is_anothers_just_now_is_read_again() {
     assert_eq!(read_again(|| Err::<(), _>(refused(2)), || panic!("it is given at once")), Err(refused(2)));
 }
 
+/// What is added to, cut or removed while it is another program's for a moment is asked for again, and nothing goes in twice (B1761).
+#[test]
+fn a_file_that_is_anothers_just_now_is_written_to_once_it_is_let_go() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("opened");
+    let held = |tries: u32| HELD_FOR.set(tries);
+    held(3);
+    root.append("a.log", b"one\n").expect("added");
+    held(3);
+    root.append_line("a.log", b"two\n").expect("added");
+    held(3);
+    root.append_entry("a.log", b"three\n").expect("added");
+    assert_eq!(root.read("a.log").expect("read"), b"one\ntwo\nthree\n");
+    held(3);
+    root.cut("a.log", 4).expect("cut");
+    assert_eq!(root.read("a.log").expect("read"), b"one\n");
+    held(3);
+    root.remove_file("a.log").expect("removed");
+    assert!(root.is_none("a.log"));
+    // Held all the while it is said, after as many tries as a read has, and the file is as it was.
+    root.write("b.log", b"whole").expect("written");
+    let asked: [Asked; 4] = [
+        |root| root.append("b.log", b"more"),
+        |root| root.append_line("b.log", b"more"),
+        |root| root.cut("b.log", 1),
+        |root| root.remove_file("b.log"),
+    ];
+    for refused in asked {
+        held(100);
+        assert!(refused(&root).expect_err("held").is_taken());
+        assert_eq!(HELD_FOR.replace(0), 89);
+        assert_eq!(root.read("b.log").expect("read"), b"whole");
+    }
+}
+
 /// What a virus scanner holds just now is tried again for as long as one takes, soon at first, and no other fault is waited for.
 #[test]
 fn long_work_waits_until_a_file_is_let_go_of() {
@@ -1140,6 +1178,30 @@ fn a_file_held_on_windows_is_whole_and_is_replaced_once_it_is_let_go() {
     placed(&from, &to, || drop(held.take())).expect("placed");
     assert!(held.is_none(), "the first try was refused");
     assert_eq!((fs::read(&to).expect("read"), from.exists()), (b"new".to_vec(), false));
+}
+
+/// The same of a file that is added to, cut or removed: what Windows says of one held is what is asked for again (B1761).
+#[cfg(windows)]
+#[test]
+fn a_file_held_on_windows_is_written_to_once_it_is_let_go() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (_keep, base) = scratch();
+    let root = DataRoot::open_at(&base.join("data")).expect("opened");
+    let asked: [Asked; 4] = [
+        |root| root.append("a.log", b"one"),
+        |root| root.append_line("a.log", b"two"),
+        |root| root.cut("a.log", 1),
+        |root| root.remove_file("a.log"),
+    ];
+    for write in asked {
+        root.write("a.log", b"whole").expect("written");
+        let at = root.file_path("a.log").expect("its path");
+        let held = fs::OpenOptions::new().read(true).share_mode(0).open(&at).expect("held");
+        assert!(write(&root).expect_err("held all the while").is_taken());
+        drop(held);
+        assert_eq!(root.read("a.log").expect("read"), b"whole");
+        write(&root).expect("let go of");
+    }
 }
 
 // ---- This machine, read and never written ----

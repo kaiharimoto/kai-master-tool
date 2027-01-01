@@ -875,6 +875,32 @@ fn read_again<T>(mut once: impl FnMut() -> Result<T, Refusal>, mut wait: impl Fn
     once()
 }
 
+/// How long [`read_again`] waits before each time it asks again.
+fn a_moment() {
+    std::thread::sleep(Duration::from_millis(2));
+}
+
+/// Whether the file about to be opened or removed is another program's just now, which a test says: Windows alone has such a moment.
+#[cfg(test)]
+fn anothers_now() -> io::Result<()> {
+    let left = HELD_FOR.get();
+    HELD_FOR.set(left.saturating_sub(1));
+    if left == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(32)) }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// For how many more tries a file is another program's.
+    static HELD_FOR: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// The system says it itself.
+#[cfg(not(test))]
+#[expect(clippy::unnecessary_wraps, reason = "a test's says no")]
+fn anothers_now() -> io::Result<()> {
+    Ok(())
+}
+
 fn io(path: &Path, error: &io::Error) -> Refusal {
     Refusal::Io { path: path.display().to_string(), error: error.to_string() }
 }
@@ -1728,7 +1754,7 @@ impl DataRoot {
             let path = self.inside(relative)?;
             fs::read(&path).map_err(|error| io(&path, &error))
         };
-        read_again(once, || std::thread::sleep(Duration::from_millis(2)))
+        read_again(once, a_moment)
     }
 
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
@@ -1835,17 +1861,28 @@ impl DataRoot {
         Ok(true)
     }
 
+    /// A file inside the folder open to be written in place, with its path: asked of the wall again once it is open, the open file the very
+    /// one the path then names. One that is another program's just now is asked for again for a moment, as [`DataRoot::read`] does (B1761):
+    /// a line that was refused is lost. Only the opening is, since bytes that went in would go in twice.
+    fn opened(&self, relative: &str, how: &fs::OpenOptions) -> Result<(fs::File, PathBuf), Refusal> {
+        let once = || {
+            let target = self.inside(relative)?;
+            let opened = anothers_now().and_then(|()| how.open(&target));
+            let file = opened.map_err(|error| io(&target, &error))?;
+            if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
+                return Err(Refusal::Outside { path: relative.to_string() });
+            }
+            Ok((file, target))
+        };
+        read_again(once, a_moment)
+    }
+
     /// Adds `bytes` to the end of a file inside the folder, made when it is not there: for a log, which gains a line at a
     /// time and is never written again whole. The path passes every check [`DataRoot::write`]'s does, and passes them once
     /// more when the file is open and before a byte goes into it, with the open file the very one the path then names where
     /// the system can tell (its device and number). The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn append(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        let target = self.inside(relative)?;
-        let opened = fs::OpenOptions::new().append(true).create(true).open(&target);
-        let mut file = opened.map_err(|error| io(&target, &error))?;
-        if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
-            return Err(Refusal::Outside { path: relative.to_string() });
-        }
+        let (mut file, target) = self.opened(relative, fs::OpenOptions::new().append(true).create(true))?;
         io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
     }
 
@@ -1873,12 +1910,7 @@ impl DataRoot {
     }
 
     fn adds_line(&self, relative: &str, line: &[u8], settles: bool) -> Result<(), Refusal> {
-        let target = self.inside(relative)?;
-        let opened = fs::OpenOptions::new().read(true).append(true).create(true).open(&target);
-        let mut file = opened.map_err(|error| io(&target, &error))?;
-        if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
-            return Err(Refusal::Outside { path: relative.to_string() });
-        }
+        let (mut file, target) = self.opened(relative, fs::OpenOptions::new().read(true).append(true).create(true))?;
         let mut add = || {
             let mut last = *b"\n";
             if file.metadata()?.len() > 0 {
@@ -1903,12 +1935,7 @@ impl DataRoot {
     /// A file inside the folder cut back to its first `length` bytes, never made longer: for a line that was only half
     /// written, on a disk that is full.
     pub fn cut(&self, relative: &str, length: u64) -> Result<(), Refusal> {
-        let target = self.inside(relative)?;
-        let opened = fs::OpenOptions::new().write(true).open(&target);
-        let file = opened.map_err(|error| io(&target, &error))?;
-        if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
-            return Err(Refusal::Outside { path: relative.to_string() });
-        }
+        let (file, target) = self.opened(relative, fs::OpenOptions::new().write(true))?;
         let cut = file.metadata().and_then(|now| if now.len() > length { file.set_len(length) } else { Ok(()) });
         cut.map_err(|error| io(&target, &error))
     }
@@ -2099,11 +2126,21 @@ impl DataRoot {
     /// Removes a file inside the folder, and what an app that was ended left half written of it ([`halves`]), whether or not it is there.
     pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
         let path = self.inside(relative)?;
-        let gone = fs::remove_file(&path);
-        if gone.as_ref().err().is_none_or(|error| error.kind() == io::ErrorKind::NotFound) {
+        // One that is another program's just now is asked for again for a moment (B1761).
+        let mut once = removes(|| anothers_now().and_then(|()| fs::remove_file(&path)));
+        let mut none = false;
+        let gone = read_again(
+            || {
+                let gone = once();
+                none = gone.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
+                gone.map_err(|error| io(&path, &error))
+            },
+            a_moment,
+        );
+        if gone.is_ok() || none {
             self.halves.go_with(&path);
         }
-        gone.map_err(|error| io(&path, &error))?;
+        gone?;
         let _ = names_settled(&path);
         Ok(())
     }
