@@ -56,3 +56,21 @@ fn it_is_said_where_a_conversation_begins_and_the_person_gave_the_window() {
     assert!(!on(None, 1).mentions(LINE), "the app only took a window");
     assert!(!on(Some(200_000), 1).mentions(LINE), "all of it is read");
 }
+
+#[test]
+fn its_press_opens_the_window_s_own_field_and_a_larger_one_written_there_ends_the_line() {
+    for window in [Some(32_000), Some(2_000)] {
+        let mut w = on(window, 0);
+        w.click("ai:window");
+        w.settled();
+        assert!(w.has("ai:quick:window"), "{:?}", w.said());
+        for _ in 0..window.expect("one").to_string().len() {
+            w.key("backspace");
+        }
+        w.typed("200000");
+        assert_eq!(w.hands.app.settings().ai.connections[0].window, Some(200_000), "written where it opened");
+        w.click("ai:quick:done");
+        w.settled();
+        assert!(!w.mentions(LINE) && !w.has("ai:window"), "{:?}", w.said());
+    }
+}

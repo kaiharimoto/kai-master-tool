@@ -381,6 +381,7 @@ fn opens(talk: &Value, app: &mut App) {
             hands::open_context(app);
         }
         Some("quick") => hands::open_settings(app),
+        Some("window") => hands::open_window(app),
         Some("desk") => {
             remote::phone_by(app, Arc::new(Paired(live(&talk["desk"]))));
             remote::open_desk(app);

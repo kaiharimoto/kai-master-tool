@@ -314,6 +314,12 @@ pub fn open_settings(app: &mut App) {
     app.open_dialog(settings);
 }
 
+/// The same, with the model's window being written.
+pub fn open_window(app: &mut App) {
+    let settings = Quick::at_window(app);
+    app.open_dialog(settings);
+}
+
 /// Its brain, opened on the file at `path` of its folder.
 pub fn open_brain(app: &mut App, path: &str) {
     if crate::GUESTS_ALONE {
@@ -943,6 +949,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::FINISH => lessons::finish(app),
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
+        panel::WIDER => open_window(app),
         panel::CREW => crew::start::open(app, None),
         panel::SEMINAR => seminar::bar::toggle(app),
         panel::CONTEXT => open_context(app),

@@ -164,6 +164,16 @@ impl Quick {
         }
     }
 
+    /// It opened to have the model's window written: that field is being written in, where the connection has one.
+    pub fn at_window(app: &App) -> Self {
+        let mut quick = Quick::new(app);
+        let provider = app.settings().ai.connection().and_then(|c| providers::by_id(Some(&c.provider)));
+        if provider.is_some_and(|p| !matches!(p.wire, Wire::ClaudeCli | Wire::CodexCli)) {
+            quick.writing = Some(Writing::new(WINDOW, &quick.window, false));
+        }
+        quick
+    }
+
     /// The name kept as it is left; one of nothing leaves it as it was.
     fn keep_name(&self, app: &mut App) {
         let name = kotlin::trim(&self.name).to_string();

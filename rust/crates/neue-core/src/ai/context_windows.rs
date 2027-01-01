@@ -187,7 +187,7 @@ pub fn too_small(name: &str, window: i32, told: i64) -> Option<String> {
         parts.iter().min_by(|a, b| near(a.0).total_cmp(&near(b.0))).map_or("most", |(_, words)| *words)
     };
     Some(format!(
-        "This model can read {words} of what {name} is told here, so it may miss things. Give it a larger window where you run it, or choose another."
+        "This model can read {words} of what {name} is told here, so it may miss things. Choose another, or give it a larger window where you run it, and write that here too."
     ))
 }
 

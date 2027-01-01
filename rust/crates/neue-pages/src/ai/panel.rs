@@ -40,6 +40,8 @@ use crate::{nights, tray};
 pub(super) const NAME: &str = "ai:name";
 pub(super) const MODEL: &str = "ai:model";
 pub(super) const CONTEXT: &str = "ai:context";
+/// The panel's settings at the model's window, from the line that says it is too small.
+pub(super) const WIDER: &str = "ai:window";
 pub(super) const CREW: &str = "ai:crew";
 pub(super) const SEMINAR: &str = "ai:seminar";
 pub(super) const CHAT: &str = "ai:chat";
@@ -261,9 +263,10 @@ impl Panel<'_> {
             .collect();
         // Where a conversation begins, and no longer: it is so at every answer, and is known by then.
         let small = shows.then(|| self.too_small()).flatten().map(|words| {
-            self.kit
-                .words(&words, false, true)
-                .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), self.unit(1))])
+            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+            let wider = self.action("Model and window", WIDER, opens).outside(vec![self.kit.flush_start()]);
+            Node::column(0, Bias::START, vec![self.kit.words(&words, false, true), wider])
+                .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)])
         });
         let compose = match small {
             Some(small) => Node::column(0, Bias::START, vec![small, compose]).with(Modifier::FillMaxWidth),
