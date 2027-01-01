@@ -24,7 +24,7 @@ use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::builder::{Arrangement, Form, Selection};
 use neue_pages::deck_files::{self, Format, Which};
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::faces::whole;
 use neue_pages::library;
 use neue_pages::lists;
@@ -696,14 +696,25 @@ impl Shot {
             framed.app.builder.toast = None;
         }
         for step in self.arg("mouse").into_iter().flat_map(|steps| steps.split(';')) {
-            let (button, at) = step.split_once('@').expect("left@x,y or right@x,y");
+            let (button, at) = step.split_once('@').expect("left@x,y, right@x,y or down@x,y");
+            let to_the_end = button == "down";
             let button = if button == "right" { Button::Secondary } else { Button::Primary };
             let (x, y) = at.split_once(',').expect("a place");
             let at = |part: &str| part.parse::<f32>().expect("a part");
             let (x, y) = (at(x) * width, at(y) * height);
             framed.dispatch(Input::Moved(x, y));
-            framed.dispatch(Input::Pressed(x, y, button, false));
-            framed.dispatch(Input::Released(x, y, button));
+            if to_the_end {
+                // What stands under it is scrolled to its end.
+                framed.dispatch(Input::Wheel(Wheel {
+                    notches: 50.0,
+                    shift: false,
+                    system: WheelSystem::Linux,
+                    lines: 1.0,
+                }));
+            } else {
+                framed.dispatch(Input::Pressed(x, y, button, false));
+                framed.dispatch(Input::Released(x, y, button));
+            }
             settle(framed);
             lit(framed);
             last = Some((x, y));

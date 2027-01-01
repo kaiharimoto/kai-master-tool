@@ -36,5 +36,9 @@ This is what is built on `rust-work/r62-book`. Its tests: `neue-pages --test gui
 
 ## Waiting for kept answers
 
-One lane, by the whole of parity: `ai-words`, 12 of 30 cases, the new file in a deck's list of files. In `neue-pages` the reader's `update` and `update-phone`, whose
-words are others. No state of the reader with *Yours* on is kept as a picture yet.
+Asked on the joined tree, `4b6a88cdcf` with this laid on it, by the whole of parity and every test of the reader and the tools.
+
+- One lane: `ai-words`, 12 of 30 cases, the new file in a deck's list of files.
+- Eleven pictures of the reader (`reader_shots`): `tools`, `tools-phone`, `tools-marked`, `tools-marked-phone`, `tools-copies`, `tools-copies-phone` (*Show what is yours*), `update`, `update-phone`
+  (its words), and `editor-text`, `editor-title`, `editor-style` (the caret that stands there from the start).
+- No state of the reader with *Yours* on is kept as a picture yet.
