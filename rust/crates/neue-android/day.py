@@ -179,6 +179,8 @@ class Emulator(Phone):
     def __init__(self, out, apk):
         emulator_or_nothing()
         self.cat, self.log, self.done, self.lost = None, None, False, False
+        # The pictures of the screen that the emulator never gave.
+        self.missed = []
         self.was = {(of, name): self.shell(f"settings get {of} {name}").strip() for of, name in self.changed}
         try:
             self.made_ready(out, apk)
@@ -369,9 +371,21 @@ class Emulator(Phone):
         top = [line for line in self.shell("dumpsys activity activities").splitlines() if "topResumedActivity" in line]
         return not top or self.pkg in top[0]
 
+    def screencap(self, *how):
+        """What Android shows. An emulator may never answer one (run 53116033770, "bad color buffer handle"): one that has not come in twenty
+        seconds is asked for anew, twice, and each is written down. What was seen is never asked for again, whatever it was."""
+        for _ in range(3):
+            try:
+                return self.adb("exec-out", "screencap", *how, text=False, seconds=20)
+            except subprocess.TimeoutExpired:
+                hung = " ".join(line.split()[1] for line in self.shell("ps -A").splitlines() if line.endswith("screencap")) or "none there"
+                self.missed.append(f"{time.strftime('%H:%M:%S')}: no picture of the screen came in 20 seconds (screencap's process: {hung})")
+                print(self.missed[-1], flush=True)
+        raise Gone("the emulator gave no picture of the screen, asked three times")
+
     def paper(self):
         """The commonest colour on the screen, as Android shows it, and not as the app drew it."""
-        raw = self.adb("exec-out", "screencap", text=False)
+        raw = self.screencap()
         width, height = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
         head = len(raw) - width * height * 4
         seen = collections.Counter(raw[at:at + 3] for at in range(head, len(raw) - 3, 4 * 97))
@@ -430,7 +444,7 @@ class Emulator(Phone):
 
     def picture(self, name):
         with open(os.path.join(self.out, f"{name}.png"), "wb") as to:
-            to.write(self.adb("exec-out", "screencap", "-p", text=False))
+            to.write(self.screencap("-p"))
 
     def memory(self):
         found = re.search(r"TOTAL PSS:\s+(\d+)|TOTAL\s+(\d+)", self.shell(f"dumpsys meminfo {self.pkg}"))
