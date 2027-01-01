@@ -52,8 +52,10 @@ impl BattleSent {
             return worked_out(now, last, life(now), catalog);
         }
         let Some(was) = was else {
-            // Its target lay face-down as it was declared, so nothing was worked out then: it is now that it is turned up.
-            let last = last.filter(|last| last.target.is_some_and(|uid| shows(now, uid) && !shows(before, uid)))?;
+            // Its target lay face-down as it was declared, so nothing was worked out then: it is now that it is turned up. One that
+            // was not on the field the moment before is brought back, and its battle is over.
+            let turned = |uid| shows(now, uid) && on_field(before, uid) && !shows(before, uid);
+            let last = last.filter(|last| last.target.is_some_and(turned))?;
             return worked_out(now, last, life(now), catalog);
         };
         let attacker = was.outcome.attack.attacker;

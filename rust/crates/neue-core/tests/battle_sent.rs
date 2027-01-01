@@ -134,3 +134,15 @@ fn it_is_worked_out_again_while_nothing_is_done_and_is_over_with_its_phase_or_a_
     // Coming to a table in the middle of one, whether it was done is not told, so nothing is said.
     assert_eq!(BattleSent::at(None, &now.state, None, &Numbers), None);
 }
+
+/// The monster that fell in a battle is brought back, face-up, in the same Battle Phase, by a card whose chain ended what was worked out: its
+/// battle is over and is not worked out again.
+#[test]
+fn a_monster_brought_back_does_not_bring_its_battle_back() {
+    let (before, now, uids) = attacked([1900, 500]);
+    let battle = next(&before, &now, None);
+    let done = does(&now, battle.as_ref().unwrap(), 1);
+    let (to, pos) = (Place::zone(1, ZoneKind::Monster, 3), Some(CardPosition::FaceUpAtk));
+    let back = act(&done, 1, DuelAction::Move(action::Move { uid: uids[1], to, pos, how: None, over: false }));
+    assert_eq!(next(&done, &back, None), None);
+}
