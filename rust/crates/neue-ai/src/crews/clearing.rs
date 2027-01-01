@@ -4,6 +4,7 @@
 //! - The line is on the disk, and read back, before anything goes. Of a crew its agents' conversations go first, then its history, and
 //!   its log last: ended in the middle, the next look finds the log and clears the rest.
 //! - Nothing opens a conversation's crew while its files go. One that is open stays.
+//! - No clock hurries it (B1787): a crew goes once this device has counted thirty days since it saw that only its age keeps it.
 //! - Only what is named goes: `log-….jsonl`, `<task>/session.json` and the crew's file of history. All else in the folder stays.
 //! - A history goes here too once any device's line says that its crew was cleared, so that none comes back from a device that still had
 //!   it.
@@ -15,7 +16,7 @@ use std::thread;
 use std::time::Duration;
 
 use neue_core::ai::crew::crew_clearing::{
-    self as core, Around, EndedCrew, LOOKS, Logged, Looks, Stays, Unit, UnitCrew, Writes,
+    self as core, Around, EndedCrew, Had, LOOKS, Logged, Looks, Stays, Unit, UnitCrew, Writes,
 };
 use neue_core::ai::crew::{crew_history, crew_log, crew_review};
 use neue_core::ai::memory::ai_memory::safe_id;
@@ -84,7 +85,15 @@ impl Crews {
             Ok(Some(text)) => Looks::read(&text)?,
             Ok(None) => {
                 let whose = super::uuid().ok()?.replace('-', "");
-                let first = Looks { since: now, looked: now, whose: whose[..12].to_string(), told: false };
+                let first = Looks {
+                    since: now,
+                    looked: now,
+                    whose: whose[..12].to_string(),
+                    told: false,
+                    counted: 0,
+                    highest: now,
+                    had: Vec::new(),
+                };
                 let _ = files.write(LOOKS, Some(&first.words()));
                 return None;
             }
@@ -93,18 +102,26 @@ impl Crews {
         let (mut looks, may) = looks.next(now, began)?;
         // Where the look cannot be kept, the next would not know of it.
         files.write(LOOKS, Some(&looks.words())).ok()?;
-        if !may || safe_id(&looks.whose) != looks.whose || looks.whose.is_empty() {
+        if safe_id(&looks.whose) != looks.whose || looks.whose.is_empty() {
             return None;
         }
-        let done = self.clear(&looks.whose, now, stop);
-        if done.crews > 0 && !looks.told {
-            looks.told = true;
+        let (had, era) = (looks.had.clone(), self.0.era.load(Ordering::SeqCst));
+        let done = self.clear(&mut looks, may, now, stop);
+        let tells = done.crews > 0 && !looks.told;
+        looks.told |= tells;
+        // Lost, the crews noted now are noted tomorrow, and stay a day longer. Over a folder put back in the meantime it is not written.
+        if (tells || looks.had != had) && self.0.era.load(Ordering::SeqCst) == era {
             let _ = files.write(LOOKS, Some(&looks.words()));
+        }
+        if tells {
             let (n, s) = (done.crews, if done.crews == 1 { "" } else { "s" });
             self.0.app.note(&format!(
                 "{n} finished swarm{s} older than 30 days {}: one line of each is kept.",
                 if n == 1 { "was cleared" } else { "were cleared" }
             ));
+        }
+        if !may {
+            return None;
         }
         if done != Cleared::default() {
             let stay: Vec<String> = done.stay.iter().map(|(why, n)| format!("{n} {why:?}")).collect();
@@ -114,7 +131,9 @@ impl Crews {
         Some(done)
     }
 
-    fn clear(&self, whose: &str, now: i64, stop: &Stop) -> Cleared {
+    /// Every crew counted, and where it `may` be, each that has had its days cleared.
+    fn clear(&self, looks: &mut Looks, may: bool, now: i64, stop: &Stop) -> Cleared {
+        let whose = &looks.whose.clone();
         let into = &core::file(whose, now);
         let files = &*self.0.files;
         let era = self.0.era.load(Ordering::SeqCst);
@@ -127,6 +146,8 @@ impl Crews {
         let units = units(files);
         let mut folders = files.list(crew_log::FOLDER);
         folders.sort_unstable();
+        // A folder that is there no more is counted no more.
+        looks.had.retain(|had| folders.iter().any(|folder| is_in(had, folder)));
         for folder in folders {
             if stop.stopped() || self.0.era.load(Ordering::SeqCst) != era {
                 break;
@@ -134,15 +155,17 @@ impl Crews {
             // What is still to be written of a crew that was let go of is on the disk before its log is read.
             self.settle();
             let is_open = || held(&self.0.open).keys().any(|conversation| safe_id(conversation) == folder);
-            let (_, judged) = judged(files, &folder, is_open(), &units, now);
-            if judged.iter().all(|(_, one)| one.is_err()) {
+            let (_, judged, had) = judged(files, &folder, is_open(), &units, looks, now);
+            looks.had.retain(|one| !is_in(one, &folder));
+            looks.had.extend(had);
+            if !may || judged.iter().all(|(_, one)| one.is_err()) {
                 judged.iter().filter_map(|(_, one)| one.as_ref().err()).for_each(|why| done.stays(*why));
                 continue;
             }
             // Read again and held until its files are gone: a crew is opened under this, and read from its latest log.
             let open = held(&self.0.open);
             let is_open = open.keys().any(|conversation| safe_id(conversation) == folder);
-            let (logs, judged) = self::judged(files, &folder, is_open, &units, now);
+            let (logs, judged, _) = self::judged(files, &folder, is_open, &units, looks, now);
             let mut stays: BTreeSet<String> = BTreeSet::new();
             for (run, _) in judged.iter().filter(|(_, one)| one.is_err()) {
                 let log = logs.iter().find(|log| log.run == *run).and_then(|log| log.text.as_deref());
@@ -160,6 +183,9 @@ impl Crews {
                     Err(why) => done.stays(why),
                 }
             }
+        }
+        if !may {
+            return done;
         }
         // What another device cleared, or a device that had not heard of it sent again.
         for crew in every(files) {
@@ -219,21 +245,35 @@ fn units(files: &dyn Files) -> Units {
     out
 }
 
-/// How a unit stands, its drafts read again.
-fn unit(files: &dyn Files, of: Option<&(String, UnitCrew)>, now: i64) -> Unit {
-    let Some((campaign, crew)) = of else { return core::unit(None, &[], now) };
+/// How a unit stands, its drafts read again, and the times they were written at, as one number.
+fn unit(files: &dyn Files, of: Option<&(String, UnitCrew)>, now: i64) -> (Unit, i64) {
+    let Some((campaign, crew)) = of else { return (core::unit(None, &[], now), 0) };
     let draft = |id: &String| {
         let path = swarm_paths::draft(campaign, id);
         Some((files.read(&path)?, files.changed(&path)?))
     };
-    core::unit(Some(crew), &crew.drafts.iter().map(draft).collect::<Vec<_>>(), now)
+    let drafts: Vec<Option<(String, i64)>> = crew.drafts.iter().map(draft).collect();
+    let written = drafts.iter().flatten().fold(crew.last, |all, (_, at)| all.wrapping_add(*at));
+    (core::unit(Some(crew), &drafts, now), written)
 }
 
 /// A log's name, and what is judged of its crew.
 type Judged = (String, Result<EndedCrew, Stays>);
 
-/// The logs in a conversation's `folder`, and the judgment of each.
-fn judged(files: &dyn Files, folder: &str, open: bool, units: &Units, now: i64) -> (Vec<Logged>, Vec<Judged>) {
+/// Whether a crew that is counted is of a conversation's `folder`.
+fn is_in(had: &Had, folder: &str) -> bool {
+    had.id.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The logs in a conversation's `folder`, the judgment of each, and which of them are counted from this look on.
+fn judged(
+    files: &dyn Files,
+    folder: &str,
+    open: bool,
+    units: &Units,
+    looks: &Looks,
+    now: i64,
+) -> (Vec<Logged>, Vec<Judged>, Vec<Had>) {
     let at = format!("{}/{folder}", crew_log::FOLDER);
     let names = files.list(&at);
     let log = |name: &String| {
@@ -249,10 +289,21 @@ fn judged(files: &dyn Files, folder: &str, open: bool, units: &Units, now: i64) 
         None if there || !files.is_none(&record) => Writes::Unread,
         None => Writes::None,
     };
-    let unit = if folder.starts_with(PREFIX) { unit(files, units.get(folder), now) } else { Unit::None };
-    let around = Around { open, writes, unit };
+    let (unit, drafted) =
+        if folder.starts_with(PREFIX) { unit(files, units.get(folder), now) } else { (Unit::None, 0) };
+    let decided = if let Writes::Read(_, Some(at)) = &writes { drafted.wrapping_add(*at) } else { drafted };
+    let had = |run: &str| {
+        let text = logs.iter().find(|log| log.run == run).and_then(|log| log.text.as_deref()).unwrap_or_default();
+        Had { id: core::id(folder, run), said: i64::try_from(text.len()).unwrap_or(0), decided, from: 0 }
+    };
+    let thirty = logs.iter().filter(|log| looks.long(&had(&log.run))).map(|log| log.run.clone()).collect();
+    let around = Around { open, writes, unit, long: thirty };
     let judged = core::judge(folder, &logs, &around, now);
-    (logs, judged)
+    let counted = judged
+        .iter()
+        .filter_map(|(run, one)| looks.note(&had(run), one.as_ref().map(|_| ()).map_err(|why| *why)))
+        .collect();
+    (logs, judged, counted)
 }
 
 /// Every line of the files `of` takes by their names, each crew once.

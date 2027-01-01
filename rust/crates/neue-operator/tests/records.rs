@@ -274,14 +274,14 @@ fn a_crew_that_was_cleared_is_listed_as_it_was() {
     let before = said(r#"{"kind":"crew"}"#);
     let mut lines = String::new();
     for (of, log) in &logs {
-        let around = Around { unit: Unit::None, ..Around::default() };
+        let around = Around { unit: Unit::None, long: [log.run.clone()].into(), ..Around::default() };
         if let Ok(crew) = &crew_clearing::judge(of, std::slice::from_ref(log), &around, now())[0].1 {
             lines += &(crew_clearing::line_of(crew).expect("a line") + "\n");
             std::fs::remove_file(desk.path(&format!("ai/crews/{of}/{}.jsonl", log.run))).expect("cleared");
         }
     }
     assert_eq!(lines.lines().count(), 13);
-    let looks = Looks { since: 1, looked: 1, whose: "abc".into(), told: true };
+    let looks = Looks { since: 1, looked: 1, whose: "abc".into(), told: true, counted: 0, highest: 1, had: Vec::new() };
     desk.write(&format!("ai/{}", crew_clearing::LOOKS), looks.words());
     desk.write(&format!("ai/{}", crew_clearing::file("def", now())), &lines);
     assert_ne!(said(r#"{"kind":"crew"}"#), before, "another device's crews are not this desk's");

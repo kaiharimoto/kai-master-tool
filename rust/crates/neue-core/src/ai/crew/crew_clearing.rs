@@ -8,7 +8,7 @@
 //! The lines are in `ai/crewhistory/ended-<whose>-<month>.jsonl`, which sync as every file of history does. **Each device writes only
 //! its own files**, and only at their end, so there is nothing to merge: what is known is all of them, each crew once by its id.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::crew_ends;
 use super::crew_fold::{self, CrewSnapshot, TaskState, TaskView};
@@ -32,6 +32,8 @@ pub const AFTER_MS: i64 = 30 * DAY_MS;
 pub const FIRST_MS: i64 = 14 * DAY_MS;
 /// How long after one look the next may clear.
 pub const DAY_MS: i64 = 24 * 3_600_000;
+/// The most one look may count of the time that went by since the highest one seen (B1787).
+pub const COUNTS_MS: i64 = 7 * DAY_MS;
 
 kotlinx_class! {
     /// A task of a crew that was cleared: how it ended, and none of its words.
@@ -104,7 +106,7 @@ pub enum Stays {
     NotOver,
     /// It says something of a day that has not come.
     Future,
-    /// It ended, or something it wrote was decided, less than thirty days ago.
+    /// It ended, or something it wrote was decided, less than thirty days ago, by its own times or by those this device counted.
     Recent,
     /// Something its conversation wrote waits for the person, or that cannot be told.
     Waiting,
@@ -123,6 +125,8 @@ pub struct Around {
     pub writes: Writes,
     /// The unit of Heavy Swarm's they are of.
     pub unit: Unit,
+    /// Those this device has had before it, ended, for thirty days of its own count, by their logs' names ([`Looks::long`]).
+    pub long: BTreeSet<String>,
 }
 
 /// How a conversation's crews stand to Heavy Swarm, whose units write drafts in their campaign's folder and nothing in `wrote.json`.
@@ -175,7 +179,7 @@ pub fn judge(folder: &str, crews: &[Logged], around: &Around, now: i64) -> Vec<(
     crews.sort_by(|a, b| a.began.cmp(&b.began).then_with(|| a.run.cmp(&b.run)));
     let mut out: Vec<(String, Result<EndedCrew, Stays>)> = Vec::new();
     for crew in &crews {
-        let one = whole.and_then(|()| ended(folder, crew, around.unit, now));
+        let one = whole.and_then(|()| ended(folder, crew, around, now));
         out.push((crew.run.clone(), one));
     }
     // One that does not read may name any task, whose transcript is then not known to be the others'.
@@ -308,7 +312,7 @@ fn entries(text: &str) -> Result<Vec<CrewEntry>, Stays> {
 }
 
 /// The line of one crew, once its own log tells that it ended thirty days ago and that nothing takes it up again.
-fn ended(folder: &str, crew: &Logged, unit: Unit, now: i64) -> Result<EndedCrew, Stays> {
+fn ended(folder: &str, crew: &Logged, around: &Around, now: i64) -> Result<EndedCrew, Stays> {
     let all = entries(crew.text.as_deref().ok_or(Stays::Unread)?)?;
     let last = all.iter().map(|e| e.at).max().ok_or(Stays::NotOver)?;
     if crew.began <= 0 || all.iter().any(|e| e.at <= 0) {
@@ -317,7 +321,7 @@ fn ended(folder: &str, crew: &Logged, unit: Unit, now: i64) -> Result<EndedCrew,
     let s = crew_fold::fold(&all, true);
     // The panel's own scouts have no profile, and their crew no other end than each of theirs. Nor has a unit's of Heavy Swarm: it has
     // no root to answer, its log never says that its run is over, and its campaign's says that the unit is.
-    let unit = unit == Unit::Ended;
+    let unit = around.unit == Unit::Ended;
     let over = s.over || !s.tasks.is_empty() && (s.profile.is_none() || unit);
     // A task that was stopped could be taken up again, but for one of a unit that has ended since.
     let stopped = |t: &TaskView| t.state == TaskState::Stopped && t.resumable && !unit;
@@ -326,6 +330,9 @@ fn ended(folder: &str, crew: &Logged, unit: Unit, now: i64) -> Result<EndedCrew,
         return Err(Stays::NotOver);
     }
     old(last.max(crew.began), now)?;
+    if !around.long.contains(&crew.run) {
+        return Err(Stays::Recent);
+    }
     let line = of(folder, crew, &all, &s, last);
     // A cost no line can hold keeps the log that does.
     line_of(&line).map_err(|_| Stays::Unread)?;
@@ -596,6 +603,22 @@ pub fn words(crew: &EndedCrew, day: &str) -> String {
 }
 
 kotlinx_class! {
+    /// A crew that this device saw ended, and since when by its own count (B1787). What was said and decided is told by its being
+    /// another, never by its being later: a clock that is behind writes earlier times.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Had {
+        /// Its id.
+        "id" => pub id: String,
+        /// How long its log is, in bytes.
+        "said" => pub said: i64,
+        /// When what its conversation or its unit wrote was last written, by the files' own times.
+        "decided" => pub decided: i64,
+        /// [`Looks::counted`] as it was first seen so.
+        "from" => pub from: i64 = 0,
+    }
+}
+
+kotlinx_class! {
     /// What this device keeps of its clearing: `ai/crews/clearing.json`, which is never sent.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Looks {
@@ -607,6 +630,12 @@ kotlinx_class! {
         "whose" => pub whose: String = String::new(),
         /// The person was told of the first crews cleared.
         "told" => pub told: bool = false,
+        /// The time counted from look to look, in milliseconds, which no clock can hurry by more than [`COUNTS_MS`] at once.
+        "counted" => pub counted: i64 = 0,
+        /// The highest time any look has seen, which the next counts from: a clock put on and back wins nothing by it.
+        "highest" => pub highest: i64 = 0,
+        /// The crews that only their age kept at the last look.
+        "had" => pub had: Vec<Had> = Vec::new(),
     }
 }
 
@@ -639,6 +668,38 @@ impl Looks {
         let known = (DAY_MS..=FIRST_MS).contains(&gone);
         let first = began.map_or(since, |began| began.max(since));
         let may = known && self.since <= now && now.saturating_sub(first) >= FIRST_MS;
-        Some((Self { since, looked: now, ..self.clone() }, may))
+        // So far from the highest, on or back, one of the two was no time to go by: it is begun again from this one, and nothing counted.
+        let ahead = now.saturating_sub(self.highest);
+        let (highest, went) = if ahead.saturating_abs() > FIRST_MS {
+            (now, 0)
+        } else {
+            (self.highest.max(now), ahead.clamp(0, COUNTS_MS))
+        };
+        let counted = self.counted.saturating_add(went);
+        Some((Self { since, looked: now, counted, highest, ..self.clone() }, may))
+    }
+
+    /// Whether this device has had the crew `of` before it, as it is, for thirty counted days.
+    #[must_use]
+    pub fn long(&self, of: &Had) -> bool {
+        self.noted(of).is_some_and(|had| self.counted.saturating_sub(had.from) >= AFTER_MS)
+    }
+
+    /// What is to be kept of the crew `of` after a look that judged it so: since when it is as it is, or none where more than its age
+    /// keeps it. One that is open in the app goes on being counted, and is not begun.
+    #[must_use]
+    pub fn note(&self, of: &Had, judged: Result<(), Stays>) -> Option<Had> {
+        let was = self.noted(of).cloned();
+        match judged {
+            Ok(()) | Err(Stays::Recent | Stays::Earlier) => {
+                Some(was.unwrap_or(Had { from: self.counted, ..of.clone() }))
+            }
+            Err(Stays::Open) => was,
+            Err(_) => None,
+        }
+    }
+
+    fn noted(&self, of: &Had) -> Option<&Had> {
+        self.had.iter().find(|had| had.id == of.id && had.said == of.said && had.decided == of.decided)
     }
 }

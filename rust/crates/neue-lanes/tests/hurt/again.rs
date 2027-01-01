@@ -1883,7 +1883,10 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-core/src/ai/brain/sleep/sleep.rs", "two entries compared, and nothing written"),
     ("neue-core/src/ai/code/code_package.rs", "the manifest alone: words and whole numbers"),
     ("neue-core/src/ai/code/code_reading.rs", "whole numbers, words and switches: it cannot fail"),
-    ("neue-core/src/ai/crew/crew_clearing.rs", "when old crews were last looked for: two whole numbers"),
+    (
+        "neue-core/src/ai/crew/crew_clearing.rs",
+        "when old crews were looked for and since when each is counted: whole numbers and words",
+    ),
     ("neue-core/src/ai/feedback/mod.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/lint/rule.rs", "two rules compared, and nothing written"),
     ("neue-core/src/ai/goal/asked.rs", "words by their names alone: it cannot fail"),

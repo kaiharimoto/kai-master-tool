@@ -50,7 +50,15 @@ impl Desk {
     fn new() -> Self {
         let room = Room::new();
         *held(&room.time.0) = Some(NOW);
-        let looks = Looks { since: NOW - 20 * DAY_MS, looked: NOW - DAY_MS, whose: "abc".into(), told: false };
+        let looks = Looks {
+            since: NOW - 20 * DAY_MS,
+            looked: NOW - DAY_MS,
+            whose: "abc".into(),
+            told: false,
+            counted: 0,
+            highest: NOW - DAY_MS,
+            had: Vec::new(),
+        };
         let desk = Self { room };
         desk.put(&format!("ai/{LOOKS}"), &looks.words(), NOW);
         desk
@@ -86,7 +94,32 @@ impl Desk {
         self.room.root.size(path).is_ok()
     }
 
+    /// The app was open on each of the thirty days before now, and cleared nothing.
+    fn waited(&self) {
+        let now = held(&self.room.time.0).expect("a time");
+        let from = now - 31 * DAY_MS;
+        let looks = Looks { since: from - 20 * DAY_MS, looked: from, highest: from, ..self.looks() };
+        self.put(&format!("ai/{LOOKS}"), &looks.words(), NOW);
+        for day in (1..=30).rev() {
+            assert_eq!(self.at(now - day * DAY_MS).map_or(0, |done| done.crews), 0, "{day} days before");
+        }
+        *held(&self.room.time.0) = Some(now);
+    }
+
+    /// The look at `now`, by this device's clock.
+    fn at(&self, now: i64) -> Option<Cleared> {
+        *held(&self.room.time.0) = Some(now);
+        self.room.crews.clear_old(None, &Stop::new())
+    }
+
+    fn looks(&self) -> Looks {
+        let held = self.room.root.read(&format!("ai/{LOOKS}")).expect("there");
+        Looks::read(std::str::from_utf8(&held).expect("words")).expect("reads")
+    }
+
+    /// The look now, after those thirty days.
     fn clear(&self) -> Cleared {
+        self.waited();
         self.room.crews.clear_old(None, &Stop::new()).expect("it is time")
     }
 }
@@ -335,7 +368,8 @@ fn a_history_another_device_cleared_goes_here_and_does_not_come_back() {
 fn nothing_is_cleared_before_its_time() {
     let desk = Desk::new();
     desk.crew("s-1", OLD, &["a1"], true);
-    let looks = format!("ai/{LOOKS}");
+    desk.waited();
+    let (ready, looks) = (desk.looks(), format!("ai/{LOOKS}"));
     let clears = |began| desk.room.crews.clear_old(began, &Stop::new());
     let first = all(&desk.folder());
     // Fourteen days from the first start over the Kotlin app's data.
@@ -348,13 +382,128 @@ fn nothing_is_cleared_before_its_time() {
     desk.put(&looks, "{", NOW);
     assert_eq!(clears(None), None);
     // Stopped, as when the app closes.
-    let looked = Looks { since: NOW - 20 * DAY_MS, looked: NOW - DAY_MS, whose: "abc".into(), told: true };
-    desk.put(&looks, &looked.words(), NOW);
+    desk.put(&looks, &ready.words(), NOW);
     let stop = Stop::new();
     stop.stop();
     assert_eq!(desk.room.crews.clear_old(None, &stop).expect("a look").crews, 0);
     let after = all(&desk.folder());
     assert!(first.iter().all(|(path, was)| *path == looks || after.get(path) == Some(was)) && lines(&after).is_empty());
+    // The same look, let go on, clears it.
+    desk.put(&looks, &ready.words(), NOW);
+    assert_eq!(desk.at(NOW).expect("a look").crews, 1);
+}
+
+/// The true days after its end on which the crew goes, where the app is opened at each of `opened` in hours after it, and the clock is out by
+/// `out` days at each; the crew ended by a clock that was `ended` days out.
+fn goes_on(ended: i64, opened: impl Iterator<Item = i64>, out: impl Fn(i64) -> i64) -> Option<i64> {
+    const HOUR: i64 = DAY_MS / 24;
+    let desk = Desk::new();
+    let looks = Looks { since: NOW - 60 * DAY_MS, looked: NOW - DAY_MS, ..desk.looks() };
+    desk.put(&format!("ai/{LOOKS}"), &looks.words(), NOW);
+    let (run, by_clock) = (NOW + ended * DAY_MS, NOW + ended * DAY_MS);
+    desk.crew("s-1", run, &["a1"], true);
+    desk.put("ai/crews/s-1/wrote.json", &wrote("kept", run), by_clock);
+    for hour in opened {
+        desk.at(NOW + hour * HOUR + out(hour / 24) * DAY_MS);
+        if !desk.has(&format!("ai/crews/s-1/log-{run}.jsonl")) {
+            return Some(hour / 24);
+        }
+    }
+    None
+}
+
+/// B1787: whichever way the clock is wrong, and whenever, a crew goes no more than a week early, and by a clock that flaps not at all.
+#[test]
+fn no_clock_hurries_the_thirty_days_by_more_than_a_week() {
+    let daily = || (1..120).map(|day| day * 24 + 1);
+    let right = |_| 0;
+    assert_eq!(
+        goes_on(0, daily(), right),
+        Some(31),
+        "the first look sees it ended, and thirty days are counted from it"
+    );
+    // Behind as it ended: its log says it ended long ago.
+    for behind in [-20, -400] {
+        assert_eq!(goes_on(behind, daily(), right), Some(31), "{behind}");
+    }
+    for ahead in [2, 7, 13, 20, 400] {
+        // Ahead as it is looked at, from the fourth day and for good.
+        let went = goes_on(0, daily(), |day| if day > 3 { ahead } else { 0 }).expect("it goes");
+        assert!(went >= 31 - ahead.min(7), "{ahead}: {went}");
+        // For a while, and put on and back each day.
+        for out in [|day: i64| i64::from((3..9).contains(&day)), |day: i64| day % 2] {
+            let went = goes_on(0, daily(), |day| out(day) * ahead);
+            assert!(went.is_none_or(|went| went >= 30), "{ahead}: {went:?}");
+        }
+    }
+    // Ahead as it ended: its own times keep it until they are thirty days old too.
+    assert_eq!(goes_on(5, daily(), right), Some(35));
+    // Both at once.
+    assert!(goes_on(-20, daily(), |day| if day > 3 { 13 } else { 0 }) >= Some(24));
+}
+
+/// Thirty days are thirty days for whoever opens the app once a week or oftener, at whatever hour.
+#[test]
+fn nobody_who_opens_the_app_once_a_week_waits_for_long() {
+    // Nine, half past eight, eight: each half an hour less than a day after the one before, and the app open for no longer than that.
+    let went = goes_on(0, (1..200).map(|day| day * 24 - day / 2), |_| 0).expect("it goes");
+    assert!((31..=33).contains(&went), "{went}");
+    // Open all day, it asks again each hour.
+    assert_eq!(goes_on(0, (25..).take(2000), |_| 0), Some(31));
+    // Once a week: the first look a week after sees it ended, and the fifth after that is the first past thirty days.
+    assert_eq!(goes_on(0, (1..60).map(|week| week * 7 * 24), |_| 0), Some(42));
+    // Away for forty days, they do not count.
+    assert_eq!(goes_on(0, (1..120).filter(|day| !(10..50).contains(day)).map(|day| day * 24), |_| 0), Some(72));
+}
+
+/// A log that grew and a decision that was made begin the days again, by a clock that is behind too; a change that waits ends them.
+#[test]
+fn what_is_added_or_decided_begins_the_days_again() {
+    let log_at = format!("ai/crews/s-1/log-{OLD}.jsonl");
+    let wrote_at = "ai/crews/s-1/wrote.json";
+    let more = format!("{{\"seq\":999,\"at\":{},\"from\":\"a1\",\"kind\":\"note\"}}\n", OLD - 9 * DAY_MS);
+    for what in ["nothing", "log", "decided", "waits"] {
+        let desk = Desk::new();
+        desk.crew("s-1", OLD, &["a1"], true);
+        desk.put(wrote_at, &wrote("kept", OLD), OLD);
+        desk.waited();
+        match what {
+            "log" => desk.put(&log_at, &(log(OLD, &["a1"], true) + &more), OLD),
+            "decided" => desk.put(wrote_at, &wrote("undone", OLD), OLD - 9 * DAY_MS),
+            "waits" => {
+                desk.put(wrote_at, &wrote("pending", OLD), OLD);
+                assert_eq!(desk.at(NOW).expect("a look").crews, 0);
+                desk.put(wrote_at, &wrote("kept", OLD), OLD);
+            }
+            _ => {}
+        }
+        let after = i64::from(what == "waits");
+        let first = desk.at(NOW + after * DAY_MS).expect("a look").crews;
+        assert_eq!(first, usize::from(what == "nothing"), "{what}");
+        if first == 0 {
+            for day in 1..30 {
+                assert_eq!(desk.at(NOW + (after + day) * DAY_MS).expect("a look").crews, 0, "{what}, {day}");
+            }
+            assert_eq!(desk.at(NOW + (after + 30) * DAY_MS).expect("a look").crews, 1, "{what}");
+        }
+    }
+}
+
+/// An app before the count knew nothing of it, and drops it: it begins again.
+#[test]
+fn the_file_of_an_older_app_begins_the_count() {
+    let desk = Desk::new();
+    desk.crew("s-1", OLD, &["a1"], true);
+    let older = format!(r#"{{"since":{},"looked":{},"whose":"abc","told":true}}"#, NOW - 90 * DAY_MS, NOW - DAY_MS);
+    desk.put(&format!("ai/{LOOKS}"), &older, NOW);
+    for day in 0..30 {
+        assert_eq!(desk.at(NOW + day * DAY_MS).expect("a look").crews, 0, "{day}");
+    }
+    assert_eq!((desk.looks().counted, desk.looks().had.len(), desk.looks().told), (29 * DAY_MS, 1, true));
+    assert_eq!(desk.at(NOW + 30 * DAY_MS).expect("a look").crews, 1);
+    // What is cleared is counted no more.
+    desk.at(NOW + 31 * DAY_MS);
+    assert!(desk.looks().had.is_empty());
 }
 
 /// Files that are there no more after `left` changes, as when the app is ended: with `torn`, half of the last line is written.
@@ -433,6 +582,7 @@ fn ended_at_any_step_a_crew_is_whole_or_has_its_line_and_the_next_day_clears_the
             let desk = Desk::new();
             desk.crew("s-1", OLD, &["a1", "a2"], true);
             desk.crew("s-2", OLD + 1, &["a1"], true);
+            desk.waited();
             let before = all(&desk.folder());
             let files = Arc::new(Ends {
                 files: AiFiles::new(desk.room.root.clone()),
@@ -486,6 +636,7 @@ fn ended_at_any_step_a_crew_is_whole_or_has_its_line_and_the_next_day_clears_the
 fn a_line_said_to_be_written_that_is_not_there_clears_nothing() {
     let desk = Desk::new();
     desk.crew("s-1", OLD, &["a1"], true);
+    desk.waited();
     let before = all(&desk.folder());
     let files = Arc::new(Ends {
         files: AiFiles::new(desk.room.root.clone()),

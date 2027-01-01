@@ -1930,8 +1930,19 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a day").as_millis();
     let now = i64::try_from(now).expect("a day") + 40 * DAY_MS;
     *held(&bed.room.time.0) = Some(now);
-    let looks = Looks { since: 1, looked: now - DAY_MS, whose: "abc".into(), told: true };
+    let from = now - 31 * DAY_MS;
+    let looks =
+        Looks { since: 1, looked: from, whose: "abc".into(), told: true, counted: 0, highest: from, had: Vec::new() };
     bed.files().write(LOOKS, Some(&looks.words())).expect("kept");
+    // A look a day, and nothing goes before the thirtieth after the first.
+    let days_before = |now: i64| {
+        for day in (1..=30).rev() {
+            *held(&bed.room.time.0) = Some(now - day * DAY_MS);
+            assert_eq!(bed.room.crews.clear_old(None, &Stop::new()).expect("a look").crews, 0, "{day}");
+        }
+        *held(&bed.room.time.0) = Some(now);
+    };
+    days_before(now);
     // The unit that was at work when its campaign was stopped left its draft open, as one that waits: its crew stays with it.
     let waits = |of: &str| ![draft::KEPT, draft::UNDONE, draft::REFUSED].contains(&of);
     let mut stays: Vec<String> = Vec::new();
@@ -1955,7 +1966,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
             bed.put(&Draft { state: REFUSED.into(), ..d });
         }
     }
-    *held(&bed.room.time.0) = Some(now + DAY_MS);
+    days_before(now + 31 * DAY_MS);
     bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
     assert!(logs().is_empty(), "{:?}", logs());
 }

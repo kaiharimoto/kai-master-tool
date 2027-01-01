@@ -12,24 +12,27 @@ log itself says it ended long ago.
 | A jump between two daily looks | Only a large one, and the day after the new clock is believed. 14 of the 38 are no jump at all | As it is today, beside it |
 | The time an HTTPS answer carries | Whether the clock is right now, on a day with a call. Nothing of a log written wrong | No. It would bring the network into a rule that needs none |
 
-**The rule.** The daily look counts days: one for each look that came between one and fourteen days after the last, by the clock, and none after a jump back or a
-longer one. A crew that only its age still keeps is noted with the count as it was then. It goes once **thirty counted days** have passed since, *and* the log's own
-times are thirty days old, as today. Both have to say so; every other reason to stay is as it was.
+**The rule.** The daily look counts the time that went by since the **highest** time any look has seen, seven days at most, and nothing for a clock that was put back or that is more than fourteen
+days from that time either way, which then becomes the one to count from. A crew that only its age still keeps is noted with the count as it was then. It goes once **thirty counted days**
+have passed since, *and* the log's own times are thirty days old, as today. Both have to say so; every other reason to stay is as it was. (The form first counted one day a look. The
+lead: that would have made kai's "thirty days after a crew ends" thirty weeks for whoever opens Neue once a week.)
 
 - **The note begins again** where anything was added to the log, or `wrote.json` or a unit's draft was written since, and is dropped while a change waits. Whether something was added is
-  seen by the log's length and the file's time being others, not later ones: a clock that is behind writes earlier times.
-- **How early it can still be:** a clock put a day or more ahead just after a look wins one day, each time it is done. No other way.
-- **How much longer it may stay:** thirty days on which this device looked, so on which the app ran for ten minutes with Ai on. Used every day, that is thirty or thirty-one days. Used once a
-  week, it is thirty weeks. Off for forty days, it is forty days later. It costs room on the disk and nothing else.
-- **What kai would be told otherwise than now:** not "on the thirtieth day" but "after thirty days on which the app ran".
+  seen by the log's length and the file's time being others, not later ones: a clock that is behind writes earlier times. `wrote.json` is the conversation's and not the crew's, so a conversation in
+  which something is decided every few days keeps its older crews too. So it is today.
+- **How early it can still be:** a week, by a clock put a week or more on; where that is put right again, not even that, for nothing counts until the highest time is passed. A clock put on and back
+  wins nothing. Only one put on by one to two weeks several times over, and never back in between, wins a week each time.
+- **How much longer it may stay:** the first look after its end begins the count, and the first look past the thirtieth day clears. Opened daily that is the 31st day, once a week it is the 42nd. Away for
+  more than two weeks, the time away does not count.
+- **What kai was told stays true:** thirty days after a crew ends. What a wrong clock can still do is the line above.
 
-**Where it is kept.** In `ai/crews/clearing.json`, this app's own file, which is never sent and which the Kotlin app does not know: the count, and for each crew noted its id, the count then, its log's
+**Where it is kept.** In `ai/crews/clearing.json`, this app's own file, which is never sent and which the Kotlin app does not know: the count, the highest time, and for each crew noted its id, the count then, its log's
 length and the time of what was decided. Each new field has a default. No setting, no new file.
 
-- **The first look after the update** finds no count and begins it, so nothing goes for thirty days of use.
+- **The first look after the update** finds no count and begins it, so nothing goes for thirty days.
 - **An app before this** drops the count as it writes the file. Begun again, it keeps longer.
 - **A folder put back from an older copy** brings the count it had. One whose log came back by itself begins anew.
 - **Cut off in its middle,** a crew's note is still there, and the next look clears the rest, as today.
 
-**Held by** a test each: a clock ahead at the look, behind at the end, both, put back, flapping each day; a log grown and a decision made with the clock behind; the file of an older app; a look cut off at
+**Held by** a test each: a clock ahead at the look, behind at the end, both, put back, flapping each day; thirty-odd mornings each half an hour earlier, and once a week; a log grown and a decision made with the clock behind; the file of an older app; a look cut off at
 each step. Then rel-installs plays its 90 once more.

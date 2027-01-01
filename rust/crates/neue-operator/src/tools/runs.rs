@@ -176,7 +176,9 @@ impl Tools {
                     for crew in Self::cleared(&files, Some(id)) {
                         let line = self.run_line(&crew.conversation, crew.began, &crew.snapshot());
                         let what = one_line::quoted(&crew.what, one_line::MAX);
-                        out.push_str(&format!("Cleared 30 days after it ended, one line kept (for {what}):\n{line}\n"));
+                        out.push_str(&format!(
+                            "Cleared 30 days or more after it ended, one line kept (for {what}):\n{line}\n"
+                        ));
                     }
                 }
             }

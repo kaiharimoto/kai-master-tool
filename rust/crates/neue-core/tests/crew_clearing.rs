@@ -1,7 +1,7 @@
 //! Which crews may be cleared (B814): each thing that keeps one, by itself, and the line kept of one.
 
 use neue_core::ai::crew::crew_clearing::{
-    self as crew_clearing, Around, Campaigned, EndedCrew, Logged, Looks, Stays, Unit, Writes,
+    self as crew_clearing, Around, Campaigned, EndedCrew, Had, Logged, Looks, Stays, Unit, Writes,
 };
 use neue_core::ai::crew::crew_fold::{self, TaskState};
 use neue_core::ai::crew::crew_log;
@@ -47,7 +47,9 @@ fn log(text: &str) -> Logged {
 }
 
 fn free() -> Around {
-    Around { unit: Unit::None, ..Around::default() }
+    // Any crew these tests make was had long enough, but for where they say otherwise.
+    let long = (0..4).map(|n| format!("log-{}", THEN + n)).collect();
+    Around { unit: Unit::None, long, ..Around::default() }
 }
 
 fn one(text: &str, around: &Around) -> Result<EndedCrew, Stays> {
@@ -278,6 +280,85 @@ fn a_campaigns_records_that_do_not_read_keep_its_crews() {
 }
 
 #[test]
+fn a_crew_stays_until_this_device_has_had_it_ended_for_thirty_days() {
+    let new = Around { long: [].into(), ..free() };
+    assert_eq!(one(&whole(), &new), Err(Stays::Recent), "whatever its log says of when");
+    assert_eq!(one(&whole(), &Around { unit: Unit::Ended, ..new }), Err(Stays::Recent));
+    // The last of a conversation stays with an earlier one that is counted still.
+    let at = |n: i64| Logged { run: format!("log-{}", THEN + n), began: THEN + n, text: Some(whole()) };
+    let around = Around { long: [format!("log-{}", THEN + 2)].into(), ..free() };
+    let judged = crew_clearing::judge("c", &[at(1), at(2)], &around, NOW);
+    assert_eq!(
+        judged.into_iter().map(|(_, one)| one.err()).collect::<Vec<_>>(),
+        [Some(Stays::Recent), Some(Stays::Earlier)]
+    );
+}
+
+#[test]
+fn a_crew_is_counted_from_when_only_its_age_kept_it() {
+    let crew = Had { id: "c/log-1".into(), said: 10, decided: 5, from: 0 };
+    let empty =
+        Looks { since: 0, looked: NOW, whose: "abc".into(), told: false, counted: 7, highest: NOW, had: Vec::new() };
+    assert!(!empty.long(&crew));
+    let from = Some(Had { from: 7, ..crew.clone() });
+    for why in [Ok(()), Err(Stays::Recent), Err(Stays::Earlier)] {
+        assert_eq!(empty.note(&crew, why), from, "{why:?}");
+    }
+    let held = |counted| Looks { counted, had: from.clone().into_iter().collect(), ..empty.clone() };
+    let thirty = 7 + crew_clearing::AFTER_MS;
+    assert!(!held(thirty - 1).long(&crew) && held(thirty).long(&crew));
+    // It is the same crew while nothing was added and nothing decided, earlier or later.
+    for other in [
+        Had { said: 11, ..crew.clone() },
+        Had { decided: 4, ..crew.clone() },
+        Had { decided: 6, ..crew.clone() },
+        Had { id: "c/log-2".into(), ..crew.clone() },
+    ] {
+        assert!(!held(thirty).long(&other));
+        assert_eq!(held(99).note(&other, Ok(())), Some(Had { from: 99, ..other.clone() }));
+    }
+    assert_eq!(held(99).note(&crew, Err(Stays::Recent)), from);
+    // Open in the app it goes on and is not begun; whatever else keeps it ends the count.
+    assert_eq!((held(99).note(&crew, Err(Stays::Open)), empty.note(&crew, Err(Stays::Open))), (from.clone(), None));
+    for why in [Stays::Unread, Stays::Newer, Stays::NotOver, Stays::Future, Stays::Waiting, Stays::Campaign] {
+        assert_eq!(held(99).note(&crew, Err(why)), None, "{why:?}");
+    }
+    assert_eq!(Looks::read(&held(99).words()), Some(held(99)));
+}
+
+#[test]
+fn a_look_counts_the_days_since_the_highest_time_seen_and_seven_at_most() {
+    let day = crew_clearing::DAY_MS;
+    let mut looks =
+        Looks { since: 0, looked: NOW, whose: "abc".into(), told: false, counted: 0, highest: NOW, had: Vec::new() };
+    // Each look by its clock, in days from the first, and what is counted then in all.
+    for (at, counted) in [
+        (1, 1),
+        (3, 3),
+        (10, 10),
+        (20, 17),
+        // Put back and on again: nothing until the highest is passed.
+        (12, 17),
+        (20, 17),
+        (18, 17),
+        (21, 18),
+        // Away for long, and ahead for a while: begun again from what it says now.
+        (61, 18),
+        (62, 19),
+        (500, 19),
+        (63, 19),
+        (64, 20),
+    ] {
+        looks = looks.next(NOW + at * day, None).expect("a look").0;
+        assert_eq!(looks.counted, counted * day, "{at}");
+    }
+    assert_eq!(crew_clearing::COUNTS_MS, 7 * day);
+    // Hours that are less than a day are not lost.
+    let (next, _) = looks.next(looks.looked + day + day / 2, None).expect("a look");
+    assert_eq!(next.counted, 21 * day + day / 2);
+}
+
+#[test]
 fn of_a_conversations_crews_the_last_goes_only_with_all_before_it() {
     let at = |n: i64, text: &str| Logged { run: format!("log-{}", THEN + n), began: THEN + n, text: Some(text.into()) };
     let judge = |crews: &[Logged]| -> Vec<_> {
@@ -313,7 +394,15 @@ fn every_devices_lines_are_one_list_by_id() {
 
 #[test]
 fn a_look_clears_once_a_day_and_never_by_a_clock_that_jumped() {
-    let looks = |since, looked| Looks { since, looked, whose: "abc".into(), told: false };
+    let looks = |since, looked| Looks {
+        since,
+        looked,
+        whose: "abc".into(),
+        told: false,
+        counted: 0,
+        highest: looked,
+        had: Vec::new(),
+    };
     let (since, looked) = (NOW - 20 * crew_clearing::DAY_MS, NOW - crew_clearing::DAY_MS);
     let may = |l: Looks, began| l.next(NOW, began).map(|(_, may)| may);
     assert_eq!(may(looks(since, looked), None), Some(true));
@@ -324,10 +413,19 @@ fn a_look_clears_once_a_day_and_never_by_a_clock_that_jumped() {
     assert_eq!(may(looks(since, looked), Some(NOW - crew_clearing::FIRST_MS)), Some(true));
     // Years on, or back from a day that had not come: looked at, and nothing cleared until the next day.
     let (jumped, no) = looks(since, NOW - crew_clearing::FIRST_MS - 1).next(NOW, None).expect("a look");
-    assert!(!no && jumped.looked == NOW && jumped.next(NOW + crew_clearing::DAY_MS, None).expect("a look").1);
+    assert!(
+        !no && jumped.looked == NOW
+            && jumped.counted == 0
+            && jumped.next(NOW + crew_clearing::DAY_MS, None).expect("a look").1
+    );
     let (back, no) =
         looks(NOW + 900 * crew_clearing::DAY_MS, NOW + 900 * crew_clearing::DAY_MS).next(NOW, None).expect("a look");
-    assert!(!no && back.since == NOW && !back.next(NOW + crew_clearing::DAY_MS, None).expect("a look").1);
+    assert!(
+        !no && back.since == NOW
+            && back.counted == 0
+            && !back.next(NOW + crew_clearing::DAY_MS, None).expect("a look").1
+    );
+    assert_eq!(looks(since, looked).next(NOW, None).expect("a look").0.counted, crew_clearing::DAY_MS);
     assert_eq!(Looks::read(&back.words()), Some(back));
     assert_eq!((Looks::read("{"), crew_clearing::LOOKS), (None, "crews/clearing.json"));
     assert_eq!(TaskState::Done.word(), "done");
