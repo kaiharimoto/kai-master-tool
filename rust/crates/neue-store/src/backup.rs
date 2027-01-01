@@ -373,6 +373,8 @@ pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) ->
         swarm_keep_awake: here.ai.swarm_keep_awake,
         swarm_login_start: here.ai.swarm_login_start,
         always_allow: here.ai.always_allow && restored.ai.always_allow,
+        // Turned off since, it stays off, or its schedules would begin again (B1717).
+        enabled: here.ai.enabled && restored.ai.enabled,
         tiers,
         ..restored.ai
     };
@@ -1072,6 +1074,19 @@ mod tests {
         assert_eq!((settings.scale, settings.foil.as_str()), (1.25, "made-up"));
         assert_eq!(to_root.read("duel/replays/r1.json").expect("the replay"), b"{\"r\":1}");
         assert_eq!(to_root.read("ai/MEMORY.md").expect("the notes"), b"- kept\n");
+    }
+
+    /// Ai turned off since the backup stays off, or its schedules would begin again; off in the backup it is off on a new computer.
+    #[test]
+    fn a_restore_turns_ai_on_nowhere() {
+        let with = |enabled: bool| {
+            let mut settings = documents::neue_ui(None).value;
+            settings.ai.enabled = enabled;
+            settings
+        };
+        for (was, here) in [(true, false), (false, true), (true, true), (false, false)] {
+            assert_eq!(kept_on_this_device(with(was), &with(here)).ai.enabled, was && here);
+        }
     }
 
     /// A schedule the person paused since the backup stays paused, one that ran since is not due again for it, and one made since is there
