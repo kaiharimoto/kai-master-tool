@@ -40,7 +40,7 @@ const LISTS: [&str; 26] = [
     "scroll:settings:detail",
     "scroll:settings:results",
     "scroll:prep",
-    "scroll:prep:list",
+    "scroll:dialog:prep:list",
     "scroll:present:props",
     "scroll:world:thoughts",
     "scroll:world:page",

@@ -387,10 +387,27 @@ fn a_decklist_is_shown_alone_from_the_first_screen() {
         w.press("prep:list-alone");
         settle(w);
         let placed = w.lay_out();
-        let list = placed.whole("scroll:prep:list").expect("the list");
+        let list = placed.whole("scroll:dialog:prep:list").expect("the list");
         assert!(list[3] >= w.size.1 as f32 - 1.0 && list[1] <= 112.0, "{size:?}: {list:?}");
         assert!(placed.readings().iter().any(|r| r.value == "Made-up Lantern"), "{size:?}");
         drop(placed);
+        // Lying down it is longer than the phone is tall: a finger has the rest of it.
+        let (x, foot) = (w.size.0 as f32 / 2.0, w.size.1 as f32 - 40.0);
+        for (at, (phase, y)) in [
+            (FingerPhase::Down, foot),
+            (FingerPhase::Moved, foot - 60.0),
+            (FingerPhase::Moved, 140.0),
+            (FingerPhase::Up, 140.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let time = w.app.time.max(1_000) + 40 * at as i64;
+            w.dispatch_at(Input::Finger(Finger { id: 1, phase, x, y, time }), time);
+        }
+        let (gone, most) = w.lay_out().scroll("scroll:dialog:prep:list").expect("it scrolls");
+        assert!(gone > 0 || most == 0, "{size:?}: {most} pixels of it are never seen");
+        assert!(most > 0 || size.1 > size.0, "{size:?}");
         assert!(neue_pages::pages::prep_list_is_alone(&w.app));
         w.press("prep:list-close");
         settle(w);
