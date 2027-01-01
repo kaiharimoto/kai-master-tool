@@ -1350,13 +1350,16 @@ fn a_test_hand_asked_for_on_the_builder_ends_nobody_s_duel() {
 /// that is joined lies over it.
 #[test]
 fn a_table_for_two_devices_asks_before_it_ends_a_match_of_one_s_own() {
+    let stands = |t: &Table| t.window.mentions(", game 2 of 3");
     let led = || {
         let mut t = app();
         let header = common::table::header(&t.window);
         t.duels(|d, app| d.start(app, &header));
         t.duels(|d, app| assert!(d.act(app, &[DuelAction::Concede(action::Concede { seat: 1 })], Some(1))));
         heard(&mut t);
-        assert!(t.window.has("duel:match:next"), "{:?}", t.window.said());
+        t.click("duel:match:next");
+        heard(&mut t);
+        assert!(stands(&t), "{:?}", t.window.said());
         t
     };
     let mut t = led();
@@ -1372,7 +1375,7 @@ fn a_table_for_two_devices_asks_before_it_ends_a_match_of_one_s_own() {
     t.duels(|d, _| d.leave_table());
     t.window.key("escape");
     heard(&mut t);
-    assert!(t.window.has("duel:match:next"), "{:?}", t.window.said());
+    assert!(stands(&t), "{:?}", t.window.said());
     hosts(&mut t);
     t.window.click("confirm:do");
     arrives(&mut t);
@@ -1381,5 +1384,5 @@ fn a_table_for_two_devices_asks_before_it_ends_a_match_of_one_s_own() {
     assert_eq!(t.duel().net.peer.as_deref(), Some("Sam"));
     t.duels(|d, _| d.leave_table());
     heard(&mut t);
-    assert!(!t.window.has("duel:match:next"));
+    assert!(!stands(&t));
 }

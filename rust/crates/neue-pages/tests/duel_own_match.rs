@@ -213,8 +213,6 @@ fn no_next_game_where_there_is_none() {
     t.duels(|d, app| assert!(d.save_replay(app, "")));
     t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
     t.duels(|d, app| d.branch(app));
-    t.still();
-    t.click("confirm:do");
     loses(&mut t, 0);
     assert!(!t.window.has("duel:match:next"), "what might have been");
     let mut header = t.duel().game.as_ref().expect("a game").header.clone();
@@ -400,9 +398,17 @@ fn on_the_table(t: &Table) -> String {
     t.duel().game.as_ref().expect("a duel").header.id.clone()
 }
 
+/// The same with its second game on the table: a match by what they did.
+fn played() -> Table {
+    let mut t = led();
+    t.click("duel:match:next");
+    t.still();
+    t
+}
+
 /// How the match stands, as the page says it while its table lies there.
 fn goes_on(t: &Table) -> bool {
-    t.window.says("1\u{2013}0 to Player 1, game 2 of 3") && t.window.has("duel:match:next")
+    t.window.says("1\u{2013}0 to Player 1, game 2 of 3")
 }
 
 /// Every road that puts another duel on the table, by its name; what else there is lies over it (`what_only_lies_over_it_asks_nothing`).
@@ -434,40 +440,76 @@ fn takes(t: &mut Table, road: &str) {
     t.window.settled();
 }
 
+/// A move made on the new one is taken back first, and then what it took the table of is there as it was left.
+fn comes_back(t: &mut Table, road: &str, (was, log, games): &(String, String, usize)) {
+    t.duels(|d, app| assert!(d.do_one(app, DuelAction::Lp(action::Lp { seat: 0, delta: -500, set: None }))));
+    t.click("duel:bar:undo");
+    t.still();
+    assert!(!goes_on(t), "{road}: one press takes back one thing");
+    t.click("duel:bar:undo");
+    t.still();
+    assert!(goes_on(t) && on_the_table(t) == *was, "{road}: {:?}", t.window.said());
+    assert_eq!((t.log(), practised(t).len()), (log.clone(), *games), "{road}: and a game is counted once");
+}
+
+fn stands(t: &mut Table) -> (String, String, usize) {
+    (on_the_table(t), t.log(), practised(t).len())
+}
+
 #[test]
-fn no_road_to_another_duel_ends_it_without_a_word_and_undo_brings_it_back() {
+fn no_road_to_another_duel_ends_a_match_without_a_word_and_undo_brings_it_back() {
     for road in ROADS {
-        let mut t = led();
-        let (was, log, games) = (on_the_table(&t), t.log(), practised(&mut t).len());
+        let mut t = played();
+        let was = stands(&mut t);
         takes(&mut t, road);
         assert!(t.window.says(STANDS), "{road}: {:?}", t.window.said());
-        assert_eq!(on_the_table(&t), was, "{road}: nothing is dealt yet");
+        assert_eq!(on_the_table(&t), was.0, "{road}: nothing is dealt yet");
         t.window.click("confirm:cancel");
         t.duels(|d, _| d.close_replay());
         t.still();
-        assert!(goes_on(&t) && t.log() == log, "{road}: {:?}", t.window.said());
+        assert!(goes_on(&t) && stands(&mut t) == was, "{road}: {:?}", t.window.said());
 
-        let mut t = led();
-        let (was, log) = (on_the_table(&t), t.log());
         takes(&mut t, road);
         t.window.click("confirm:do");
         t.still();
         assert!(!goes_on(&t) && t.duel().replay.is_none(), "{road}: {:?}", t.window.said());
-        assert!(t.note().contains("Undo brings the match back"), "{road}: {}", t.note());
-        // A move made on the new one is taken back first, and then the match is there as it was left.
-        t.duels(|d, app| assert!(d.do_one(app, DuelAction::Lp(action::Lp { seat: 0, delta: -500, set: None }))));
-        t.click("duel:bar:undo");
+        assert!(t.note().contains("The match is put away. Undo brings it back."), "{road}: {}", t.note());
+        comes_back(&mut t, road, &was);
+        // It is asked of again, and played to its end.
+        takes(&mut t, "the palette's");
+        assert!(t.window.says(STANDS), "{road}");
+        t.window.click("confirm:cancel");
         t.still();
-        assert!(!goes_on(&t), "{road}: one press takes back one thing");
-        t.click("duel:bar:undo");
-        t.still();
-        assert!(goes_on(&t) && on_the_table(&t) == was, "{road}: {:?}", t.window.said());
-        assert_eq!(t.log(), log, "{road}");
-        assert_eq!(practised(&mut t).len(), games, "{road}: and its game is counted once");
+        loses(&mut t, 1);
+        assert!(t.window.says("Player 1 won the match 2\u{2013}0"), "{road}");
+    }
+}
+
+/// Who plays single duels means no match by them: none is asked about, and the score is put away in one line.
+#[test]
+fn after_one_duel_nothing_is_asked_and_its_score_comes_back_by_undo() {
+    for road in ROADS {
+        let mut t = led();
+        let was = stands(&mut t);
+        takes(&mut t, road);
+        assert!(!t.window.says("End the match?") && on_the_table(&t) != was.0 || road.starts_with("What if"), "{road}");
+        assert!(!goes_on(&t) && t.duel().replay.is_none(), "{road}: {:?}", t.window.said());
+        assert!(
+            t.note().contains("The score of the last duel is put away. Undo brings it back."),
+            "{road}: {}",
+            t.note()
+        );
+        comes_back(&mut t, road, &was);
         t.click("duel:match:next");
         t.still();
-        assert!(t.window.says("1\u{2013}0 to Player 1, game 2 of 3") && on_the_table(&t) != was, "{road}");
+        assert!(goes_on(&t) && on_the_table(&t) != was.0, "{road}");
     }
+    // A deck sided makes it a match before its second game is dealt.
+    let mut t = led();
+    t.click("duel:match:side");
+    t.key("escape");
+    takes(&mut t, "the palette's");
+    assert!(t.window.says(STANDS), "{:?}", t.window.said());
 }
 
 /// The places in the code where the table's duel becomes another: a new one is a new road, and asks first.
@@ -510,7 +552,7 @@ fn what_only_lies_over_it_asks_nothing() {
     assert!(!t.window.says(STANDS));
     t.duels(|d, _| d.close_replay());
     t.still();
-    assert!(goes_on(&t), "a replay read");
+    assert!(goes_on(&t) && t.window.has("duel:match:next"), "a replay read");
     t.click("duel:match:next");
     t.still();
     assert!(!t.window.says(STANDS), "its own next game is no other duel");

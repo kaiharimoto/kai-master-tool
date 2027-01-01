@@ -675,6 +675,7 @@ impl Duels {
         if self.match_waits(Road::Deals(Box::new(header.clone()))) {
             return;
         }
+        let left = self.leaves_the_table();
         self.keep_left(app);
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
         self.close_match();
@@ -692,6 +693,7 @@ impl Duels {
         self.save();
         // Turn 1 opens by itself too.
         self.begin_turn(app);
+        self.puts_by(left);
     }
 
     /// Nothing of the last table's in hand, chosen or laid open: another stands there.

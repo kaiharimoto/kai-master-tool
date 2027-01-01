@@ -737,7 +737,7 @@ fn deal(app: &mut App, i: &Object, ai: &str) -> Said {
         return fail(format!("{} has no Main Deck to draw from.", mine.1));
     }
     // A best of three ends by the person's word alone, and no tool has it.
-    if duels(app, |d, _| d.match_at_stake().is_some()) {
+    if duels(app, |d, _| d.plays_a_match()) {
         return fail(
             "The duel on the table is a game of the person's own match, which another duel would end. Only they end it: ask them.",
         );

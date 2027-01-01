@@ -44,6 +44,8 @@ pub struct OwnMatch {
     seats: [Seat; 2],
     /// Whoever chooses goes second.
     second: bool,
+    /// The person said that another duel may have its table.
+    pub(super) given_up: bool,
 }
 
 /// One of its two decks.
@@ -101,6 +103,13 @@ fn brought(app: &App, seat: &SeatSetup) -> Deck {
 }
 
 impl OwnMatch {
+    /// Whether the person plays it, by what they did: its second game was dealt, or a deck was sided.
+    pub(super) fn is_played(&self) -> bool {
+        let games = self.rules.score().map_or(0, |score| score.games);
+        let on_the_table = if self.end.is_some() { games } else { games + 1 };
+        on_the_table > 1 || self.seats.iter().any(|seat| seat.sides.is_some())
+    }
+
     /// Whether `game` is one of it.
     pub(super) fn is_of(&self, game: &DuelGame) -> bool {
         self.id == game.header.id
@@ -140,7 +149,7 @@ impl Duels {
                 let mut rules = NetMatch::new(decks.clone(), true);
                 rules.ends(ended);
                 let seats = decks.map(|brought| Seat { brought, ..Seat::default() });
-                OwnMatch { rules, id, end, seats, second: false }
+                OwnMatch { rules, id, end, seats, second: false, given_up: false }
             });
             self.own_match = made;
         } else if let Some(own) = &mut self.own_match {

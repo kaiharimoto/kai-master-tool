@@ -1,6 +1,8 @@
 //! Another duel in the place of one that is a game of the person's own match (B1708): a best of three ends only by their word, and Undo
 //! brings it back.
 //!
+//! - **It is a match by what they did**: its second game was dealt, or a deck of it sided. One duel that ended has a score too, and who plays
+//!   single duels is asked nothing: that score is put away, which is said, and Undo brings it back the same way.
 //! - **Every road that puts another duel on the table comes by [`Duels::match_waits`]**: [`Duels::deals`], of a test hand, a new duel, a
 //!   typed one and a hand of Ai's; [`Duels::branch`], of a replay's "what if"; and [`Duels::host`], whose guest is dealt one as they sit
 //!   down. What only lies over the table (a replay read, a match of Ai's watched, a table joined) leaves the match under it as it is.
@@ -26,11 +28,16 @@ pub(super) struct Waits {
     road: Road,
 }
 
-/// The match another duel took the table of, for as long as nothing is done on that one.
-pub(super) struct PutBy {
+/// A match and its game as they left the table.
+pub(super) struct Left {
     game: DuelGame,
     own: OwnMatch,
     bottom: i32,
+}
+
+/// The match another duel took the table of, for as long as nothing is done on that one.
+pub(super) struct PutBy {
+    left: Left,
     /// The duel that took its place, and how far its log was then.
     other: (String, usize),
 }
@@ -49,41 +56,51 @@ impl Duels {
         })
     }
 
-    /// Whether `road` waits for the person, who is asked by [`asks`] once the table is put down.
+    /// Whether the person plays a match at this table that is not over, which another duel would end.
+    pub(crate) fn plays_a_match(&self) -> bool {
+        self.own_match.as_ref().is_some_and(OwnMatch::is_played) && self.match_at_stake().is_some()
+    }
+
+    /// Whether `road` waits for the person, who is asked by [`asks`] once the table is put down. Of a match they play, and not of one duel
+    /// that has ended, which would be the first game of one.
     pub(super) fn match_waits(&mut self, road: Road) -> bool {
-        if self.networked() {
+        let given_up = self.own_match.as_ref().is_some_and(|own| own.given_up);
+        if given_up || !self.plays_a_match() || self.networked() {
             return false;
         }
         self.waits = self.match_at_stake().map(|stands| Waits { stands, road });
         self.waits.is_some()
     }
 
-    /// Their word given: the match put by, and the road gone.
-    fn lets_the_match_go(&mut self, app: &App, road: Road) {
+    /// The match that another duel is about to take the table of, taken from it. [`Duels::puts_by`] has it next.
+    pub(super) fn leaves_the_table(&mut self) -> Option<Left> {
         let bottom = self.bottom;
-        let (Some(game), Some(own)) = (self.game.clone(), self.own_match.take()) else { return };
-        let went = match road {
-            Road::Hosts(mine, side) => {
-                // It lies under the table until somebody sits down, and goes on if nobody does.
-                self.host(app, mine, side);
-                self.own_match = Some(own);
-                return;
-            }
-            Road::Deals(header) => {
-                self.start(app, &header);
-                self.game.as_ref().is_some_and(|g| g.header.id == header.id)
-            }
-            Road::Branches => {
-                self.branch(app);
-                self.replay.is_none()
-            }
-        };
-        match self.game.as_ref().filter(|_| went).map(|g| (g.header.id.clone(), g.cursor)) {
-            Some(other) => {
-                self.put_by = Some(PutBy { game, own, bottom, other });
-                self.unsaid.push("Undo brings the match back, until a move is made here.".into());
-            }
-            None => self.own_match = Some(own),
+        self.match_at_stake().filter(|_| !self.networked())?;
+        Some(Left { game: self.game.clone()?, own: self.own_match.take()?, bottom })
+    }
+
+    /// What left the table is kept for Undo, now that the other duel is dealt, and that is said.
+    pub(super) fn puts_by(&mut self, left: Option<Left>) {
+        let (Some(mut left), Some(g)) = (left, &self.game) else { return };
+        left.own.given_up = false;
+        let other = (g.header.id.clone(), g.cursor);
+        let went = if left.own.is_played() { "The match" } else { "The score of the last duel" };
+        self.unsaid.push(format!("{went} is put away. Undo brings it back."));
+        self.put_by = Some(PutBy { left, other });
+    }
+
+    /// Their word given: the road gone.
+    fn lets_the_match_go(&mut self, app: &App, road: Road) {
+        let Some(own) = &mut self.own_match else { return };
+        own.given_up = true;
+        match road {
+            // It lies under the table until somebody sits down, and goes on if nobody does.
+            Road::Hosts(mine, side) => self.host(app, mine, side),
+            Road::Deals(header) => self.start(app, &header),
+            Road::Branches => self.branch(app),
+        }
+        if let Some(own) = &mut self.own_match {
+            own.given_up = false;
         }
     }
 
@@ -101,7 +118,7 @@ impl Duels {
         if !self.match_may_come_back() {
             return false;
         }
-        let Some(by) = self.put_by.take() else { return false };
+        let Some(PutBy { left: by, .. }) = self.put_by.take() else { return false };
         self.other_duel(false);
         self.new_topic();
         self.changed(by.game);

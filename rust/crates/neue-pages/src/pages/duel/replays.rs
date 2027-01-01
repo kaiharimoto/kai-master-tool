@@ -636,6 +636,7 @@ impl Duels {
         match replays::branch(&r.record, at) {
             Ok(_) if self.match_waits(Road::Branches) => {}
             Ok(game) => {
+                let left = self.leaves_the_table();
                 self.keep_left(app);
                 self.attacking = None;
                 self.origin = Some((id, at));
@@ -648,6 +649,7 @@ impl Duels {
                 self.clear_selection();
                 self.warn_unkept();
                 self.save();
+                self.puts_by(left);
             }
             Err(thrown) => self.problem = Some(thrown.what.into()),
         }

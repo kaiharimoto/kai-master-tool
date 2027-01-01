@@ -1354,6 +1354,9 @@ fn ai_deals_nothing_over_a_match_of_the_person_s() {
     u.w.hands.app.with(|d: &mut Duels, app| assert!(d.act(app, &[concedes], Some(1))));
     u.w.go(PageId::Duel);
     u.w.settled();
+    // One duel that ended is no match yet.
+    u.w.click("duel:match:next");
+    u.w.settled();
     let was = table(&u);
     let said = deals(&mut u);
     assert!(said.is_error && said.content.contains("Only they end it"), "{}", said.content);
