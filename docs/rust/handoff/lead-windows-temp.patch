@@ -1,0 +1,33 @@
+From 6fa3dffaffe1b593ff08650cf5a528d32d0e3cf3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 11:38:43 +0000
+Subject: [PATCH] Make the tests' folders on Windows' quicker disk
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mSf6aes9jMAkfMz1bN
+---
+ .github/workflows/rust.yml | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/.github/workflows/rust.yml b/.github/workflows/rust.yml
+index a96d6af6e9..c6c88e53a7 100644
+--- a/.github/workflows/rust.yml
++++ b/.github/workflows/rust.yml
+@@ -191,6 +191,14 @@ jobs:
+           distribution: temurin
+           java-version: '21'
+ 
++      # Every test's data folder is made in the system's temporary folder, and each small write there is waited for. On Windows that
++      # is the disk the system itself runs from; the runner's own folder lies on the other, which is the quicker.
++      - name: Where Windows makes the tests' folders
++        if: matrix.name == 'windows'
++        run: |
++          test -d "$RUNNER_TEMP"
++          printf 'TMP=%s\nTEMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" | tee -a "$GITHUB_ENV"
++
+       # Files read the same everywhere, and there are now more of them than one command line of Windows's holds.
+       - name: Format
+         if: matrix.name == 'linux'
+-- 
+2.43.0
+
