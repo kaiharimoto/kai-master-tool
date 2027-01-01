@@ -18,6 +18,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `ai/guides/*.notes.json` | The person's marks on a guide, and private reviews | yes | yes | `neue-pages/src/reader/shelf.rs` |
 | `ai/guides/*.suggestions.json` | The person's suggestions to a guide's writer | yes | yes | `neue-pages/src/reader/suggestions.rs` |
 | `ai/remembered/*/*.json` | Which entries of its memory Ai wrote by itself, of which chat and when | yes | yes | `neue-pages/src/ai/marks.rs` |
+| `ai/read/*.json, ai/read/*/*.json, ai/read/skills/*/*.json` | What had been read outside the app before Ai wrote an entry of its memory, a playbook, a guide or a skill: places and prints, and none of its words | yes | yes | `neue-pages/src/tools/read_from.rs` |
 | `ai/guide-recovery/*/*.json` | A guide as it stood before two devices' edits were joined | yes | yes | `neue-core/src/sync/sync.rs` |
 | `ai/sessions/*.json` | Conversations with Ai | yes | yes | `neue-ai/src/talks.rs` |
 | `ai/images/` | Pictures shown to Ai in a conversation | yes | yes | `neue-ai/src/talks.rs` |

@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use neue_core::ai::lint::claim::{Claim, Move};
 use neue_core::ai::lint::rule::{self, Rules};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
-use neue_core::ai::memory::remembered;
+use neue_core::ai::memory::{read_from, remembered};
 use neue_core::deck::deck_groups_codec;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
@@ -464,6 +464,7 @@ impl Webs {
         // Its notes go with it (`onDeleted`).
         let notes = ai_memory::path(MemoryKind::Web, Some(id));
         crate::tools::delete(app, &remembered::path(&notes));
+        crate::tools::delete(app, &read_from::path(&notes));
         crate::tools::delete(app, &notes);
         for (deck, done) in left {
             match done {

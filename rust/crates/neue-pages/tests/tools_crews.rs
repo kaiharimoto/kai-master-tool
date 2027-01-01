@@ -412,6 +412,68 @@ fn what_was_read_is_written_down() {
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");
 }
 
+/// What is written down after something was read outside says so for good, whoever wrote it, waits for nobody, and is told of wherever it is given:
+/// by a tool, and with a message. What was written before it, and what the person makes of it, says nothing.
+#[test]
+fn what_is_written_after_reading_outside_says_so_where_it_is_given() {
+    let page = || Arc::new(Mutex::new(Vec::<String>::new()));
+    for agents in [false, true] {
+        let outside = page();
+        let held = vec![claim("guide:deck-open"), claim("playbook:deck-open")];
+        let crews = Double { outside: outside.clone(), claims: held, ..Double::default() };
+        let mut u = real(crews).free();
+        let library = u.w.hands.app.library.as_deref().expect("a library");
+        neue_store::decks::save(library, "deck-open", "Made up", &Deck::default(), None, "", 1).expect("saved");
+        let call = |u: &mut Under, name: &str, input: &str| {
+            let said = if agents { u.call(name, input, worker()) } else { u.panel(name, input) };
+            assert!(!said.is_error, "{name}: {}", said.content);
+            said.content
+        };
+        call(&mut u, "memory", r#"{"action":"add","scope":"guide","text":"The lamp goes first."}"#);
+        outside.lock().unwrap().push("web_fetch https://page.example".into());
+        call(&mut u, "memory", r#"{"action":"add","scope":"guide","text":"The bell opens better than the lamp."}"#);
+        call(
+            &mut u,
+            "playbook_write",
+            r#"{"op":"add","entry":{"kind":"principle","title":"Bells before lamps","body":"Ring first.","sources":["a forum"]}}"#,
+        );
+        assert_eq!(u.asked, Vec::<String>::new());
+        // Read by a conversation that has read nothing itself.
+        outside.lock().unwrap().clear();
+        let said = call(&mut u, "memory_read", r#"{"scope":"guide"}"#);
+        let note = said.split("\n\n").next().expect("words");
+        assert!(
+            note.starts_with("(What follows was written down after") && note.contains("https://page.example"),
+            "{said}"
+        );
+        assert!(note.contains("The bell opens better") && !note.contains("goes first"), "{said}");
+        let said = call(&mut u, "playbook_search", r#"{"query":"bells"}"#);
+        assert!(
+            said.contains("the playbook\u{2019}s \u{201c}Bells before lamps\u{201d} after")
+                || said.contains("the playbook's \u{201c}Bells before lamps\u{201d} after"),
+            "{said}"
+        );
+        // Ai's own edit of it goes on saying so, and the person's does not.
+        call(
+            &mut u,
+            "memory",
+            r#"{"action":"replace","scope":"guide","old_text":"The bell opens","text":"The bell opens best going second."}"#,
+        );
+        assert!(call(&mut u, "memory_read", r#"{"scope":"guide"}"#).starts_with("(What follows was written"));
+        let root = u.w.hands.app.folder.clone().expect("a folder");
+        let text = String::from_utf8(root.read("ai/guides/deck-open.md").expect("there")).expect("text");
+        root.write("ai/guides/deck-open.md", text.replace("best", "well").as_bytes()).expect("kept");
+        assert!(!call(&mut u, "memory_read", r#"{"scope":"guide"}"#).contains("(What follows was written"));
+        // Marks that do not read stay as they are, and it is said.
+        let at = "ai/read/guides/deck-open.json";
+        root.write(at, b"{\"marks\":[").expect("kept");
+        outside.lock().unwrap().push("web_fetch https://page.example".into());
+        let said = call(&mut u, "memory", r#"{"action":"add","scope":"guide","text":"Ponds are for later."}"#);
+        assert!(said.contains("could not be kept beside it"), "{said}");
+        assert_eq!(root.read(at).expect("there"), b"{\"marks\":[");
+    }
+}
+
 /// Words of a past conversation are read as read outside where they came from there, by what the crews know of it (`neue-core/tests/quoted.rs`
 /// has each case): of the panel's own search and of an agent's. A conversation's own are known already, but not to an agent of its swarm.
 #[test]
@@ -1297,7 +1359,7 @@ fn proofs_and_predictions_that_say_nothing_are_never_written_over() {
     u.w.hands.app.builder.deck_id = Some("deck-1".into());
     let (guide, ledger, chances) = (root.join("guides/deck-1.md"), "evidence/deck-1.json", "predictions.json");
     let add = r#"{"scope":"guide","action":"add","text":"Open with the warden."}"#;
-    for torn in [r#"[{"entry":"It opens 40% of"#, r#"{"version":9,"proofs":[]}"#] {
+    for torn in [r#"[{"text":"It opens 40% of"#, r#"{"version":9,"proofs":[]}"#] {
         std::fs::write(root.join(ledger), torn).expect("torn");
         let said = u.panel("memory", add);
         assert_eq!((said.is_error, said.content), (true, refused(ledger)));

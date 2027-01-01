@@ -444,6 +444,7 @@ mod tests {
             "ai/rules/My_Deck.json",
             "ai/goals/My_Deck.json",
             "ai/remembered/decks/My_Deck.json",
+            "ai/read/decks/My_Deck.json",
             "duel/replays/Current one.json",
             "present/Takes/slides.json",
         ] {
@@ -557,13 +558,14 @@ mod tests {
         use crate::ai::goal::{asked, manager, record};
         use crate::ai::lint::rule;
         use crate::ai::memory::ai_memory::{self, MemoryKind};
-        use crate::ai::memory::remembered;
+        use crate::ai::memory::{read_from, remembered};
         use crate::ai::questions::{doing, tray};
         use crate::ai::report::{book, night};
         use crate::ai::swarm::day_stop;
 
         vec![
             ("memory/remembered.rs", remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck))), true),
+            ("memory/read_from.rs", read_from::path(&ai_memory::path(MemoryKind::Guide, Some(deck))), true),
             ("questions/tray.rs", tray::path(deck), true),
             ("lint/rule.rs", rule::path(deck), true),
             ("goal/record.rs", record::path(deck), true),

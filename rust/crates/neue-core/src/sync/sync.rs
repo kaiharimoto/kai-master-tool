@@ -487,6 +487,8 @@ pub enum ConflictRule {
     Goals,
     /// What Ai wrote into a memory file by itself: every mark of either side.
     Remembered,
+    /// What was read before an entry was written: every mark of either side.
+    ReadFrom,
 }
 
 impl ConflictRule {
@@ -523,6 +525,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::Rules
     } else if within("ai/remembered/", ".json") {
         ConflictRule::Remembered
+    } else if within("ai/read/", ".json") {
+        ConflictRule::ReadFrom
     } else if ai == Some(schedules::PATH) {
         ConflictRule::Schedules
     } else if ai == Some(feedback::FILE) {

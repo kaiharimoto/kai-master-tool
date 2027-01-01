@@ -42,6 +42,7 @@ mod predict;
 mod prep;
 mod present;
 mod questions;
+pub(crate) mod read_from;
 mod roles;
 mod ruled;
 mod rulings;
@@ -622,6 +623,8 @@ impl Calls {
             let mut given = Vec::new();
             let about = host.deck_kept_to(app, &session.id, false);
             let said = told::standing(app, &session, (Some(&connection), about.as_ref()), &mut given);
+            let noted: String = given.iter().map(|reach| read_from::words(app, reach, Some(&said))).collect();
+            let said = if noted.is_empty() { said } else { format!("\n\n{}{said}", noted.trim_ascii_end()) };
             // What cannot be weighed is not given: what is written after it would pass for untainted.
             host.weigh(&session.id, given).map_or_else(|_| String::new(), |()| said)
         };

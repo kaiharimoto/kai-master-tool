@@ -467,6 +467,17 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/memory/read_from.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"marks":[{"print":"a1","from":["web_fetch https://a"],"at":5},{"print":"a2","gone":6}],"old":["a3"]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            Some(ai::memory::read_from::write(&ai::memory::read_from::read(Some(t))?).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/meta/field_store.rs decode",
         lanes: &["field-store"],
         samples: &[],

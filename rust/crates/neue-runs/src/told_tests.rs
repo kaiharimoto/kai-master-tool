@@ -5,7 +5,9 @@ use std::thread;
 use std::time::Duration;
 
 use neue_core::ai::chat::{AiSession, MODE_TUNE, MODE_WRITE};
+use neue_core::ai::crew::crew_review;
 use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
+use neue_core::ai::memory::read_from;
 use neue_core::kotlinx;
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
@@ -243,6 +245,37 @@ fn what_it_is_told_may_rest_on_a_write_that_waits() {
         assert!(!standing(&mut room, AiSession { id: id.into(), ..run.clone() }).is_empty());
         assert!(rests(&room, id), "{resource}, after a summary");
     }
+}
+
+/// What was written down after something was read outside the app says so where a message, a beginning or a summary gives it; and of the notes on
+/// the person from before there were marks it is said that nobody knows, until they are written by hand.
+#[test]
+fn what_it_is_told_says_what_was_read_before_it_was_written() {
+    const SAYS: &str = "(What follows was written down after something from outside the app was read:";
+    const UNKNOWN: &str = "(Of what follows nobody knows of 1 of the notes on the person";
+    let (mut room, asked) = learned();
+    open(&mut room, "lamps");
+    let marked = |room: &Room, path: &str, text: &str| {
+        let place = (path, if path.starts_with("skills/") { crew_review::FILE } else { crew_review::MEMORY });
+        let from = ["web_fetch https://page.example".to_string()];
+        let marks = read_from::wrote(None, place, (None, Some(text)), &from, 1).expect("marked");
+        put(room, &format!("ai/{path}"), text);
+        put(room, &format!("ai/{}", read_from::path(path)), &read_from::write(&marks).expect("written"));
+    };
+    marked(&room, "guides/lamps.md", &format!("# Guide\n\n- {LAMPS}\n"));
+    marked(&room, "decks/kites.md", "# Notes\n\n- Kites are kept out.\n");
+    marked(&room, "MEMORY.md", "# Notes\n\n- Ask about ponds.\n");
+    put(&room, "ai/USER.md", "# You\n\n- Plays lanterns.\n");
+    let first = says(&mut room, &asked, "One");
+    for words in [SAYS, LAMPS, "Ask about ponds.", "https://page.example", UNKNOWN] {
+        assert!(first.contains(words), "{words} in {first}");
+    }
+    assert!(!first.contains("Kites are kept out."), "{first}");
+    let second = says(&mut room, &asked, "Two");
+    assert!(!second.contains(SAYS) && !second.contains(UNKNOWN), "{second}");
+    let run = AiSession { guide_shown: Some("lamps".into()), ..AiSession::new("made") };
+    let still = standing(&mut room, run);
+    assert!(still.starts_with(&format!("\n\n{SAYS}")), "{still}");
 }
 
 /// Where what it was told could not be weighed nothing is asked, and the next message weighs it again.

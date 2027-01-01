@@ -51,6 +51,7 @@ use crate::drafts;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field, Waker};
 use crate::study;
+use crate::tools::read_from;
 use crate::webs::Webs;
 use crate::work::{Came, Work};
 
@@ -162,7 +163,12 @@ pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, te
     }
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
-    to_disk(root, path, if next.is_empty() { "\n" } else { &next })
+    to_disk(root, path, if next.is_empty() { "\n" } else { &next })?;
+    if path == read_from::PERSON {
+        // Where that cannot be kept, Ai is told that nobody knows where these notes come from, and no more is lost.
+        let _ = read_from::by_hand(root, now.as_deref());
+    }
+    Ok(())
 }
 
 /// What is typed in the file at `path` and cannot be saved is kept by it.

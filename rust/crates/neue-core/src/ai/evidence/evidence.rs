@@ -12,6 +12,7 @@ use std::sync::LazyLock;
 use crate::ai::calc::calc;
 use crate::ai::chat::{ChatTurn, Role};
 use crate::ai::crew::knowledge_reach;
+use crate::ai::memory::read_from;
 use crate::ai::report::book::{book_style, reader_guide_tool, suggestions_tool};
 use crate::ai::tool_spec;
 use crate::ai::{crew_tools, seminar_tools, take};
@@ -418,7 +419,7 @@ pub fn sources(turns: &[ChatTurn]) -> Vec<Source> {
         if t.is_tool_results() {
             for r in t.tool_results().into_iter().filter(|r| !r.is_error) {
                 let call = call_of(&r.id);
-                let content = knowledge_reach::without(&r.content);
+                let content = read_from::without(knowledge_reach::without(&r.content));
                 let name = r.name.strip_prefix("mcp__neue__").unwrap_or(&r.name);
                 let input = call.map(|c| json::to_text(&Element::Object(c.input.clone()))).unwrap_or_default();
                 let arg = |key: &str| call.and_then(|c| tool_spec::string(&c.input, key));

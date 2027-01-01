@@ -531,9 +531,15 @@ fn merged(s: &str) {
     }
     let rules =
         [R::Playbook, R::Ledger, R::Suggestions, R::Questions, R::Goals, R::GuideBook, R::GuideNotes, R::Shootout];
-    for rule in
-        rules.into_iter().chain([R::BrainMarks, R::BrainArchive, R::Schedules, R::Predictions, R::Rules, R::Remembered])
-    {
+    for rule in rules.into_iter().chain([
+        R::BrainMarks,
+        R::BrainArchive,
+        R::Schedules,
+        R::Predictions,
+        R::Rules,
+        R::Remembered,
+        R::ReadFrom,
+    ]) {
         let _ = black_box(sync_merges::reads("ai/x.json", rule, s.as_bytes()));
     }
     if let Ok(Element::Object(all)) = json::parse(s) {

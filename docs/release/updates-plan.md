@@ -39,7 +39,7 @@ What it stores anew:
 
 | New | In 2.0.0, and in the old Neue |
 | --- | --- |
-| Files of their own under `ai/`: `goals`, `rules`, `questions`, `nights`, `remembered`, `better/skills` | Neither opens them. Both carry them in a sync and a backup, as they are. A deck deleted there leaves them behind |
+| Files of their own under `ai/`: `goals`, `rules`, `questions`, `nights`, `remembered`, `read`, `better/skills` | Neither opens them. Both carry them in a sync and a backup, as they are. A deck deleted there leaves them behind |
 | `ai/chapters/*`, `ai/better/device.json`: this device's own | **Neither knows that they are private**: see below |
 | `ai/run/*`, `ai/swarm/*/day-stop.json`, `duel/net/current.json`, `lounge/rooms/*` | On the device alone. **An app older than it empties `ai/run/` of every name it does not know, as Ai first works in it**: after a way back and forward again, the goals set there have to be set again before a run takes them up, and the switch of *What is weak* is off. Nothing starts by itself through it. The duel of a table that was cut off cannot be gone on with there. The old Neue's backups take `duel/net/current.json` with them, as all of `duel/`: both hands of that duel are in it, in a backup of the person's own |
 | A field more in a proposal (`beside`), a duel's record (`byHand`), a version of the search (`pairing`) and a guest of the Lounge (`at`, their last visit) | Read past. Lost where that app saves the file again; what rests on them is a note on a card, two counts and a date |

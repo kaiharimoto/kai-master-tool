@@ -53,7 +53,7 @@ pub fn path(path: &str) -> String {
 }
 
 /// An entry's print.
-fn print(entry: &str) -> String {
+pub(crate) fn print(entry: &str) -> String {
     sha256::hex_text(kotlin::trim(entry)).chars().take(24).collect()
 }
 

@@ -49,6 +49,7 @@ pub fn rule_name(r: ConflictRule) -> &'static str {
         ConflictRule::Questions => "QUESTIONS",
         ConflictRule::Goals => "GOALS",
         ConflictRule::Remembered => "REMEMBERED",
+        ConflictRule::ReadFrom => "READ_FROM",
     }
 }
 

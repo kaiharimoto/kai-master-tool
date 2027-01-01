@@ -18,7 +18,7 @@ use neue_core::prep::prep_plan;
 use neue_core::stored::generated::AiConnection;
 
 use super::learn::courses;
-use super::{Stood, files, learn, memory, policy};
+use super::{Stood, files, learn, memory, policy, read_from};
 use crate::ai::recheck;
 use crate::builder::{Form, Selection};
 use crate::library::now;
@@ -144,6 +144,15 @@ pub(crate) fn message(
     let changed = path != session.scope_shown;
     let given = scope.as_ref().filter(|_| changed).map(|scope| notes(app, scope, words, Some(connection)));
     reach.extend(scope.iter().filter(|_| changed).map(KnowledgeReach::notes));
+    let said: String = lines.iter().map(String::as_str).chain(given.as_deref()).collect::<Vec<_>>().join("\n");
+    let mut noted: String = reach.iter().map(|reach| read_from::words(app, reach, Some(&said))).collect();
+    // Its instructions are still to be written, of what Ai knows of the person and of itself, and its skills.
+    if session.system.is_empty() {
+        noted.push_str(&read_from::words(app, &KnowledgeReach::beginning(), None));
+    }
+    if !noted.is_empty() {
+        lines.push(kotlin::trim(&noted).to_string());
+    }
     session.voice_shown = Some(voice.to_string());
     session.guide_shown = deck.or_else(|| session.guide_shown.take());
     session.scope_shown = path.or_else(|| session.scope_shown.take());

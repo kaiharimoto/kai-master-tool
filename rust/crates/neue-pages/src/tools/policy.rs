@@ -49,7 +49,7 @@ use neue_store::secrets::Secrets;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::opened::Opened;
-use super::{Answer, Caller, Host, Step, Within, Worked, banlist, duel, learn, memory, world};
+use super::{Answer, Caller, Host, Step, Within, Worked, banlist, duel, learn, memory, read_from, world};
 use crate::lint;
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
@@ -125,6 +125,8 @@ pub(super) struct Judged {
     runs: bool,
     /// What it was about when the person was asked.
     about: Option<About>,
+    /// What it writes as that stood, and what had been read before, for what it puts there to say so.
+    stood: Vec<read_from::Stood>,
     /// The guide's book as `reader_guide` read and left it, when that is reviewed.
     pub book: Option<BookWrite>,
 }
@@ -147,6 +149,7 @@ impl Judged {
             profiled: false,
             runs: false,
             about: None,
+            stood: Vec::new(),
             book: None,
         }
     }
@@ -294,7 +297,7 @@ impl Host {
 
     /// What a reviewed call may change, as it stands now, put down before it is changed: a write the app is ended in the middle of is in the
     /// review when it opens again.
-    pub(super) fn pictured(&mut self, app: &App, j: &mut Judged) -> Result<(), String> {
+    pub(super) fn pictured(&mut self, app: &mut App, j: &mut Judged) -> Result<(), String> {
         if let Some(needs) = &j.needs {
             let again = !j.before.is_empty();
             j.before = self.crews.snapshot(app, &j.call.name, needs)?;
@@ -306,6 +309,12 @@ impl Host {
                     self.crews.begins_write(by, name, before)
                 }?;
             }
+        }
+        let writes = ai_tools::named(&j.call.name).is_some_and(|spec| writes(spec, &j.input));
+        if writes && !j.caller.lab {
+            let claimed = self.claim_needs(app, &j.call.name, j);
+            let resources = review_targets::resources(&j.call.name, &j.input, claimed);
+            j.stood = read_from::stood(app, &resources, &self.told_by(app, j));
         }
         Ok(())
     }
@@ -888,7 +897,18 @@ impl Host {
 
     /// What is written down once a tool has answered, and what is said in its answer's place when that could not be.
     pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: Answer) -> Answer {
-        let answer = self.gives(app, answer);
+        let mut answer = self.gives(app, answer);
+        if !answer.is_error {
+            if let Err(why) = read_from::marks(app, &j.stood) {
+                answer.content.push_str(&format!(
+                    "\n\n(What was read outside the app before this was written could not be kept beside it: {why})"
+                ));
+            }
+            let conversation = j.agent().map(|agent| agent.crew.as_str()).or(j.root.as_deref()).unwrap_or_default();
+            let given = self.reach(app, &j.call.name, j, conversation).filter(|_| !j.caller.lab);
+            let marked = given.map(|reach| read_from::words(app, &reach, Some(&answer.content)));
+            answer.content.insert_str(0, &marked.unwrap_or_default());
+        }
         let mut answer = match self.written_down(app, j, &answer) {
             Ok(waits) if waits.is_empty() => answer,
             Ok(waits) => Answer { content: waits + &answer.content, ..answer },

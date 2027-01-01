@@ -91,6 +91,8 @@ must go back to it (`wire/`). Its host goes on the list of `neue-net`.
 - **What an advisor disputed written before a tool was run on it** (`check/disputed.rs`), however sure the model is.
 - **What Ai wrote into memory by itself after a chat left unmarked.** `memory/remembered.rs` knows each such entry by its print, and the person has
   Undo beside it.
+- **An entry that Ai wrote after reading outside the app given as if it had not.** `memory/read_from.rs` keeps which, beside the file, and
+  `tools/read_from.rs` sets it round every write and says it before whatever gives the entry. A new place that Ai writes joins its `TOOLS`.
 - **A person's name in what the app says of whoever owns it.** It is *the owner*, and the host of a Lounge *the host*, unless they said a name
   (`neue-lanes --test owner_words`).
 - **A changed prompt in a running conversation.** Its first instructions are written once; a change is told in the next message.

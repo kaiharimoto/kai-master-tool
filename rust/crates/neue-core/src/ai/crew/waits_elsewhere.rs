@@ -3,12 +3,10 @@
 //! (`Reviews::launder`). No Kotlin has it. Its tests: `neue-core/tests/waits_elsewhere.rs`.
 
 use crate::ai::memory::ai_memory;
-use crate::ai::playbook::playbook::{self, Confidence, Play};
+use crate::ai::memory::read_from::{self, Entry};
 use crate::ai::questions::tray::{Question, State, Tray};
-use crate::ai::{take, tool_spec};
+use crate::ai::tool_spec;
 use crate::json::{self, Element};
-use crate::kotlinx::{self, Config};
-use crate::sync::sha256;
 
 use super::crew_review::{self, CrewWrite, EntryChange, FILE, MEMORY, PENDING};
 use super::proven_alone::KIND;
@@ -37,23 +35,14 @@ pub struct Told {
 pub fn prints(w: &CrewWrite) -> Vec<String> {
     match w.kind.as_str() {
         MEMORY => Vec::new(),
-        FILE => w.after.iter().map(|text| print(&w.path, text)).collect(),
-        _ => w.entries.iter().filter_map(print_of).collect(),
+        FILE => w.after.iter().map(|text| Entry::of(FILE, &w.path, text).print).collect(),
+        kind => w.entries.iter().filter_map(|c| print_of(kind, c)).collect(),
     }
 }
 
-fn print_of(c: &EntryChange) -> Option<String> {
+fn print_of(kind: &str, c: &EntryChange) -> Option<String> {
     let moved = [crew_review::ORDER, crew_review::WHOLE].contains(&c.id.as_str());
-    c.after.as_ref().filter(|_| !moved).map(|after| print(&c.id, after))
-}
-
-/// What a check of the app's own sets, and when, is no other entry.
-fn print(id: &str, says: &str) -> String {
-    const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
-    let play = kotlinx::decode::<Play>(says, &JSON).ok();
-    let bare = play.map(|p| Play { check: None, confidence: Confidence::Stated, updated_at: 0, ..p });
-    let said = bare.and_then(|p| kotlinx::encode(&p, &JSON).ok()).unwrap_or_else(|| says.to_string());
-    take(&sha256::hex_text(&format!("{id}\n{said}")), 24)
+    c.after.as_ref().filter(|_| !moved).map(|after| Entry::of(kind, &c.id, after).print)
 }
 
 /// The writes that the questions of `tray` say wait.
@@ -110,18 +99,11 @@ pub fn standing(told: &Told, read: &dyn Fn(&str) -> Option<String>) -> Option<Cr
             return Some(CrewWrite { kind: FILE.to_string(), ..base });
         }
         // All that stands there, as a write of the whole of it would have it.
-        let whole = match kind {
-            crew_review::PLAYBOOK => {
-                let deck = own.resource.split_once(':').map_or("", |(_, deck)| deck);
-                crew_review::playbook(&base, None, playbook::read(Some(&text), deck).as_ref()).ok()?
-            }
-            crew_review::BOOK => crew_review::book(&base, None, Some(&text)).ok()?,
-            _ => crew_review::file(&base, None, Some(&text)),
-        }?;
+        let whole = read_from::changed((&base.path, kind), None, Some(&text))?;
         if whole.kind == FILE {
             return prints(&whole).iter().any(|p| told.prints.contains(p)).then_some(base);
         }
-        let its = |c: &EntryChange| print_of(c).is_some_and(|p| told.prints.contains(&p));
+        let its = |c: &EntryChange| print_of(kind, c).is_some_and(|p| told.prints.contains(&p));
         let entries: Vec<EntryChange> = whole.entries.iter().filter(|c| its(c)).cloned().collect();
         (!entries.is_empty()).then_some(CrewWrite { entries, ..base })
     })

@@ -16,6 +16,7 @@ ai/guides/*.book.json | The reader's guide | opened | neue-pages/src/reader/page
 ai/guides/*.notes.json | The person's marks on a guide, and private reviews | opened | neue-pages/src/reader/shelf.rs :: book_notes::read
 ai/guides/*.suggestions.json | The person's suggestions to a guide's writer | opened | neue-pages/src/reader/suggestions.rs :: book_suggestions::path
 ai/remembered/*/*.json | Which entries of its memory Ai wrote by itself, of which chat and when | opened | neue-pages/src/ai/marks.rs :: remembered::path
+ai/read/*.json, ai/read/*/*.json, ai/read/skills/*/*.json | What had been read outside the app before Ai wrote an entry of its memory, a playbook, a guide or a skill: places and prints, and none of its words | opened | neue-pages/src/tools/read_from.rs :: read_from::path
 ai/guide-recovery/*/*.json | A guide as it stood before two devices' edits were joined | opened | neue-core/src/sync/sync.rs :: ai/guide-recovery
 ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: sessions
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/

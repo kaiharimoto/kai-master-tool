@@ -7,8 +7,10 @@ use neue_pages_common as common;
 use common::ai::{ai, window};
 use common::place::held as held_by_another;
 use common::window::Window;
+use neue_core::ai::crew::crew_review;
 use neue_core::ai::crew::schedules;
 use neue_core::ai::memory::memory_review::MemoryChange;
+use neue_core::ai::memory::read_from;
 use neue_core::ai::memory::remembered::{self, Marks};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
@@ -206,6 +208,13 @@ fn what_is_typed_is_kept_as_it_was_typed_and_what_ai_wrote_meanwhile_stays() {
     put(&w, "USER.md", &format!("{YOU}- Owns two sleeves\n"));
     press(&mut w, "ai:memory:save");
     assert_eq!(get(&w, "USER.md"), "# About you\n\n- Plays on Fridays\n- Owns two sleeves\n- hates   LOSING ,truly\n");
+    // What the person wrote is theirs: of what stood there before it alone nobody knows where it comes from.
+    let marks = read_from::read(Some(&get(&w, "read/USER.json"))).expect("they read");
+    let place = ("USER.md", crew_review::MEMORY);
+    let stood = read_from::begun(place, Some("- Plays on Fridays\n- Owns two sleeves\n"));
+    assert!(stood.old.iter().all(|print| marks.old.contains(print)) && !stood.old.is_empty(), "{marks:?}");
+    let theirs = read_from::begun(place, Some("- hates   LOSING ,truly\n"));
+    assert!(!marks.old.contains(&theirs.old[0]), "{marks:?}");
     assert!(w.has("ai:memory:text") && w.why_not("ai:memory:save").is_some(), "it is still being edited");
 }
 
