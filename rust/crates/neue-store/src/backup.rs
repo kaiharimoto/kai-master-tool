@@ -13,7 +13,7 @@ use std::io::{Cursor, Read as _, Write as _};
 use neue_core::ai::course::course;
 use neue_core::ai::crew::schedules;
 use neue_core::ai::lint::rule;
-use neue_core::ai::swarm::{campaign_log, swarm_paths};
+use neue_core::ai::swarm::{campaign_log, day_stop, swarm_paths};
 use neue_core::ai::tool_tiers::stricter;
 use neue_core::backup::paths::OfTable;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
@@ -457,7 +457,7 @@ impl From<rusqlite::Error> for RestoreError {
 /// `Restores.settings(restored, here)`: a backup's settings with this device's own parts kept: sync, the steps seen, the
 /// window, what opens this computer or runs programs on it, recording, the lab's budget, and of Ai's what sync calls this
 /// device's. What Ai may do by itself is the stricter of the two: a file never loosens it, and what the person turned off
-/// before is off on a new computer too.
+/// before is off on a new computer too. Ai itself is such a thing: turned off since, it stays off, or its schedules would begin again.
 #[must_use]
 pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) -> NeuePreferences {
     let (mine, theirs) = (&here.ai.tiers, &restored.ai.tiers);
@@ -482,6 +482,7 @@ pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) ->
         swarm_keep_awake: here.ai.swarm_keep_awake,
         swarm_login_start: here.ai.swarm_login_start,
         always_allow: here.ai.always_allow && restored.ai.always_allow,
+        enabled: here.ai.enabled && restored.ai.enabled,
         tiers,
         ..restored.ai
     };
@@ -696,12 +697,23 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
     done
 }
 
-/// The bytes the entry `name` of a backup is put back with: a campaign's as they are.
+/// The bytes the entry `name` of a backup is put back with: a campaign's as they are, but for the amount a day at which it stops.
 fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
     if paths::route(name) == paths::Route::AiCampaign {
-        return Cow::Borrowed(data);
+        return stops_sooner(root, name, data).map_or(Cow::Borrowed(data), Cow::Owned);
     }
     with_now(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
+}
+
+/// Where the entry `name` is the amount a day at which a campaign stops, and the one here is less, that: the person set it since.
+fn stops_sooner(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
+    if name.rsplit('/').next() != Some(day_stop::FILE) {
+        return None;
+    }
+    let now = root.read(name).ok()?;
+    let here = day_stop::read(text(&now)).ok()??;
+    let sooner = day_stop::read(text(data)).is_ok_and(|was| was.is_none_or(|was| here.cents < was.cents));
+    sooner.then_some(now)
 }
 
 /// A file that holds the person's own word on what Ai may do, with what is there now: what they have said no to, put aside, turned off
@@ -1433,6 +1445,44 @@ mod tests {
         root.write(&place, b"cut o").expect("kept");
         restore(&connection, &root, &backup, 100).expect("restored");
         assert_eq!(root.read(&place).expect("there"), backup.get(&place).expect("in it"));
+    }
+
+    /// The amount a day at which a campaign stops is the lesser of the backup's and the one here: a restore never lets it spend more.
+    #[test]
+    fn a_restore_raises_no_amount_a_day_at_which_a_campaign_stops() {
+        let place = format!("ai/{}", day_stop::path("c"));
+        let cents = |cents: i64| day_stop::write(&day_stop::DayStop { cents }).expect("words");
+        for (was, here, stands) in [
+            (cents(5_000), Some(cents(200)), cents(200)),
+            (cents(200), Some(cents(5_000)), cents(200)),
+            (cents(200), None, cents(200)),
+            (cents(200), Some("cut o".into()), cents(200)),
+        ] {
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let (connection, root) = store(dir.path());
+            let log = format!("ai/{}", swarm_paths::log("c"));
+            let bytes = zipped(&[(&log, b""), (&place, was.as_bytes()), (backup::MANIFEST, b"{}")]);
+            if let Some(here) = &here {
+                root.create_dir(place.rsplit_once('/').expect("a folder").0).expect("made");
+                root.write(&place, here.as_bytes()).expect("kept");
+            }
+            let done = restore(&connection, &root, &read(&bytes).expect("a backup"), 9).expect("restored");
+            assert!(done.left.is_empty(), "{:?}", done.left);
+            assert_eq!(String::from_utf8(root.read(&place).expect("there")).expect("words"), stands, "{was} {here:?}");
+        }
+    }
+
+    /// Ai turned off since the backup stays off, or its schedules would begin again; off in the backup it is off on a new computer.
+    #[test]
+    fn a_restore_turns_ai_on_nowhere() {
+        let with = |enabled: bool| {
+            let mut settings = documents::neue_ui(None).value;
+            settings.ai.enabled = enabled;
+            settings
+        };
+        for (was, here) in [(true, false), (false, true), (true, true), (false, false)] {
+            assert_eq!(kept_on_this_device(with(was), &with(here)).ai.enabled, was && here);
+        }
     }
 
     /// A rule of Ai's that the person turned off since the backup stays off, as their no to a question does.
