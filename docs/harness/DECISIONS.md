@@ -2298,3 +2298,7 @@ lose the deck the question is there to save. Where something would be lost only 
 **1 January 2027, 14:36 UTC. The long day on a phone of `7d3ab1a037` (run 53142486330) fell by its walk.** From round 12 on "written in the event's name: d11" is missed. Its own log: as the twelfth word was to be typed the field was "told 24
 letters, caret 22", so the walk's finger had come down inside the eleventh word and the twelfth stands in the middle of it. Nothing typed is lost; the number is there in two parts. The walk goes to the field's end since `343ccd3220`,
 which is in `828d5566b2`. Everything else of that day held: put away and brought back 27 times, 176 MB at rest before it and 180 MB after, no crash.
+
+**1 January 2027, 14:52 UTC. What the runs of `7d3ab1a037` have said so far.** The switch trial as 2.1.0 is green, 6 of 6 (53142484098): both Macs, Linux, Windows and the emulator go from the Kotlin app to that tree. In *Checks* 53142480076
+Windows fell by `killed` and `long_ago`, both known, and the Apple-silicon Mac by `long_ago` and by `a_pointer_on_its_way_asks_nothing_of_a_face`, a test's own: it wants 200 moves of a pointer and had 147 in its three seconds on a slow
+machine, with no frame too many. It is mended by going on until it has them, and goes into the locked round; no bound moves. Linux and the Intel Mac are still at it.
