@@ -1,0 +1,48 @@
+diff --git a/rust/crates/neue-pages/src/lounge/guest.rs b/rust/crates/neue-pages/src/lounge/guest.rs
+index b967071592..de2d6def39 100644
+--- a/rust/crates/neue-pages/src/lounge/guest.rs
++++ b/rust/crates/neue-pages/src/lounge/guest.rs
+@@ -77,7 +77,7 @@ const LOG: &str = "guest:log";
+ /// Said while a dropped connection is tried again.
+ const RECONNECTING: &str = "Reconnecting to the host's computer";
+ /// What the host says to the older of two tabs.
+-const ELSEWHERE: &str = "You joined again elsewhere";
++pub(super) const ELSEWHERE: &str = "You joined from another window, so this one was closed";
+ /// What the door says where the host has set none.
+ const NO_PASSCODE: &str = "The Lounge has no passcode set";
+ 
+diff --git a/rust/crates/neue-pages/src/lounge/host.rs b/rust/crates/neue-pages/src/lounge/host.rs
+index a028ee9fbe..3c22451e59 100644
+--- a/rust/crates/neue-pages/src/lounge/host.rs
++++ b/rust/crates/neue-pages/src/lounge/host.rs
+@@ -547,7 +547,7 @@ impl LoungeHost {
+         }
+         // One connection a member: an older one (another tab) is let go of.
+         if let Some(older) = self.session_of(&id).filter(|s| *s != session) {
+-            self.send(older, rejected("You joined from another window, so this one was closed"));
++            self.send(older, rejected(super::guest::ELSEWHERE));
+             self.shut(older);
+         }
+         self.sessions.retain(|(s, m)| *m != id && *s != session);
+diff --git a/rust/crates/neue-pages/tests/lounge_guest.rs b/rust/crates/neue-pages/tests/lounge_guest.rs
+index 019d654352..616ec924b4 100644
+--- a/rust/crates/neue-pages/tests/lounge_guest.rs
++++ b/rust/crates/neue-pages/tests/lounge_guest.rs
+@@ -1063,7 +1063,7 @@ fn a_tab_that_still_tries_stops_once_another_of_the_same_browser_is_in() {
+     // One that is in hears it from the host, and not from here.
+     b.told(Answer::Elsewhere);
+     assert_eq!(b.screen(), Screen::Table);
+-    assert!(!b.says("You joined again elsewhere"), "{:?}", b.said());
++    assert!(!b.says("You joined from another window"), "{:?}", b.said());
+     b.cut(true);
+     assert!(b.says("Reconnecting"), "{:?}", b.said());
+     let opened = |b: &Browser| b.asked.iter().filter(|a| **a == Asks::Open).count();
+@@ -1072,7 +1072,7 @@ fn a_tab_that_still_tries_stops_once_another_of_the_same_browser_is_in() {
+     b.told(Answer::Time);
+     b.runs(&mut t);
+     assert_eq!(opened(&b), was, "it tries no more");
+-    assert!(b.says("You joined again elsewhere") && b.says("Join again"), "{:?}", b.said());
++    assert!(b.says("You joined from another window") && b.says("Join again"), "{:?}", b.said());
+     b.click("guest:again");
+     b.runs(&mut t);
+     assert!(b.duels().my_seat() == 1 && !b.says("Join again"), "{:?}", b.said());

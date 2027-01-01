@@ -626,3 +626,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     minutes and to the end, 24 threads and 17 files before anybody came and once all had gone. `evening.py` was not run after its start was moved, nor `bad-line.js`. Three small gaps in what it would notice, no stop:
     a host that tells *nobody* what was said passes (a word nobody heard is taken for one never said); none of the counts has a floor, so a look that never happens (no table held beside another, no seat asked for with both hands seen: it was one
     here) is as good as one that found nothing; and `rooms.py` asks for the friends' last line the moment they end, without waiting for the thread that reads it.
+84. `hunt/duel` laid anew, `d56910f04` (B1684 `22351db2e`, its sentence "The chain is resolved first."; every result carried is asked to read): yes. By `git range-diff` eight of the ten are as they were, `reader.rs`'s two stand whole by
+    themselves now, and nothing else moved. `de6a87f15` and what comes after `d56910f04` were not read.
+85. **The seams of the duel and the Lounge on the second tree** (`8f8cc7066` against `8a6c809e2`: `pages/duel`, `lounge`, `neue-guest`, `core/duel`, read as one difference). Found, beside one told by message:
+    1. *One thing said in two ways.* `usability` gave the host new words for the tab it closes ("You joined from another window, so this one was closed"); `r712`'s page, which closes itself for the same reason, kept the old. One constant
+       for both: `tests/one_word_for_another_tab.patch`, on `8f8cc7066`; `lounge_guest` 72 and `lounge_host` 62 pass with it.
+    2. *One test hand, several replays.* A duel that another takes the place of is kept as a replay (B172); *New hand* and *Previous hand* let one come back. A hand gone back to, played on by a move and left by *New hand* is kept again
+       each time: two here, of two and of three steps. Nothing is lost by it, but whoever practises fills the library. While the hands are held, the older one of the same duel could go as the longer is kept.
+    Looked at and sound: the cover with the first read of the files, with the keys, a reader, the palette and the test hands; the closed tab with the tries; the guest's reader with its table; one message's moves held one after the other, at
+    both tables; the time of a window with the page out of sight.
