@@ -48,6 +48,7 @@ These are built or drawn, and not in your app. They come after your week and aft
 
 **1. On the day, your phone opens on the event.** Between rounds a phone often closes an app. Today Neue then opens on the Builder, and your rounds are two taps away. On the day of your event
 it would open on *The day*. On every other day it opens as it does now. *Shall it?*
+Built already, and without a question: in a hall with no network the siding plan and its drill show the cards by name.
 *Picture: the three phones, now, ours, and the other way.*
 
 **2. A bye.** Today there is no way to write one down. As a 2–0 it counts as a real win in your odds. With *Bye* beside the results it counts as a win in your record, and in nothing else. It comes a little later

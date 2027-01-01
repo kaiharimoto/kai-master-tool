@@ -1094,5 +1094,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **1 January, 18:55 UTC.** **Yes** to hunt/pages' `f0eed20de4` (B1869, the phone put down with a full disk: my probe is a test of theirs; faults 29, guard 21, and with the copy at Stop taken out again the tests fail) and to the sentences of `03deca9eca`.
 
+**1 January, 19:20 UTC.** An evening on a tablet that lies on the table: `critic-a-a-tablet-on-the-table.md`. The keyboard never comes unasked but in *Advanced…*; one must, that two people at one screen see each other's hands unless they find a switch. **Yes** to r64b's `6473a66c16` by its words and to the drill by name (`r64b-hall/drill-by-name.png`).
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
