@@ -8,6 +8,9 @@
 //! The guide of a deck whose list came whole from `YGOPRODeck` waits for a second yes ([`Whole`]), whichever press it goes up by: they ask
 //! that their lists are not put up elsewhere. A yes is to that deck's list as it stood, and is asked for again once that changed.
 //!
+//! While a guide is up, or on its way, another repository or branch is not taken at once (B1651): it waits ([`Moves`]) until the person says
+//! what becomes of the page at the old place, for Neue would else forget a page that stays public.
+//!
 //! What may be up is always known for up, so that it can be taken down (B426): a guide is written down as it is sent and no
 //! sooner, one that will not come down is never forgotten, and one whose deck another device deleted is said (B678).
 
@@ -22,6 +25,7 @@ use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::guide_review::{self, Against};
 use neue_core::ai::report::reader_guide;
 use neue_core::ai::web::one_line;
+use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
 use neue_core::site::site_publish::{self, SiteState};
@@ -49,6 +53,8 @@ const FILES: [&[u8]; 5] = [
 
 const NO_TOKEN: &str =
     "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide).";
+/// How GitHub answers a write to a name that a repository had before.
+const MOVED: [i32; 4] = [301, 302, 307, 308];
 const UNREACHED: &str = "The site could not be reached: GitHub did not answer.";
 
 /// How the window reaches what a guide goes up with. A scene and a test that gives none reach nothing.
@@ -69,6 +75,17 @@ enum Told {
     /// The repository was read for the dialog opened as this many-th: the files in it that are not the app's, and why it could
     /// not be read.
     Foreign(u64, Vec<&'static str>, Option<String>),
+    /// The place named as this many-th is the old one under the name GitHub gives it now.
+    Renamed(u64),
+}
+
+/// Another place the person named while a guide is up at the one before.
+pub(crate) struct Moves {
+    /// Its repository.
+    pub repo: String,
+    /// Its branch.
+    pub branch: String,
+    turn: u64,
 }
 
 /// The deck whose guide the person is asked about.
@@ -137,6 +154,8 @@ pub struct Site {
     asking: Option<Asking>,
     /// The deck the person is asked about once more.
     came: Option<Came>,
+    /// The place that waits for the person's word on the guide at the old one.
+    moves: Option<Moves>,
     turns: u64,
     /// What is under way, in words.
     working: Option<&'static str>,
@@ -163,6 +182,7 @@ impl Held for Site {
             reach: None,
             asking: None,
             came: None,
+            moves: None,
             turns: 0,
             working: None,
             said: None,
@@ -251,7 +271,7 @@ impl Site {
         }
         // Said where the thread ends without a word.
         let last = Told::Ended("The guide could not be made.".into());
-        let Some(mut errand) = self.errand(app, last) else {
+        let Some(mut errand) = self.errand(app, Some(last)) else {
             self.said = Some(self.problem().unwrap_or(NO_TOKEN).to_string());
             return;
         };
@@ -264,8 +284,8 @@ impl Site {
         let _ = thread::Builder::new().name("the site".into()).spawn(run);
     }
 
-    /// What a thread is sent with, which tells `last` as it ends unless it is given other words; none where nothing can be put up.
-    fn errand(&self, app: &App, last: Told) -> Option<Errand> {
+    /// What a thread is sent with, which tells `last`, where there is one, as it ends unless it is given other words; none where nothing can be put up.
+    fn errand(&self, app: &App, last: Option<Told>) -> Option<Errand> {
         if self.problem().is_some() {
             return None;
         }
@@ -274,8 +294,21 @@ impl Site {
             state: self.state.clone(),
             token: self.secrets.as_ref()?.get(site_publish::TOKEN)?,
             http: self.reach.as_ref()?.github(),
-            end: Ends { tell, waker, last: Some(last) },
+            end: Ends { tell, waker, last },
         })
+    }
+
+    /// Asks GitHub whether the place that is named is the old one under another name, where there is a token to ask with.
+    fn looks(&self, app: &App, moves: &Moves) {
+        let same = moves.branch == self.state.branch && !kotlin::is_blank(&self.state.deck) && self.working.is_none();
+        let Some(mut errand) = same.then(|| self.errand(app, None)).flatten() else { return };
+        let (repo, turn) = (moves.repo.clone(), moves.turn);
+        let run = move || {
+            if errand.renamed_to(&repo) {
+                errand.end.with(Told::Renamed(turn));
+            }
+        };
+        let _ = thread::Builder::new().name("the site's name".into()).spawn(run);
     }
 
     fn publish(&mut self, app: &mut App, deck: &str) {
@@ -394,7 +427,25 @@ impl Site {
         }
         if self.working.is_none() {
             self.tell_orphan(app);
+            self.moves_on(app);
         }
+    }
+
+    /// The place that waited is taken, once nothing of the app's is up at the old one.
+    fn moves_on(&mut self, app: &mut App) {
+        if self.working.is_none()
+            && kotlin::is_blank(&self.state.deck)
+            && let Some(moves) = self.moves.take()
+        {
+            self.moves_to(app, moves);
+        }
+    }
+
+    /// Nothing that is known of one place is so of another, but the address of the same repository.
+    fn moves_to(&mut self, app: &mut App, Moves { repo, branch, .. }: Moves) {
+        let address = if repo == self.state.repo { self.state.address.clone() } else { String::new() };
+        self.save(app, SiteState { repo, branch, address, ..site_publish::read(None) });
+        self.refresh(app);
     }
 }
 
@@ -472,11 +523,37 @@ impl Errand {
             request.content_type = Some("application/json".into());
             request.body = says.into_bytes();
         }
-        self.http.send(&request).map_err(|_| UNREACHED.to_string())
+        let answer = self.http.send(&request).map_err(|_| UNREACHED.to_string())?;
+        // What is looked for is sent on by itself, and what is written is not. GitHub sends it on where a repository was given another name: to
+        // itself, and nowhere else does the token go.
+        let itself = format!("{}/", site_publish::API);
+        match answer.on.as_deref().filter(|on| MOVED.contains(&answer.status) && on.starts_with(&itself)) {
+            Some(on) if method == "PUT" => {
+                request.url = on.to_string();
+                self.http.send(&request).map_err(|_| UNREACHED.to_string())
+            }
+            _ => Ok(answer),
+        }
     }
 
     fn failure(&self, answer: &Answer) -> String {
         site_publish::failure(answer.status, &body(answer), &self.state)
+    }
+
+    /// What GitHub calls the repository `repo` whatever its name: one it had before leads to the same.
+    fn number(&self, repo: &str) -> Option<String> {
+        let mut request = Request::new("GET", format!("{}/repos/{repo}", site_publish::API));
+        request.headers = site_publish::headers(&self.token).into();
+        let answer = self.http.send(&request).ok().filter(|answer| answer.status == 200)?;
+        match json::parse_strict(&body(&answer)).ok()?.as_object()?.get("id")? {
+            Element::Primitive { content, .. } => Some(content.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether `repo` is the old place under another name.
+    fn renamed_to(&self, repo: &str) -> bool {
+        self.number(&self.state.repo).is_some_and(|was| self.number(repo) == Some(was))
     }
 
     /// Git's hash of the repository's `path`; none where there is no such file.
@@ -674,6 +751,17 @@ pub fn follow(app: &mut App) -> bool {
                         (asking.foreign, asking.foreign_problem) = (Some(foreign), problem);
                     }
                 }
+                Told::Renamed(turn) => {
+                    if site.working.is_none()
+                        && let Some(moves) = site.moves.take_if(|moves| moves.turn == turn)
+                    {
+                        let state = SiteState { repo: moves.repo, ..site.state.clone() };
+                        site.save(app, state);
+                        site.said = Some(
+                            "It is the same repository under its new name: your guide is still known there.".into(),
+                        );
+                    }
+                }
             }
         }
         any
@@ -700,7 +788,7 @@ pub fn ask(app: &mut App, deck: &str) {
             foreign_problem: None,
         });
         let last = Told::Foreign(turn, Vec::new(), Some("The repository could not be read.".into()));
-        let Some(mut errand) = site.errand(app, last) else { return };
+        let Some(mut errand) = site.errand(app, Some(last)) else { return };
         if let Some(asking) = &mut site.asking {
             asking.foreign = None;
         }
@@ -746,6 +834,8 @@ pub(crate) struct Shown<'a> {
     pub stands: Stands,
     /// Whether what is kept of it could not be read yet.
     pub unread: bool,
+    /// The place that waits for the person's word.
+    pub moves: Option<&'a Moves>,
 }
 
 /// Whether a guide is going up or coming down.
@@ -763,6 +853,7 @@ pub(crate) fn shown(app: &App) -> Option<Shown<'_>> {
         said: site.said.as_deref(),
         stands: site.stands,
         unread: site.unread,
+        moves: site.moves.as_ref(),
     })
 }
 
@@ -776,21 +867,59 @@ pub(crate) fn refresh(app: &mut App) {
     });
 }
 
-/// `setRepo(typed, branch)`: another repository forgets what was up on the last one.
+/// `setRepo(typed, branch)`: another place, which forgets what was up on the last one; while a guide is up there, or on its way, it waits for
+/// the person's word ([`Moves`]), and a name that is none is not taken. Kotlin forgets it at once.
 pub(crate) fn set_repo(app: &mut App, typed: &str, branch: &str) {
     let repo = site_publish::repo_of(typed).to_string();
     let branch = if kotlin::is_blank(branch) { "main" } else { kotlin::trim(branch) }.to_string();
     app.with(|site: &mut Site, app| {
         if !site.known(app) {
-            app.note_lasting(UNREAD, 10_000);
+            app.note(UNREAD);
             return;
         }
         if (&repo, &branch) == (&site.state.repo, &site.state.branch) {
             return;
         }
-        let was = if repo == site.state.repo { site.state.clone() } else { site_publish::read(None) };
-        site.save(app, SiteState { repo, branch, ..was });
-        site.refresh(app);
+        // GitHub takes a name in large and small letters for the same one.
+        if branch == site.state.branch && repo.eq_ignore_ascii_case(&site.state.repo) {
+            let state = SiteState { repo, ..site.state.clone() };
+            site.save(app, state);
+            return;
+        }
+        let waits = site.working.is_some() || !kotlin::is_blank(&site.state.deck);
+        if waits && site_publish::repo_problem(&repo).or_else(|| site_publish::branch_problem(&branch)).is_some() {
+            return;
+        }
+        site.turns += 1;
+        let moves = Moves { repo, branch, turn: site.turns };
+        if !waits {
+            site.moves = None;
+            return site.moves_to(app, moves);
+        }
+        site.looks(app, &moves);
+        site.moves = Some(moves);
+    });
+}
+
+/// The place that waits is let go of, and the old one stays.
+pub(crate) fn stays(app: &mut App) {
+    app.with(|site: &mut Site, _| site.moves = None);
+}
+
+/// The person leaves the page where it is, and it is no longer Neue's: the place that waited is taken.
+pub(crate) fn leaves_it(app: &mut App) {
+    app.with(|site: &mut Site, app| {
+        if site.working.is_some() {
+            return;
+        }
+        let Some(moves) = site.moves.take() else { return };
+        let (title, at) = (site.state.title.clone(), site_publish::shown_at(&site.state));
+        site.moves_to(app, moves);
+        let words = format!(
+            "\u{201c}{title}\u{201d} stays public at {at}. Neue no longer knows of it: take it down on GitHub."
+        );
+        site.said = Some(words.clone());
+        app.note(words);
     });
 }
 
