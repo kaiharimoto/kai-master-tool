@@ -20,7 +20,9 @@ use crate::shell::App;
 /// `SAID`: the lobby's and a room's words kept on screen.
 const SAID: usize = 200;
 /// `afterDuel`: what comes after a room's duel has ended.
-const AFTER: &str = "End it in the room's page (Lobby) to play again.";
+pub(crate) const AFTER: &str = "End it in the room's page (Lobby) to play again.";
+/// The same between two games of a match, for who plays it.
+const SIDE: &str = "Side your deck in the lobby for the next game.";
 
 /// `LoungeClient`.
 #[derive(Debug, Default)]
@@ -155,7 +157,10 @@ impl Client {
                 }
                 self.room_is(duels);
             }
-            LoungeWire::Siding(w) => self.siding = Some(w),
+            LoungeWire::Siding(w) => {
+                self.siding = Some(w);
+                self.room_is(duels);
+            }
             LoungeWire::Checked(w) => {
                 self.rules.clone_from(&w.rules);
                 self.checked = Some(w);
@@ -234,7 +239,8 @@ impl Client {
         });
         let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
         // Its End is the players' to press, not who watches'.
-        let after = (!in_match && !duels.watching()).then_some(AFTER);
+        let after = if in_match { self.siding.is_some().then_some(SIDE) } else { Some(AFTER) };
+        let after = after.filter(|_| !duels.watching());
         duels.room_is(&room.name, said, after, self.asks_first(), absent);
     }
 

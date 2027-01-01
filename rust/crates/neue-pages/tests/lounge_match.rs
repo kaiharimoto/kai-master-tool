@@ -238,7 +238,9 @@ impl Host {
         self.until("siding", |c| c.room().is_some_and(neue_core::duel::lounge::rooms::Room::siding));
         let hers = |w| if let LoungeWire::Siding(s) = w { Some(s) } else { None };
         let hers = self.mira.told().0.into_iter().rev().find_map(hers).expect("she is asked to side");
-        self.opens_the_lobby();
+        assert!(self.t.window.says("Side your deck in the lobby for the next game."), "{:?}", self.t.window.said());
+        self.t.click("duel:over:lobby");
+        self.ticks();
         self.comes_to_all("between two games");
         self.presses("lounge:pile:0:0");
         self.presses("lounge:pile:2:0");

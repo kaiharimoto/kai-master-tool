@@ -1922,6 +1922,55 @@ fn a_second_press_on_another_deck_asks_about_that_one() {
 
 /// A phone on its side in a browser, whose own bars leave 340 dp, and what its keyboard takes of that, in pixels.
 const LYING: (Form, (i32, i32), f32) = (Form::Phone { tall: false }, (1680, 680), 2.0);
+
+/// What is called `name` in the lobby brought into sight by a finger, and tapped.
+fn taps(b: &mut Browser, name: &str) {
+    let list = |b: &Browser| b.hands.page.whole("scroll:lobby").expect("the lobby");
+    for turn in 0..90 {
+        let (of, at) = (list(b), b.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}: {:?}", b.said())));
+        if turn >= 8 && at[1] >= of[1] && at[3] <= of[3] && at[3] - at[1] > 8.0 {
+            b.hands.tap((f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3])));
+            b.hands.clock += 1_000;
+            b.hands.lay_out();
+            return;
+        }
+        let (x, y) = (f32::midpoint(of[0], of[2]), f32::midpoint(of[1], of[3]));
+        b.hands.drag((x, y), (x, y + if turn < 8 { 200.0 } else { -60.0 }), 12);
+        b.hands.wait(1_000);
+        b.hands.lay_out();
+    }
+    panic!("no finger comes to {name}");
+}
+
+/// Between two games everything of the board is come to by a finger on a phone lying down, which is shorter than the board by far: the
+/// Side Deck, who goes first, *Ready*, and what stands under it (B1829).
+#[test]
+fn a_match_is_sided_by_a_finger_on_a_phone_lying_down() {
+    let (mut t, _door, mut b, ash) = seated(LYING, 3);
+    taps(&mut b, "lounge:ready:0");
+    b.runs(&mut t);
+    roll(&mut t, &mut b, &ash);
+    intent(&ash, DuelAction::Concede(Concede { seat: 0 }));
+    b.runs(&mut t);
+    let begun = std::time::Instant::now();
+    while !b.has("lounge:side:done") {
+        assert!(begun.elapsed().as_secs() < 40, "{:?}", b.said());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        b.runs(&mut t);
+    }
+    taps(&mut b, "lounge:pile:0:39");
+    taps(&mut b, "lounge:pile:2:0");
+    assert!(b.says("1 out \u{b7} 1 in"), "{:?}", b.said());
+    taps(&mut b, "lounge:line");
+    b.types("ready soon");
+    b.enters();
+    taps(&mut b, "lounge:side:done");
+    b.runs(&mut t);
+    assert!(!b.has("lounge:side:done") && b.says("ready soon"), "{:?}", b.said());
+    taps(&mut b, "lounge:end");
+    b.runs(&mut t);
+    assert!(b.client().room().is_some_and(|room| !room.playing && !room.siding()), "{:?}", b.said());
+}
 const KEYBOARD: i32 = 420;
 
 /// On its side the keyboard lay over the passcode and the name, whole (B1105).

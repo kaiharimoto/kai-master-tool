@@ -22,6 +22,7 @@ use super::net_games;
 use super::own_match;
 use super::table::{View, line_of};
 use crate::faces::{self, Shown};
+use crate::lounge::client;
 use crate::shell::App;
 
 /// The inspector's least art, dp: big enough to know the card, small enough that its text needs no scrolling.
@@ -335,7 +336,9 @@ pub(super) fn over_bar(
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
     let after = match &duels.net.room {
         // At the desk the lobby is a window, and a press away.
-        Some(room) if !app.guest => room.after().map(|_| "End it in the lobby to play again."),
+        Some(room) if !app.guest => {
+            room.after().map(|after| if after == client::AFTER { "End it in the lobby to play again." } else { after })
+        }
         Some(room) => room.after(),
         // A room says its own; neither is offered to who watches a match of Ai's.
         None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
