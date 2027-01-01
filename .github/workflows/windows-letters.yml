@@ -15,12 +15,17 @@ on:
       - 'tools/rewrite/as-somebody.ps1'
       - 'tools/rewrite/letters-walk.ps1'
   workflow_dispatch:
+    inputs:
+      share:
+        description: Two computers with one data folder on a network drive, and nothing else
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-letters-${{ github.ref }}
+  group: windows-letters-${{ github.ref }}${{ inputs.share && '-share' || '' }}
   cancel-in-progress: true
 
 env:
@@ -33,6 +38,7 @@ env:
 jobs:
   preview:
     name: The preview's installers
+    if: ${{ !inputs.share }}
     # WiX v3 is on the 2022 image.
     runs-on: windows-2022
     timeout-minutes: 90
@@ -77,6 +83,7 @@ jobs:
 
   app:
     name: The app's installer
+    if: ${{ !inputs.share }}
     runs-on: windows-2022
     timeout-minutes: 90
     defaults:
@@ -111,6 +118,7 @@ jobs:
 
   kotlin:
     name: The Kotlin app's newest installer and its scripts
+    if: ${{ !inputs.share }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -139,6 +147,7 @@ jobs:
 
   walk:
     name: ${{ matrix.what }}, ${{ matrix.called }}
+    if: ${{ !inputs.share }}
     needs: [preview, app, kotlin]
     strategy:
       fail-fast: false
@@ -191,3 +200,42 @@ jobs:
           path: ${{ runner.temp }}/walked
           if-no-files-found: ignore
           retention-days: 7
+
+  # B1601, by hand alone: each computer is a program of its own, the share is the machine's own, made and
+  # taken down by the script. No secret, no account, nothing published. From rust-work/r68a at one commit.
+  share:
+    name: Two computers, one folder on a network drive
+    if: ${{ inputs.share }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      PYTHONUTF8: '1'
+      NEUE_THROWAWAY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fed5cd36d6b9bb5158096919811b25a405cdfb40
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+      - name: One kept out, one cut, each cut, and one that slept
+        run: |
+          set -o pipefail
+          python -I tools/rewrite/two-on-a-share.py | tee said.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: two-on-a-share
+          path: said.txt
+          if-no-files-found: ignore
+          retention-days: 30
