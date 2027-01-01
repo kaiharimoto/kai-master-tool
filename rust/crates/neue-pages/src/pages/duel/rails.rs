@@ -15,6 +15,7 @@ use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotli
 use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
+use super::around;
 use super::chrome::{action, chip, glyph, key_of, over, over_words};
 use super::duels::{Aim, Duels};
 use super::marks;
@@ -28,6 +29,9 @@ use crate::shell::App;
 const LEAST_ART: f32 = 150.0;
 /// The bands over the table's top edge stand this far down.
 pub(super) const BAND_TOP: f32 = 4.0;
+
+/// What somebody new to it does not know of the table: nothing happens by itself.
+pub(super) const YOU_MOVE: &str = "You move the cards yourself. Neue keeps the zones and the count, not the effects.";
 
 /// What is pressed beside the table.
 /// `NeueTable.afterDuel`.
@@ -53,9 +57,13 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let high = |keys| measure(keys, Constraints::up_to(width, INFINITY)).bounds.height;
     let keys_high = keys.as_ref().map_or(0, high);
     let room = tall.map(|t| t - keys_high - 2 * pad);
-    let inside = match read {
-        Some(inst) => card(v, inst, width - 2 * pad, room),
-        None => vec![kit.section("The card"), kit.words(hand_words::read(kit.touch), false, true)],
+    let inside = if let Some(inst) = read {
+        card(v, inst, width - 2 * pad, room)
+    } else {
+        // In a drawer it stands over the table already.
+        let first = (tall.is_some() && around::to_be_moved(v.app, v.duels)).then(|| kit.words(YOU_MOVE, false, false));
+        let how = [kit.section("The card"), kit.words(hand_words::read(kit.touch), false, true)];
+        first.into_iter().chain(how).collect()
     };
     let body = Node::column(gap, Bias::START, inside)
         .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(pad, pad, pad, pad)]);

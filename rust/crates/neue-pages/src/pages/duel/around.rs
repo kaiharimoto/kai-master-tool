@@ -2,6 +2,8 @@
 //! the window is narrow, the other seat's ask and the duel's end over its top edge, the opening roll, and the page before
 //! there is a duel.
 
+use neue_core::duel::action::DuelAction;
+use neue_core::duel::log::DuelEntry;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::text::{hand_words, words};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -41,6 +43,8 @@ const PANEL_ROOM: f32 = 170.0;
 const PANEL_Z: f32 = super::dice::DICE_Z - 1.0;
 /// How near the table's edge the panel may stand, dp.
 const EDGE: f32 = 4.0;
+/// Where the words of the rows over the table begin, dp.
+const IN_LINE: f32 = 12.0;
 /// The log in a drawer, dp.
 const LOG_DRAWER: f32 = 480.0;
 
@@ -110,6 +114,41 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     out
 }
 
+/// Whether who moves the cards is still to be said (IMPROVEMENTS 111): at a person's own table for one, as it was dealt, until a card of it
+/// is moved, and again where that is undone. Not where written effects play themselves, for there it is not so.
+pub(super) fn to_be_moved(app: &App, duels: &Duels) -> bool {
+    let own = duels.replay.is_none() && duels.origin.is_none() && !duels.networked() && !duels.looks_on();
+    let moved = |e: &DuelEntry| matches!(e.action, DuelAction::Move(_) | DuelAction::Token(_));
+    let game = duels.game.as_ref().filter(|_| own && !app.settings().duel.auto_effects);
+    game.is_some_and(|g| g.header.solo && g.header.start.is_none() && !g.played().iter().any(moved))
+}
+
+/// What is said first beside a table for one, where no card is read beside it: over the table, or else before its first row, where that row
+/// begins further in than the others. None where the words have room in neither.
+fn said_first(v: &View<'_>) -> Option<((i32, i32), Node)> {
+    let (kit, l) = (v.kit, v.layout());
+    let least = |of: &mut dyn Iterator<Item = f32>| of.fold(f32::INFINITY, f32::min);
+    let top = least(&mut l.spots.iter().map(|(_, slot)| slot.top));
+    let under = least(&mut l.spots.iter().map(|(_, slot)| slot.top).filter(|t| *t > top));
+    let first = least(&mut l.spots.iter().filter(|(_, slot)| slot.top <= top).map(|(_, slot)| slot.left));
+    let (edge, high) = (IN_LINE, top - rails::BAND_TOP);
+    let over = Slot { left: edge, top: rails::BAND_TOP, width: l.width - 2.0 * edge, height: high };
+    let left = l.field.left.max(edge);
+    let before = Slot { left, top, width: first - left - 2.0 * EDGE, height: under - top };
+    let rooms = [over, before].into_iter().filter(|room| room.width > 0.0 && room.height.is_finite());
+    // Large letters give way where there is little room, down to their own size, as they do over an empty part of a deck.
+    let own = kit.text_scale.max(1.0);
+    let sizes = (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0);
+    sizes.flat_map(|scale| rooms.clone().map(move |room| (scale, room))).find_map(|(scale, room)| {
+        let wide = kit.px(room.width);
+        let said = kit.clone().with_text(scale).words(rails::YOU_MOVE, false, false);
+        let said = said.outside(vec![Modifier::Width(wide)]);
+        let most = neue_kit::layout::Constraints::up_to(wide, INFINITY);
+        let high = neue_kit::layout::measure(&said, most).bounds.height;
+        (high <= kit.px(room.height)).then(|| ((kit.px(room.left), kit.px(room.top)), said))
+    })
+}
+
 /// What the table waits on, over its top edge.
 fn waited_for(v: &View<'_>, height: i32, out: &mut Vec<((i32, i32), Node)>) {
     let (kit, l) = (v.kit, v.layout());
@@ -129,6 +168,9 @@ fn waited_for(v: &View<'_>, height: i32, out: &mut Vec<((i32, i32), Node)>) {
     }
     // Upright on a phone a card's moves come as high as these words, and the first of them is the way to read it.
     let moves = v.layout().drawers && v.duels.verbs_shown() && v.duels.inspected.is_some();
+    if l.inspector.is_none() && !moves && to_be_moved(v.app, v.duels) {
+        out.extend(said_first(v));
+    }
     let end = v.duels.ended_here().or_else(|| duel_results::ending(v.state()));
     if let Some(end) = end.filter(|_| !moves) {
         out.push((at, rails::over_bar(kit, (v.duels, v.app), v.state(), end, (across, height))));
