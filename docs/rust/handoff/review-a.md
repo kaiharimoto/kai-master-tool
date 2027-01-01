@@ -231,7 +231,9 @@ the deck changed while a lesson is kept.
    - **Settings, webs, Prep and the tablet's settings with words of a newer app in them** (B1531): backed up, synced, and put back on the same device, the words are still there. Put back on another device they are in the tablet's
      settings alone, for this version writes the other three as it reads them. It matters only to somebody who goes from a newer version to an older one and to another computer at once; Kotlin does the same.
    - My play changed no web by hand on such a device: its window had read its webs before. `what_a_newer_app_left_here_stops_no_sync_and_stays` asks that.
-   **Next**: r67c's joins on the second tree, and what comes after 8bdc5d1d3a.
+   **kai's week, the two check files** (boxes 10 to 15): the lead's e02d8ff016 and a4407f2086 (box 10 takes its earlier copy and both files away first, box 11 its program): yes, by reading; Windows runs the boxes. rel-installs' reader of the
+   two files, 4d45162f47: **not yet**. It says yes to a copy that broke off halfway, as both checks of 1.90.3 do: it is to tell how many files were counted, and its rows are to say boxes 10, 13 and 14.
+   **Next**: rel-installs' mended reader (`tools/release/read-week.py`), which comes before all else; r67c's joins on the second tree, and what comes after 8bdc5d1d3a.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
