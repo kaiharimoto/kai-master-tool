@@ -14,8 +14,9 @@ use neue_core::search::card_index::CardIndex;
 use neue_host::builder;
 use neue_host::pool::{Ended, Steps};
 use neue_pages::offline::Job;
-use neue_profile::DataRoot;
 use neue_store::pool::PoolSource;
+
+use crate::folder;
 
 /// What the pool's thread tells the window.
 #[derive(Debug, Clone)]
@@ -58,14 +59,14 @@ fn now() -> i64 {
 
 /// Whether the pool in the preview's folder is current.
 fn check() -> Option<PoolCheck> {
-    let connection = neue_store::open(&DataRoot::open().ok()?).ok()?;
+    let connection = neue_store::open(&folder::own().ok()?).ok()?;
     neue_store::pool::check(&connection, &Ygoprodeck, now()).ok()
 }
 
 /// Brings the pool up to date in the preview's folder, telling `tell` each step that moves the bar and how it ended.
 /// `asked`: the person did, so it is fetched however young it is.
 fn update(asked: bool, tell: &mut dyn FnMut(PoolEvent)) -> (Ended, Option<Arc<CardIndex>>) {
-    let root = match DataRoot::open() {
+    let root = match folder::own() {
         Ok(root) => root,
         Err(why) => return (Ended::failed(format!("The data folder cannot be used: {why}")), None),
     };

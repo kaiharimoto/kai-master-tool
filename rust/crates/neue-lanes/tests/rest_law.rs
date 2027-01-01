@@ -181,9 +181,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-host/src/session_end.rs", 1, "once, for Windows to answer how its session ended, or five seconds"),
     (
         "neue-host/src/share.rs",
-        1,
+        2,
         "twenty seconds between two questions to the server of a data folder on a share, five while it is away, and until the window goes; \
-         a folder on the computer's own disk has no such thread",
+         a folder on the computer's own disk has no such thread; and once at the close, two seconds at the most, for the folder to say so",
     ),
     (
         "neue-net/src/browser/mod.rs",
@@ -383,6 +383,12 @@ const WAITS: &[&str] = &[
 /// The files that ask the window for a frame, that send its loop an event, and that wake it for a page: how many times, and
 /// what for.
 const ASKS: &[(&str, &str, usize, &str)] = &[
+    (
+        "request_redraw(",
+        "neue-app/src/asks.rs",
+        1,
+        "the window of a question at a start, when the keys went to another answer",
+    ),
     ("request_redraw(", "neue-app/src/beside.rs", 1, "the slides' own window, when something on it changed"),
     (
         "request_redraw(",
@@ -404,6 +410,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "the pool, a picture, a dialog, a minute, a stop, a wake, the match's own, the Mac's menu, a second start",
     ),
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
+    ("set_control_flow(", "neue-app/src/asks.rs", 1, "the window of a question at a start: until somebody answers"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
     (
         "set_control_flow(",

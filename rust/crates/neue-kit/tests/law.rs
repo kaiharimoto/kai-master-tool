@@ -198,6 +198,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-app/src/soak.rs", &["no fills but the grounds", "no colour but the tokens"]),
     // The page over the first start's copy, before there is a shell to lay a ground: its own paper, and the kit's words on it.
     ("../neue-host/src/waiting.rs", &["no fills but the grounds"]),
+    // And the question a start may have to ask there, which stands in a window of the same kind.
+    ("../neue-host/src/question.rs", &["no fills but the grounds"]),
 ];
 
 /// What draws the crash report.

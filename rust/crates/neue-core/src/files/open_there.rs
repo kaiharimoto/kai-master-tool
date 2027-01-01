@@ -154,6 +154,12 @@ pub fn stands_still(theirs: &OpenThere, here: Here) -> String {
     )
 }
 
+/// What stands over that question.
+#[must_use]
+pub fn is_still_open(theirs: &OpenThere) -> String {
+    format!("Is Neue still open on {}?", theirs.called())
+}
+
 /// The answer that stands ready.
 pub const STAYS: &str = "Do not open";
 /// The other one.
@@ -182,6 +188,35 @@ pub fn no_copy(why: &str) -> String {
         "Your data is on a network drive, and Neue keeps a copy of it on this computer before it opens there. That copy could not be \
          made, so Neue did not open. Nothing was changed. It says: {why}"
     )
+}
+
+/// This computer's own file could not be written there.
+#[must_use]
+pub fn no_file(why: &str) -> String {
+    format!(
+        "Neue could not write in its folder on the network drive, so it did not open. Nothing of yours was changed. It says: {why}"
+    )
+}
+
+/// What the window says while the copy on this computer is made.
+#[must_use]
+pub fn copies() -> [String; 3] {
+    [
+        "Making a copy of your data on this computer",
+        "Your data is on a network drive, so Neue keeps a copy of it here before it opens.",
+        "Nothing of yours is changed meanwhile. Close this window to stop.",
+    ]
+    .map(str::to_string)
+}
+
+/// What it says while another computer's file is watched.
+#[must_use]
+pub fn watches(theirs: &OpenThere) -> [String; 3] {
+    [
+        format!("Seeing whether Neue is still open on {}", theirs.called()),
+        "It was left open there with this same folder on your network drive. This takes a minute.".to_string(),
+        "Nothing of yours is changed meanwhile. Close this window to stop.".to_string(),
+    ]
 }
 
 /// A moment as it stands in the name of a copy on this computer: `20270103-141000`.

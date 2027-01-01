@@ -25,6 +25,8 @@ use neue_pages::faces;
 use neue_profile::DataRoot;
 use skia_safe::Image;
 
+use crate::folder;
+
 /// How many pictures are asked for at once (`ArtLibrary.WORKERS`).
 pub const WORKERS: usize = 4;
 
@@ -73,7 +75,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Pictures {
     /// The threads started, each telling its own copy of `tell` what it fetched, from its own thread.
     pub fn start(tell: impl Fn(PictureEvent) + Send + Clone + 'static) -> Self {
-        let root = DataRoot::open().map_err(|why| eprintln!("{NAME}: pictures are fetched and not kept: {why}")).ok();
+        let root = folder::own().map_err(|why| eprintln!("{NAME}: pictures are fetched and not kept: {why}")).ok();
         let shared = Arc::new(Shared {
             queue: Mutex::new(Queue::default()),
             ready: Condvar::new(),

@@ -528,6 +528,12 @@ pub(crate) fn word_left(root: &DataRoot) -> Option<String> {
     String::from_utf8(root.read(MARKER).ok()?).ok()
 }
 
+/// `words` said as the window comes, after any that are left already.
+pub(crate) fn add_word(root: &DataRoot, words: &str) {
+    let before = word_left(root).map(|before| format!("{before} ")).unwrap_or_default();
+    leave_word(root, &format!("{before}{words}"));
+}
+
 /// `words` left for the next start.
 pub(crate) fn leave_word(root: &DataRoot, words: &str) {
     let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));

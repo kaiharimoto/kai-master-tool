@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use neue_core::files::open_there::OpenThere;
 use neue_pages::shell::Waker;
 use neue_profile::DataRoot;
 use neue_profile::lock::Hold;
@@ -46,7 +47,12 @@ enum Asks {
     Now,
     /// What it brought was taken: `DataRoot` is the folder from now on.
     Taken(Box<DataRoot>),
+    /// The app closes, all that could be kept is, and it is to be said there; then this is told.
+    Closes(Sender<()>),
 }
+
+/// How long a close waits for the folder to say that it is closed there. Where it does not, another computer asks its person.
+const CLOSES: Duration = Duration::from_secs(2);
 
 /// The folder held for this app, and the thread that looks after it, which ends with this.
 pub struct Seat {
@@ -60,6 +66,8 @@ pub struct Seat {
 
 struct Beat {
     root: DataRoot,
+    /// What the folder says of this computer.
+    mine: OpenThere,
     version: String,
     hold: Arc<Mutex<Option<Hold>>>,
     seen: Arc<Mutex<Option<Print>>>,
@@ -73,6 +81,12 @@ impl Beat {
         loop {
             let wait = if self.root.line_is_cut() && !brought { every.back } else { every.beat };
             match asks.recv_timeout(wait) {
+                Ok(Asks::Closes(told)) => {
+                    self.mine.closed = true;
+                    self.says();
+                    let _ = told.send(());
+                    return;
+                }
                 Ok(Asks::Taken(root)) => {
                     (self.root, brought) = (*root, false);
                     continue;
@@ -86,6 +100,7 @@ impl Beat {
             }
             let known = self.root.line_is_cut();
             if self.root.line_stands().is_ok() {
+                self.says();
                 continue;
             }
             if !known {
@@ -100,6 +115,13 @@ impl Beat {
             }
             waker.wake();
         }
+    }
+
+    /// The folder told that Neue is open here now. One it does not take stands for a closed one after three of them, and a line that is cut is
+    /// found by the next beat.
+    fn says(&mut self) {
+        self.mine.renewed = crate::log::now();
+        let _ = neue_store::share::renews(&self.root, &self.mine);
     }
 
     /// The way back, once: none where the share is away still.
@@ -126,6 +148,10 @@ impl Beat {
         neue_store::start::came_back(&now, &self.version).ok()?;
         let library = Box::new(neue_store::again(&now)?);
         *seat = Some(anew);
+        // A new opening: nobody was shut out between the last beat and this.
+        self.mine.opened = crate::log::now();
+        self.mine.renewed = self.mine.opened;
+        let _ = neue_store::share::renews(&now, &self.mine);
         if same {
             self.root.nobody_was_here();
         } else {
@@ -136,16 +162,23 @@ impl Beat {
 }
 
 impl Seat {
-    /// The line to `root`, which `hold` holds, looked after from now on.
+    /// The line to `root`, which `hold` holds and which says `mine` of this computer, looked after from now on.
     ///
     /// # Errors
     ///
     /// The thread did not start.
-    pub fn begin(root: &DataRoot, version: &str, hold: Hold, waker: Waker, every: Every) -> Result<Self, String> {
+    pub fn begin(
+        root: &DataRoot,
+        version: &str,
+        (hold, mine): (Hold, OpenThere),
+        waker: Waker,
+        every: Every,
+    ) -> Result<Self, String> {
         let (hold, seen) = (Arc::new(Mutex::new(Some(hold))), Arc::new(Mutex::new(None)));
         let ((asks, asked), (to, heard)) = (channel(), channel());
         let beat = Beat {
             root: root.clone(),
+            mine,
             version: version.to_string(),
             hold: Arc::clone(&hold),
             seen: Arc::clone(&seen),
@@ -168,19 +201,28 @@ impl Seat {
 }
 
 impl Host {
-    /// The data folder, which lies on a share, held by `hold` for as long as this window is there.
+    /// The data folder, which lies on a share and says `mine` of this computer, held by `hold` for as long as this window is there.
     ///
     /// # Errors
     ///
     /// Nobody could be found to look after it: nothing may be written then.
-    pub fn sits_on_a_share(&mut self, hold: Hold, every: Every) -> Result<(), String> {
+    pub fn sits_on_a_share(&mut self, hold: Hold, mine: OpenThere, every: Every) -> Result<(), String> {
         let Some(root) = self.app.folder.clone().filter(DataRoot::on_a_share) else { return Ok(()) };
-        let seat = Seat::begin(&root, &self.app.version, hold, self.app.waker.clone(), every)?;
+        let seat = Seat::begin(&root, &self.app.version, (hold, mine), self.app.waker.clone(), every)?;
         if let Some(seen) = &self.seen {
             seat.saw(seen.print);
         }
         self.seat = Some(seat);
         Ok(())
+    }
+
+    /// The folder told that Neue is closed here, once all there is to keep is kept. It is held all the same until this window has gone.
+    pub fn leaves_the_share(&self) {
+        let Some(seat) = &self.seat else { return };
+        let (told, heard) = channel();
+        if seat.asks.send(Asks::Closes(told)).is_ok() {
+            let _ = heard.recv_timeout(CLOSES);
+        }
     }
 
     /// What the thread found, taken.

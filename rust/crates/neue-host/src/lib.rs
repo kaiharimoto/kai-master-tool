@@ -41,6 +41,7 @@ pub mod log;
 pub mod notices;
 pub mod panics;
 pub mod pool;
+pub mod question;
 #[cfg(test)]
 #[path = "../../neue-sound/tests/common/quick.rs"]
 mod quick;
@@ -48,6 +49,7 @@ pub mod reader;
 pub mod seed;
 pub mod session_end;
 pub mod share;
+pub mod share_opens;
 pub mod system;
 pub mod waiting;
 
