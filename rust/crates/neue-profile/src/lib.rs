@@ -1788,7 +1788,8 @@ impl DataRoot {
         self.line.as_ref().map_or(Ok(()), |line| line.asked(self, when))
     }
 
-    /// Whether another computer had the folder since this root, or the one it is a clone of, was made: nothing is written by it any more.
+    /// Whether another computer had the folder since this root, or the one it is a clone of, was made, or nobody has looked yet: nothing is
+    /// written by it.
     #[must_use]
     pub fn another_was_here(&self) -> bool {
         self.line.as_ref().is_some_and(line::Line::is_past)
@@ -1833,11 +1834,26 @@ impl DataRoot {
         Self::taken_over(real, others, &[])
     }
 
-    /// Another app was here, by a sign of its own that [`line::OPEN`] does not have: whoever began before writes no more.
-    pub fn another_came(&self) {
+    /// The folder was held anew, and whoever has it looked and found that no other app was here meanwhile: what began before goes on writing.
+    /// Until this is said it is shut out, as it is for good where [`line::OPEN`] shows that another was here.
+    pub fn nobody_was_here(&self) {
         if let Some(line) = &self.line {
-            line.moves_on();
+            line.nobody_was_here();
         }
+    }
+
+    /// The same where another app was here: what began before writes no more.
+    pub fn somebody_was_here(&self) {
+        if let Some(line) = &self.line {
+            line.somebody_was_here();
+        }
+    }
+
+    /// The same folder for what only adds to a file of its own and goes by nothing it has read, as the log does: it goes on though another
+    /// computer was here.
+    #[must_use]
+    pub fn for_what_only_adds(&self) -> Self {
+        Self { line: self.line.as_ref().map(line::Line::of_any_turn), ..self.clone() }
     }
 
     /// The same folder for whoever begins now, as it stands: for the window alone, once it has read anew what it had read.

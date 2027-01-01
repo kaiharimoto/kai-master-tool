@@ -117,8 +117,63 @@ fn a_line_that_was_cut_shuts_every_door_until_the_folder_is_held_anew() {
     }
     assert_eq!(share.root.read("a.json").expect("what is there is read"), b"a");
     share.holds();
+    // Held, and nobody has looked yet.
+    for (name, refuses) in DOORS {
+        assert!(refuses(&share.root), "{name}, before anybody looked");
+        assert_eq!(all(&share.at()), before, "{name}");
+    }
+    share.root.nobody_was_here();
     assert!(!share.root.another_was_here());
     share.root.write("a.json", b"new").expect("the one way back");
+}
+
+/// A way back that comes to nothing, as where the share goes again: who waited waits, and goes on once one succeeds.
+#[test]
+fn who_waits_goes_on_after_a_way_back_that_failed_halfway() {
+    let mut share = Share::new();
+    let before = share.root.clone();
+    for _ in 0..3 {
+        share.cut();
+        share.holds();
+        let looks = share.root.renewed();
+        looks.write("a.json", b"looked").expect("who looks may write");
+        assert!(cut(&before.write("a.json", b"old")));
+    }
+    let looked = share.root.renewed();
+    share.root.nobody_was_here();
+    for one in [&before, &looked] {
+        one.write("a.json", b"on").expect("both go on");
+    }
+}
+
+/// Another was here by a sign that only the looking found. The line is cut once more: whoever looks then finds nobody, and that is no word of
+/// the time before.
+#[test]
+fn who_was_shut_out_is_not_let_in_by_the_next_way_back() {
+    let mut share = Share::new();
+    let old = share.root.clone();
+    share.cut();
+    share.holds();
+    share.root.somebody_was_here();
+    let now = share.root.renewed();
+    share.cut();
+    share.holds();
+    now.nobody_was_here();
+    now.write("a.json", b"new").expect("it goes on");
+    assert!(cut(&old.write("a.json", b"old")) && old.another_was_here());
+}
+
+/// What only adds goes on whoever was here, as long as the line stands.
+#[test]
+fn the_log_goes_on_in_any_turn() {
+    let mut share = Share::new();
+    let log = share.root.for_what_only_adds();
+    share.cut();
+    assert!(cut(&log.append("log", b"lost\n")));
+    share.another_writes("desk.json", "closed");
+    share.holds();
+    log.append("log", b"closed\n").expect("its last line");
+    assert!(cut(&share.root.append("log", b"old\n")));
 }
 
 /// The list above has every door there is: whatever in the source makes, moves, changes or removes a file.
@@ -214,13 +269,16 @@ fn the_server_is_asked_before_each_file_has_its_place_and_else_once_a_second() {
 #[test]
 fn whoever_began_before_another_was_here_is_shut_out_for_good() {
     let mut share = Share::new();
+    let at_first = share.root.clone();
     share.another_writes("desk.json", "closed");
     share.holds();
-    let (at_work, before) = (share.root.renewed(), share.root.clone());
+    let (at_work, before) = (share.root.renewed(), at_first);
     at_work.write("a.json", b"a").expect("it stands");
     share.cut();
     share.another_writes("desk.json", "opened, and closed again");
     share.holds();
+    // Whatever whoever looked may say: the folder itself has it.
+    share.root.nobody_was_here();
     for old in [&at_work, &before, &share.root, &at_work.clone()] {
         assert!(old.another_was_here() && cut(&old.write("a.json", b"old")));
     }

@@ -5,6 +5,8 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use neue_core::model::card::CardId;
@@ -159,6 +161,55 @@ fn another_computers_work_stands_and_neue_opens_again() {
         let word = fs::read_to_string(desk.data().join("operator/guard-restart.txt")).expect("left for the next start");
         assert!(word.contains("somewhere else meanwhile") && word.contains("opened again"), "{word}");
     }
+}
+
+/// Critic A's: what ran before the cut and tries without rest lays nothing over the other app's work, not even in the moment between the
+/// folder held anew and the look at who was there.
+#[test]
+fn what_ran_before_the_cut_finds_no_moment_to_write_in() {
+    for _ in 0..10 {
+        let mut desk = Desk::new(Every { beat: NEVER, back: SOON });
+        desk.root.write("a.json", b"before").expect("written");
+        let (old, over) = (desk.root.clone(), Arc::new(AtomicBool::new(false)));
+        desk.root.share_goes(true);
+        desk.changes();
+        let (tries, ends) = (old.clone(), Arc::clone(&over));
+        let at_work = std::thread::spawn(move || {
+            let mut wrote = 0;
+            while !ends.load(Ordering::SeqCst) {
+                wrote += u32::from(tries.write("a.json", b"old").is_ok());
+            }
+            wrote
+        });
+        desk.another(|root| {
+            root.write("a.json", b"anothers").expect("written");
+            root.write("backups/last-version.txt", b"1.3.9").expect("written");
+        });
+        desk.root.share_goes(false);
+        desk.until("the way back", |desk| desk.host.leaves.is_some());
+        over.store(true, Ordering::SeqCst);
+        assert_eq!(at_work.join().expect("it ended"), 0);
+        assert_eq!(old.read("a.json").expect("read"), b"anothers");
+    }
+}
+
+/// Cut once more before the window has gone: nobody is found then, and who was shut out before stays so.
+#[test]
+fn a_second_cut_lets_nobody_in_whom_the_first_shut_out() {
+    let mut desk = Desk::new(Every { beat: SOON, back: SOON });
+    let old = desk.root.clone();
+    desk.root.share_goes(true);
+    desk.until("the cut", |desk| desk.root.line_is_cut());
+    desk.another(|root| root.write("backups/last-version.txt", b"1.3.9").expect("written"));
+    desk.root.share_goes(false);
+    desk.until("the way back", |desk| desk.host.leaves.is_some());
+    let now = desk.host.app.folder.clone().expect("the folder");
+    now.share_goes(true);
+    desk.until("the second cut", |_| now.line_is_cut());
+    now.share_goes(false);
+    desk.until("the second way back", |desk| desk.heard("back as it was"));
+    now.write("a.json", b"new").expect("the window goes on");
+    assert!(old.write("a.json", b"old").is_err());
 }
 
 /// A computer that opened and closed the folder and changed no deck was there all the same: a file of Ai's may be another.

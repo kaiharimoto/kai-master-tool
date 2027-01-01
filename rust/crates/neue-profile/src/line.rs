@@ -5,7 +5,7 @@
 //!
 //! A folder on the computer's own disk has no line, and nothing here is asked of it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -28,8 +28,13 @@ type Others = BTreeMap<String, (u64, SystemTime)>;
 
 #[derive(Debug, Default)]
 struct State {
-    /// Which opening of the folder this is. It moves when another computer was here: what ran before then has read what is no longer so.
+    /// Which holding of the folder this is.
     turn: u64,
+    /// The turns that may write. What began before a cut has read what may no longer be so: it is shut out as the folder is held anew, and let
+    /// in again once somebody has looked and found that nobody was here ([`Line::nobody_was_here`]).
+    good: BTreeSet<u64>,
+    /// Those that wait for that; none where another computer was here.
+    wait: Option<BTreeSet<u64>>,
     /// The file the lock is on, for as long as somebody holds it.
     held: Weak<File>,
     /// When the line was last seen to stand; none while it is cut.
@@ -60,13 +65,14 @@ struct Seam {
 #[derive(Debug, Clone)]
 pub(crate) struct Line {
     shared: Arc<Mutex<State>>,
-    turn: u64,
+    /// The turn it began in; none for what reads nothing and only adds, as the log does: that is good in any.
+    turn: Option<u64>,
 }
 
 impl Line {
     /// Cut: nothing is written before the folder is held.
     pub(crate) fn new() -> Self {
-        Line { shared: Arc::default(), turn: 0 }
+        Line { shared: Arc::default(), turn: Some(0) }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -75,12 +81,30 @@ impl Line {
 
     /// The same line for whoever begins now.
     pub(crate) fn renewed(&self) -> Self {
-        Line { shared: Arc::clone(&self.shared), turn: self.state().turn }
+        Line { shared: Arc::clone(&self.shared), turn: Some(self.state().turn) }
     }
 
-    /// Another was here: the turn moves.
-    pub(crate) fn moves_on(&self) {
-        self.state().turn += 1;
+    /// The same line for what only adds to a file of its own, whoever was here.
+    pub(crate) fn of_any_turn(&self) -> Self {
+        Line { turn: None, ..self.clone() }
+    }
+
+    /// Whoever asks is of a turn that may write.
+    fn is_good(&self, state: &State) -> bool {
+        self.turn.is_none_or(|turn| state.good.contains(&turn))
+    }
+
+    /// Somebody looked, with the folder held anew: nobody was here since it was held before, and who began before goes on.
+    pub(crate) fn nobody_was_here(&self) {
+        let mut state = self.state();
+        if let Some(wait) = state.wait.take() {
+            state.good.extend(wait);
+        }
+    }
+
+    /// Somebody looked, and another was here: who waited is shut out for good.
+    pub(crate) fn somebody_was_here(&self) {
+        self.state().wait = None;
     }
 
     /// This computer's own file in [`OPEN`], which is no other's.
@@ -99,14 +123,21 @@ impl Line {
         Ok(())
     }
 
-    /// The folder at `root` is held by `file` from now on, as far as [`OPEN`] can be read. Where another computer was here since it was held
-    /// before, the turn moves.
+    /// The folder at `root` is held by `file` from now on, as far as [`OPEN`] can be read. Held before, it is another turn, and whoever began in
+    /// an earlier one waits, or is shut out for good where the others' files are not what they were.
     pub(crate) fn held(&self, root: &DataRoot, file: &Arc<File>) -> io::Result<()> {
         let mut state = self.state();
         let others = state.others(root)?;
-        if state.others.as_ref().is_some_and(|were| *were != others) {
+        if let Some(were) = &state.others {
+            let same = *were == others;
+            // A way back that came to nothing leaves those that waited waiting.
+            let good = std::mem::take(&mut state.good);
+            let waits = state.wait.take().unwrap_or(good);
+            state.wait = same.then_some(waits);
             state.turn += 1;
         }
+        let turn = state.turn;
+        state.good.insert(turn);
         #[cfg(feature = "testing")]
         {
             state.seam.dead = false;
@@ -122,18 +153,18 @@ impl Line {
     /// [`Refusal::Cut`].
     pub(crate) fn asked(&self, root: &DataRoot, when: When) -> Result<(), Refusal> {
         let mut state = self.state();
-        if self.turn == state.turn && state.stands(root, when) { Ok(()) } else { Err(Refusal::Cut) }
+        if self.is_good(&state) && state.stands(root, when) { Ok(()) } else { Err(Refusal::Cut) }
     }
 
     /// Whether it is known to be cut.
     pub(crate) fn is_cut(&self) -> bool {
         let state = self.state();
-        self.turn != state.turn || state.stood.is_none()
+        !self.is_good(&state) || state.stood.is_none()
     }
 
-    /// Whether another computer was here since whoever asks began.
+    /// Whether another computer was here since whoever asks began, or may have been.
     pub(crate) fn is_past(&self) -> bool {
-        self.turn != self.state().turn
+        !self.is_good(&self.state())
     }
 }
 

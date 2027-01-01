@@ -115,18 +115,22 @@ impl Beat {
             return (!std::mem::replace(&mut self.anothers, true)).then_some(Said::Anothers);
         };
         self.anothers = false;
+        // Whoever began before the cut waits until this has looked: the folder may be another's work by now.
+        let now = self.root.renewed();
         // A write of this app's that was cut off is undone by the opening, so the file is looked at after it.
-        drop(neue_store::again(&self.root.renewed())?);
-        let print = neue_store::print(&self.root);
+        drop(neue_store::again(&now)?);
+        let print = neue_store::print(&now);
         let seen = *self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         // The Kotlin app leaves no sign but these: another library, or its version as the last that was here.
-        if print.is_none() || print != seen || !neue_store::start::last_here(&self.root, &self.version) {
-            self.root.another_came();
-        }
-        let now = self.root.renewed();
+        let same = print.is_some() && print == seen && neue_store::start::last_here(&now, &self.version);
         neue_store::start::came_back(&now, &self.version).ok()?;
         let library = Box::new(neue_store::again(&now)?);
         *seat = Some(anew);
+        if same {
+            self.root.nobody_was_here();
+        } else {
+            self.root.somebody_was_here();
+        }
         Some(Said::Back { library, another: self.root.another_was_here() })
     }
 }
