@@ -915,7 +915,7 @@ pub enum WriteError {
 impl std::fmt::Display for WriteError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Sqlite(why) => write!(f, "{why}"),
+            Self::Sqlite(why) => write!(f, "{}", crate::said(why)),
             Self::Wall(why) => write!(f, "{why}"),
             Self::Encoding(why) => write!(f, "{}", why.what),
             Self::Zip(why) => write!(f, "{why}"),

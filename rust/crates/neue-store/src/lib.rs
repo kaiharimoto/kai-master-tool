@@ -96,6 +96,12 @@ pub(crate) fn no_room(error: &rusqlite::Error) -> bool {
         || error.sqlite_error().is_some_and(|error| error.extended_code == rusqlite::ffi::SQLITE_IOERR_SHMSIZE)
 }
 
+/// What SQLite says of `error`, or that there is no room in the words that a file's own refusal has for it.
+pub(crate) fn said(error: &rusqlite::Error) -> String {
+    let words = error.to_string();
+    if words == "database or disk is full" { neue_profile::FULL.to_string() } else { words }
+}
+
 impl From<rusqlite::Error> for OpenError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Sqlite(error)

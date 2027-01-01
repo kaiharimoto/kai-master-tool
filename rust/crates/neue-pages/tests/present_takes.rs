@@ -774,7 +774,7 @@ fn a_take_that_cannot_be_kept_is_said() {
     std::fs::remove_dir_all(&folder).expect("gone");
     std::fs::write(&folder, "in its place").expect("a file");
     t.window.key("escape");
-    t.until("said", |t| t.says("The take could not be kept. "));
+    t.until("said", |t| t.says("The take could not be kept: "));
     assert!(t.takes().recording.is_none() && t.takes().takes.is_empty());
 }
 

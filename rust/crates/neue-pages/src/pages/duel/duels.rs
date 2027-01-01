@@ -1366,7 +1366,7 @@ impl Duels {
     /// Why the duel in play could not be kept, said once.
     pub(super) fn hear_the_saves(&mut self) {
         if let Some(why) = self.saves.refused() {
-            self.unsaid.push(format!("The duel could not be kept: {why}"));
+            self.unsaid.push(format!("The duel could not be kept: {why}. It will be tried again."));
         }
     }
 
@@ -1386,6 +1386,11 @@ impl Duels {
     /// Whether the duel's last move is in its file, waited for a moment.
     pub(super) fn is_kept(&self) -> bool {
         !self.unread.contains(&CURRENT) && self.saves.settle(A_MOMENT) && !self.saves.owed()
+    }
+
+    /// Whether the disk refused the duel as it stands.
+    pub fn is_owed(&self) -> bool {
+        self.saves.owed()
     }
 
     /// Whether a move of the duel's is not in its file yet.

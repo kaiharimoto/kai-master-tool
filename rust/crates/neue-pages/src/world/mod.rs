@@ -223,7 +223,7 @@ pub fn keep(app: &mut App) -> bool {
     app.held::<Worlds>().is_none()
         || on_worlds(app, |w, app| {
             // Each is tried, whatever became of the one before it.
-            let kept = [w.keep_editor(app), w.desk.flush(), w.keep_apps()];
+            let kept = [w.keep_editor(app), w.desk.flush(), w.keep_apps(), w.keeps_refused()];
             kept.iter().all(|kept| *kept)
         })
 }
@@ -241,8 +241,21 @@ pub(crate) fn lets_go_of_refused(app: &mut App) {
 
 /// Whether anything of a world waits to be written.
 pub fn owes(app: &App) -> bool {
-    app.held::<Worlds>()
-        .is_some_and(|w| (w.edited && w.editor_path.is_some()) || w.desk.keeps_at().is_some() || w.apps.waits())
+    app.held::<Worlds>().is_some_and(|w| {
+        (w.edited && w.editor_path.is_some()) || w.desk.keeps_at().is_some() || w.apps.waits() || !w.owed.is_empty()
+    })
+}
+
+/// Whether the disk refused a world itself, which nothing but this writes again: its next change, [`tries_again`] or the close.
+pub fn refused(app: &App) -> bool {
+    app.held::<Worlds>().is_some_and(|w| !w.owed.is_empty())
+}
+
+/// The worlds the disk refused written once more.
+pub fn tries_again(app: &mut App) {
+    if refused(app) {
+        on_worlds(app, |w, _| w.keeps_refused());
+    }
 }
 
 impl Held for Worlds {
@@ -448,6 +461,9 @@ impl Worlds {
         let w = World { title, scope, created: now, updated: now, ..World::new(&id, "") };
         let readme = format!("# {}\n\nWhat this world is for, and what each file answers.\n", w.title);
         let written = self.disk.write_file(&id, "README.md", &readme).and_then(|()| self.disk.save(&w));
+        if written.is_err() {
+            self.owed.insert(id.clone());
+        }
         self.tell(app, written);
         self.list.insert(0, w.clone());
         let said = format!("Made \u{201c}{}\u{201d}", w.title);
@@ -1087,6 +1103,18 @@ impl Worlds {
         }
         self.open = Some(next);
         self.tell(app, saved);
+    }
+
+    /// The worlds whose last change the disk refused written as they stand here; whether it took them all.
+    fn keeps_refused(&mut self) -> bool {
+        for id in std::mem::take(&mut self.owed) {
+            // One that is gone meanwhile is not made again.
+            let Some(w) = self.list.iter().find(|w| w.id == id) else { continue };
+            if self.disk.save(w).is_err() {
+                self.owed.insert(id);
+            }
+        }
+        self.owed.is_empty()
     }
 
     /// What was not kept is said, once a kind of trouble.
