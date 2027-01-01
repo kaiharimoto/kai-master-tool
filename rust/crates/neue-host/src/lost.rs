@@ -19,6 +19,9 @@ const KINDS: [&str; 7] = [
     "your settings, webs or events",
 ];
 
+/// Said where the file was cut for something else before, and there is no room to make it whole first: nothing is called lost that may not be.
+const SOMETHING: &str = "something of yours";
+
 /// Which of [`KINDS`] `name` is, as the last line of the log and the question at the close have it.
 fn kind(name: &str) -> usize {
     match name {
@@ -41,17 +44,24 @@ pub(crate) fn is_ready(root: &DataRoot) {
     let _ = root.create_dir("operator").and_then(|()| root.write(PATH, &bytes));
 }
 
-/// `what` was lost, said to the next start with no room for a word.
+/// `what` was lost, said to the next start with no room for a word, in the place of what was said before.
 pub(crate) fn says<T: AsRef<str>>(root: &DataRoot, what: &[T]) {
     let all = what.iter().fold(0_u64, |all, name| all | 1 << kind(name.as_ref()));
-    if all > 0 {
-        let _ = root.cut(PATH, all);
+    if all == 0 || root.size(PATH).is_ok_and(|size| size == all) {
+        return;
     }
+    if root.size(PATH).is_ok_and(|size| size < all) {
+        is_ready(root);
+    }
+    let _ = root.cut(PATH, if root.size(PATH).is_ok_and(|size| size < all) { 0 } else { all });
 }
 
 /// What the last run said was lost; nothing where it said nothing.
 pub(crate) fn heard(root: &DataRoot) -> Vec<&'static str> {
-    let all = root.size(PATH).ok().filter(|size| (1..WHOLE).contains(size)).unwrap_or_default();
+    let Some(all) = root.size(PATH).ok().filter(|size| *size < WHOLE) else { return Vec::new() };
+    if all == 0 {
+        return vec![SOMETHING];
+    }
     KINDS.iter().enumerate().filter(|(at, _)| all & (1 << at) != 0).map(|(_, name)| *name).collect()
 }
 
@@ -77,5 +87,14 @@ mod tests {
         is_ready(root);
         says(root, &["the World", "what you were writing to Ai", "what you were writing", "the slides", "the duel"]);
         assert_eq!(heard(root), KINDS[1..6], "by the question's names as well");
+        // Said anew it is what is so now, longer or shorter; with no room to be made longer, it names nothing wrongly.
+        says(root, &[last::DECK]);
+        says(root, &[last::DUEL]);
+        assert_eq!(heard(root), ["the duel"]);
+        root.refuse_place(PATH, false);
+        says(root, &[last::DECK]);
+        let full = |root: &DataRoot| root.cut(PATH, 0);
+        full(root).expect("cut");
+        assert_eq!(heard(root), [SOMETHING]);
     }
 }

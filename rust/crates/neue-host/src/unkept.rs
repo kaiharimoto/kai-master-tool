@@ -222,18 +222,24 @@ impl Host {
             let words = lost_words(what);
             if guard::leave_word(&root, &words) {
                 self.word = Some(words);
+                // It says what is so now, and nothing else does beside it.
+                if !lost::heard(&root).is_empty() {
+                    lost::is_ready(&root);
+                }
                 return;
             }
         }
         lost::says(&root, what);
     }
 
-    /// What was left for the next start is so no more: all of it is kept after all.
-    fn takes_word_back(&mut self) {
-        if let (Some(root), Some(word)) = (&self.app.folder, self.word.take())
-            && guard::is_left(root, Some(&word))
-        {
+    /// What was left for the next start is so no more: all of it is kept after all. It must not say that something is lost which is there.
+    pub(crate) fn takes_word_back(&mut self) {
+        let Some(root) = &self.app.folder else { return };
+        if self.word.take().is_some_and(|word| guard::is_left(root, Some(&word))) {
             guard::lets_go(root);
+        }
+        if !lost::heard(root).is_empty() {
+            lost::is_ready(root);
         }
     }
 
@@ -241,15 +247,17 @@ impl Host {
     /// written wherever it will go: a copy of the deck first, in the room kept aside if it must be, and the next start is told of it or of
     /// what was lost (B1869). Whoever comes back finds the app as it was, and what was written for nothing goes once all is kept.
     pub(crate) fn outlives_being_put_down(&mut self) {
-        if !owes_deck(&self.app) {
+        // One that was changed and changed back is in the library as it stands.
+        let owes = owes_deck(&self.app) && !library::is_kept(&self.app);
+        if !owes {
             self.uncopy();
         }
-        let deck = self.copy_early();
+        let deck = !owes || self.copy_early();
         let mut lost: Vec<String> = if deck { Vec::new() } else { vec![last::DECK.to_string()] };
         lost.extend(self.rest_unkept());
         let lost: Vec<&str> = lost.iter().map(String::as_str).collect();
         self.leaves_word_of(&lost);
-        if lost.is_empty() && !owes_deck(&self.app) {
+        if lost.is_empty() {
             self.takes_word_back();
         }
     }
@@ -309,7 +317,7 @@ impl Why {
 
 /// What the next start says of `what`, which was lost.
 pub(crate) fn lost_words<T: AsRef<str>>(what: &[T]) -> String {
-    format!("Not everything could be kept the last time Neue closed: {}. Look at what you changed last.", listed(what))
+    format!("The last time Neue closed, this could not be kept: {}. Look at what you changed last.", listed(what))
 }
 
 /// `all` as one says them: "the duel, the slides and the World".
