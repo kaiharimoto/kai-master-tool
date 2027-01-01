@@ -3,6 +3,8 @@
 For the lead. It is `critic-a-page-for-kai.md` with everything put together that we agreed on: 9 and 10 are one, and under "To look at when you like" each row is a picture and one line, the rest folded away. Take it when the pictures are in and the round's runs are green; until then the working page's numbers
 hold. Its numbers and these:
 
+**The numbers below are not final.** 5 is off the page and 13 stands at the end, among what is to look at (the lead, 1 January). Each row keeps the number it had until the page goes out; then all are made anew once, with this table, the "32" of the banlist mark, the "9" that may wait, and the marks in the release's draft. Questions stay at fifteen.
+
 | Working page | Here |
 | --- | --- |
 | 1 to 3 | the same |
@@ -38,9 +40,9 @@ hold. Its numbers and these:
 
 # What the next Neue changes
 
-These are built or drawn, and not in your app. They come after your week and after 2.0.0. Only the first seventeen ask something, and each yes is what we advise. Answer with **"yes to all"**, or **"all but 4"**. You can answer 9 another day: nothing waits for it.
+These are built or drawn, and not in your app. They come after your week and after 2.0.0. Only the first fifteen ask something, and each yes is what we advise. Answer with **"yes to all"**, or **"all but 4"**. You can answer 9 another day: nothing waits for it.
 
-## First, seventeen things to decide
+## First, fifteen things to decide
 
 **At an event**
 
@@ -61,8 +63,6 @@ than the rest, because the app you have today would read it as an ordinary win. 
 **4. The app answers you, in a duel against it.** Today it lets its Traps lie while you attack. It could answer your attack, your Summon or your next phase with its own cards. It takes one second, always the same, so the wait tells you nothing, and your next move goes on at once.
 And when its attack sets off an effect of yours, it stops and asks you whether to use it. A row in *Table…* turns this off. *Shall it, from the start?*
 *Picture: the line over the table, "Use …'s effect?"*
-
-**5. No starter deck from us.** Somebody with no deck gets *Import* and a short page on starting from nothing. We would not choose a deck for them: it would name real cards and be old by the next banlist. *Is that right?*
 
 **Building a deck**
 
@@ -97,9 +97,6 @@ Swarm*, say so and the rest still holds. *Shall we?*
 **12. A first talk starts short.** A new deck profile makes one slide for every card: 55 slides for an ordinary deck. It would start with the switch for that turned off, which makes 13. The switch stays where it is, and if you have
 already made a profile, yours stays as you left it. *Shall it start short?*
 *Picture: the 55 slides, and the 13.*
-
-**13. Two plainer names.** "Travel copy" would be *Presentation file*: the whole talk in one file, to open on another device. "Outline (.json or .zip)" would be *Slide plan*: what another assistant fills in for you. Your files stay as they
-are. *May we rename them?*
 
 **Asked before**
 
@@ -287,5 +284,12 @@ Today it names the error first. And if the cards did not come whole on your firs
 <details><summary>More</summary>
 
 At home a computer's address can change from one day to the next. Your connection stays the same one, and *Ask again* sends your question once more.
+
+</details>
+
+**13. Two plainer names, when you present.** "Travel copy" is *Presentation file* now, and "Outline (.json or .zip)" is *Slide plan*.
+<details><summary>More</summary>
+
+The first is the whole talk in one file, to open on another device. The second is what another assistant fills in for you. Your files stay as they are.
 
 </details>
