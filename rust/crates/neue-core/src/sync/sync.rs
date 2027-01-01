@@ -477,6 +477,8 @@ pub enum ConflictRule {
     Goals,
     /// What Ai wrote into a memory file by itself: every mark of either side.
     Remembered,
+    /// Which words of a guide are the person's own: what they wrote on either side. An older app takes the newer file.
+    OwnWords,
 }
 
 impl ConflictRule {
@@ -521,6 +523,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::GuideBook
     } else if path.ends_with(".notes.json") && guide_deck(path).is_some() {
         ConflictRule::GuideNotes
+    } else if within("ai/guides/", ".own.json") {
+        ConflictRule::OwnWords
     } else if within("ai/guides/", ".suggestions.json") {
         ConflictRule::Suggestions
     } else if path.strip_prefix(shootout_paths::FOLDER).is_some_and(|p| p.starts_with('/'))

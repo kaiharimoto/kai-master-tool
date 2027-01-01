@@ -7,6 +7,7 @@ use neue_core::ai::report::book::book_prose;
 use neue_core::ai::report::book::guide_book::{self, Block, Chapter, GuideBook};
 use neue_core::ai::report::book::guide_home::{self, GuideHome};
 use neue_core::ai::report::book::key_tagline::KeyTagline;
+use neue_core::ai::report::book::own_words::{self, Spot};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Typed};
@@ -327,7 +328,42 @@ fn save_edits_held(app: &App, deck: &str, edits: &[(Edit, Draft)], chapter: Opti
             return Err(UNVERIFIED.to_string());
         }
     }
+    // What a pass of Ai's suggested is picked by the person, and is Ai's wording all the same.
+    if chapter.is_none() {
+        note_own(app, deck, edits)?;
+    }
     shelf::write(app, &file, &result)
+}
+
+/// What the person wrote, noted as their own before the guide has it: a note of words that never came to stand says nothing. One that a later
+/// app wrote is left as it is.
+fn note_own(app: &App, deck: &str, edits: &[(Edit, Draft)]) -> Result<(), String> {
+    let path = own_words::path(deck);
+    let text = shelf::read(app, &path);
+    if text.is_none() && shelf::there(app, &path) {
+        return Err("Which words of this guide are yours could not be read, so nothing was saved. Try again.".into());
+    }
+    let Some(was) = own_words::read(text.as_deref()) else { return Ok(()) };
+    let mut own = was.clone();
+    for (base, draft) in edits {
+        let place = &base.place;
+        let spot = match (place.chapter.as_str(), place.section.as_str(), place.block.as_str()) {
+            _ if place.methodology => continue,
+            ("", ..) => Spot::Cover,
+            (chapter, "", _) => Spot::Chapter(chapter.to_string()),
+            (_, section, "") => Spot::Section(section.to_string()),
+            (.., block) => Spot::Block(block.to_string()),
+        };
+        for part in &base.parts {
+            if let Some(said) = typed(draft, &part.key).filter(|said| *said != part.value) {
+                own = own.noted(&spot, said, shelf::now());
+            }
+        }
+    }
+    if own == was {
+        return Ok(());
+    }
+    shelf::write(app, &path, &own_words::write(&own).map_err(|why| why.what)?)
 }
 
 /// `patchGuideText`: `source` with the draft's changes at their address; none when it changes nothing.

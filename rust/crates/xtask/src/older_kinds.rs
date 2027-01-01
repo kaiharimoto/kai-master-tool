@@ -39,6 +39,7 @@ use neue_core::ai::report::book::book_suggestions::{Pass, Suggestion};
 use neue_core::ai::report::book::chapter_past::ChapterPast;
 use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::ai::report::book::guide_home::{self, GuideHome};
+use neue_core::ai::report::book::own_words::OwnWords;
 use neue_core::ai::report::book::review_record::ReviewRecord;
 use neue_core::ai::report::session_report::SessionReport;
 use neue_core::ai::seminar::seminar::Seminar;
@@ -135,6 +136,7 @@ pub const FILES: &[(&str, Make)] = &[
         )
     }),
     ("ai/guides/*.suggestions.json", |m| parts(m, &[("passes", of::<Vec<Pass>>), ("items", of::<Vec<Suggestion>>)])),
+    ("ai/guides/*.own.json", of::<OwnWords>),
     ("ai/brain/*/chapters.json", of::<ChapterPast>),
     ("ai/reports/*.json", of::<Vec<SessionReport>>),
     ("ai/evidence/*.json", of::<Vec<Proven>>),
@@ -230,6 +232,7 @@ pub const FILES: &[(&str, Make)] = &[
 /// another's.
 pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("ai/brain/*/chapters.json", &["version"], &["0"]),
+    ("ai/guides/*.own.json", &["version"], &["0"]),
     ("ai/goals/*.json", &["version"], &["0"]),
     ("NeuePreferences", &["ai", "connections", "id"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "active"], &[r#""c""#]),

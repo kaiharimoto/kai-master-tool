@@ -13,9 +13,10 @@ use neue_core::ai::memory::memory_review::{self, MemoryChange};
 use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::{playbook, playbook_review};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
-use neue_core::ai::report::book::{book_review, chapter_past};
+use neue_core::ai::report::book::{book_review, chapter_past, own_words};
 use neue_core::ai::report::session_report::{self, SessionReport};
 use neue_core::ai::skills::skills;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -38,6 +39,8 @@ const KEEP: &str = "ai:review:keep";
 const UNDO_ALL: &str = "ai:review:undo-all";
 const SAVE: &str = "ai:review:report";
 const NOTES: &str = "ai:review:notes";
+/// Over the person's own words that were replaced.
+const REPLACED: &str = "Words of yours that it replaced";
 /// One entry's own Undo: the change it is of, whether it was added, and its place among those.
 const UNDO: &str = "ai:review:undo:";
 
@@ -306,7 +309,32 @@ fn puts(app: &mut App, slot: study::Reviews, Under { before, changes, filed, mut
     *held(&slot) = Some(study::Review { before: said, changes: changes.clone() });
     let known = crate::library::names(app);
     let names = changes.iter().map(|change| (change.path.clone(), memory::called(app, &known, &change.path))).collect();
-    app.open_dialog(Review { names, before, changes, filed, shown, sided, _waits: Waits(slot) });
+    let replaced = replaced(app, &before);
+    app.open_dialog(Review { names, before, changes, filed, shown, sided, replaced, _waits: Waits(slot) });
+}
+
+/// What the person had written themselves in the guides as they stood `before`, and somebody else's words stand for now: a line each, by the
+/// chapter it was in.
+fn replaced(app: &App, before: &Stood) -> Vec<String> {
+    let Some(root) = app.folder.as_ref() else { return Vec::new() };
+    let quoted = |texts: &[String]| format!("\u{201c}{}\u{201d}", one_line::flat(&texts.join(" "), 160));
+    let mut out = Vec::new();
+    for (path, was) in &before.said {
+        let Some(deck) = path.strip_prefix("guides/").and_then(|name| name.strip_suffix(".book.json")) else {
+            continue;
+        };
+        let text = |path: &str| on_disk(root, path).ok().flatten();
+        let Some(own) = own_words::read(text(&own_words::path(deck)).as_deref()) else { continue };
+        let Some(was) = guide_book::read(was.as_deref()) else { continue };
+        let now = guide_book::read(text(path).as_deref()).unwrap_or_else(|| GuideBook::new(""));
+        for gone in own.replaced(&was.with_ids(), &now.with_ids()) {
+            let place = if gone.was.chapter.is_empty() { "The cover".to_string() } else { quoted(&[gone.was.chapter]) };
+            let now =
+                gone.now.map_or_else(|| "was taken out".to_string(), |now| format!("is now {}", quoted(&now.texts)));
+            out.push(format!("{place}: {} {now}.", quoted(&gone.was.texts)));
+        }
+    }
+    out
 }
 
 /// A review not yet answered (`ReviewUnder`): the files as they were, what changed, and the report over it.
@@ -414,6 +442,8 @@ struct Review {
     shown: Shown,
     /// The siding plans written in the run under review, which no Undo of it takes back.
     sided: Vec<String>,
+    /// The person's own words in a guide that something else stands for now.
+    replaced: Vec<String>,
     _waits: Waits,
 }
 
@@ -651,6 +681,13 @@ impl Dialog for Review {
         if !parts.is_empty() && !self.changes.is_empty() {
             parts.push(Node::space());
         }
+        // Before everything else: no other change here takes something the person made.
+        if !self.replaced.is_empty() {
+            let mut own = vec![kit.label(REPLACED, false)];
+            own.extend(self.replaced.iter().map(|line| kit.words(line, false, false)));
+            own.push(kit.words("Undo the chapter below to have them back.", false, true));
+            parts.push(Node::column(0, Bias::START, own).with(Modifier::FillMaxWidth));
+        }
         parts.extend(self.changes.iter().enumerate().map(|(of, change)| self.change(kit, of, change)));
         if !self.sided.is_empty() {
             parts.push(kit.words(&sided_words(&self.sided), false, true));
@@ -687,6 +724,7 @@ impl Dialog for Review {
                 }
             }
         }
+        self.replaced = replaced(app, &self.before);
         if self.changes.is_empty() && self.filed.is_none() { After::Closes } else { After::Stays }
     }
 }

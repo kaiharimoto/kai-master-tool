@@ -24,7 +24,7 @@ use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
 use crate::ai::playbook::playbook_ids;
 use crate::ai::predict::predictions::{self, Prediction};
 use crate::ai::questions::tray;
-use crate::ai::report::book::book_suggestions;
+use crate::ai::report::book::{book_suggestions, own_words};
 use crate::ai::report::session_report;
 use crate::json::{self, Element};
 use crate::kotlin;
@@ -175,6 +175,7 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::GuideBook | ConflictRule::GuideNotes => guide_merge::read(rule, bytes).is_some(),
         ConflictRule::Questions => tray::read(text).is_some(),
         ConflictRule::Remembered => remembered::read(Some(text)).is_some(),
+        ConflictRule::OwnWords => own_words::read(Some(text)).is_some(),
         ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
         ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),
         ConflictRule::Goals => record::read(text).is_some(),

@@ -7,6 +7,7 @@ use std::fs;
 use common::mapper::asked;
 use common::window::Window;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::own_words;
 use neue_pages::reader::editing::{self, Place};
 use neue_pages::reader::page;
 use neue_pages::shell::PageId;
@@ -81,6 +82,16 @@ impl Guide {
         let (_, read) = self.calls(r#"{"action":"read_chapter","id":"lamps"}"#);
         read.split(r#""base":""#).nth(1).and_then(|rest| rest.split('"').next()).expect("its base").to_string()
     }
+}
+
+/// What the person saves in the reader is noted as theirs, and not what they left as it was.
+#[test]
+fn what_is_saved_in_the_reader_is_noted_as_the_persons() {
+    let g = Guide::changed_by_hand();
+    let own = fs::read_to_string(g.w.dir.path().join(format!("data/ai/{}", own_words::path(&g.deck)))).expect("noted");
+    let own = own_words::read(Some(&own)).expect("reads").standing(&g.book());
+    let said: Vec<(String, usize)> = own.iter().map(|w| (w.spot.key(), w.texts.len())).collect();
+    assert_eq!(said, [("section:s".to_string(), 1), ("block:b1".to_string(), 1), ("block:b2".to_string(), 1)]);
 }
 
 /// *Update* asks, and writes nothing: not when it is pressed, and not when it goes on to Ai.

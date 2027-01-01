@@ -12,6 +12,7 @@ use neue_core::ai::chat::{
 };
 use neue_core::ai::memory::memory_review::MemoryChange;
 use neue_core::ai::playbook::playbook;
+use neue_core::ai::report::book::own_words::{self, OwnWords, Spot};
 use neue_core::ai::report::session_report::{self, SessionReport};
 use neue_core::json::{Element, parse};
 use neue_pages::ai::run::{Problem, Told};
@@ -377,6 +378,53 @@ fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
         let past = get(&w, "brain/d/chapters.json").expect("the versions");
         assert!(past.contains("Hold none.") && past.contains("The wind.") && !past.contains("The hail."), "{past}");
     }
+}
+
+/// What the person wrote in a guide themselves and a run wrote over is said before anything else it changed, both as it was and as it is now; put
+/// back, it is said no more, and nothing is said of Ai's own words.
+#[test]
+fn a_review_names_the_persons_own_words_first() {
+    let block = |id: &str, says: &str| format!(r#"{{"type":"text","id":"{id}","text":"{says}"}}"#);
+    let book = |heading: &str, one: &str, two: &str| {
+        format!(
+            r#"{{"title":"Lamps","chapters":[{{"id":"c","title":"The plan","sections":[{{"id":"s","title":"{heading}","blocks":[{},{}]}}]}}]}}"#,
+            block("b1", one),
+            block("b2", two)
+        )
+    };
+    let path = "guides/d.book.json";
+    let own = OwnWords::default().noted(&Spot::Block("b1".into()), "My way: hold none.", 5).noted(
+        &Spot::Section("s".into()),
+        "My heading",
+        6,
+    );
+    let own = own_words::write(&own).expect("written");
+    let mine = book("My heading", "My way: hold none.", "Hold two.");
+    let (mut w, made) = begun(&[(path, &mine), ("guides/d.own.json", &own)], "study");
+    answers(&mut w, &made, 1);
+    put(&w, path, &book("How", "Hold one.", "Hold three."));
+    common::ai::show(&mut w, common::ai::long(1));
+    w.settled();
+    let said = w.said();
+    let at = |words: &str| {
+        said.iter()
+            .position(|line| line.contains(words))
+            .unwrap_or_else(|| panic!("{words}: {:?}", said.iter().rev().take(14).collect::<Vec<_>>()))
+    };
+    let (head, one) = (
+        at("Words of yours that it replaced"),
+        at("\u{201c}My way: hold none.\u{201d} is now \u{201c}Hold one.\u{201d}"),
+    );
+    assert!(
+        head < at("\u{201c}My heading\u{201d} is now \u{201c}How\u{201d}")
+            && head < one
+            && one < at("Reworded: The plan"),
+        "{said:?}"
+    );
+    assert!(!said.iter().any(|line| line.contains("Hold three.")), "{said:?}");
+    press(&mut w, "ai:review:undo:0:1:0");
+    assert!(get(&w, path).expect("a guide").contains("My way: hold none."));
+    assert!(!w.says("Words of yours that it replaced"));
 }
 
 /// The review of what was learned of a deck alone goes with the deck, on screen or under another: its Undo would write the

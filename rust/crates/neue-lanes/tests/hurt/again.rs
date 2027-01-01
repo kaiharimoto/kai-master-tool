@@ -649,6 +649,18 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/report/book/own_words.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"version":1,"texts":{"block:b1":{"00c0ffee":5,"0badcafe":9},"cover":{"00facade":12}},"letGo":{"block:b1":{"00c0ffee":7}}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::report::book::own_words::read(Some(t))?;
+            Some(ai::report::book::own_words::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/report/book/guide_book.rs read",
         lanes: &["guide-writer"],
         samples: &[],

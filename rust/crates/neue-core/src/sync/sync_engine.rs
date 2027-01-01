@@ -23,6 +23,7 @@ use super::sync_plan::{self, LocalMeta, Step};
 use super::taken::Was;
 use crate::ai::lint;
 use crate::ai::memory::{ai_memory, remembered};
+use crate::ai::report::book::own_words;
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -1087,6 +1088,7 @@ pub fn joined(
         ConflictRule::Shootout => sync_merges::shootout(b, &m, &t),
         ConflictRule::Questions => sync_merges::questions(&m, &t),
         ConflictRule::Remembered => remembered::joined(&m, &t),
+        ConflictRule::OwnWords => own_words::joined(&m, &t),
         ConflictRule::Feedback => Some(sync_merges::feedback(&m, &t)),
         ConflictRule::Goals => sync_merges::goals(&m, &t)?,
         _ => settings(b, &m, &t, mine_newer)?,

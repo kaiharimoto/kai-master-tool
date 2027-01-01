@@ -562,6 +562,7 @@ mod tests {
         vec![
             ("memory/remembered.rs", remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck))), true),
             ("questions/tray.rs", tray::path(deck), true),
+            ("report/book/own_words.rs", book::own_words::path(deck), true),
             ("lint/rule.rs", rule::path(deck), true),
             ("goal/record.rs", record::path(deck), true),
             ("report/night/report.rs", format!("{}/1-abc.json", night::report::dir(deck)), true),
