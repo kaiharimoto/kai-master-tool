@@ -996,8 +996,8 @@ pub struct Placed {
     pub(crate) choosing: Option<Choosing>,
     /// How far its own drawing reaches from the page's corner, and what it said then, once it was asked (`part.rs`).
     pub(crate) reaches: RefCell<Option<Reached>>,
-    /// How far its words reach from where they are drawn from, once that was asked: kept with the words.
-    pub(crate) ink: Ink,
+    /// How far its words reach from where they are drawn from, once that was asked: kept with the words, and none of a box without any.
+    pub(crate) ink: Option<Ink>,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -1150,7 +1150,7 @@ impl Placed {
             press: None,
             choosing: None,
             reaches: RefCell::new(None),
-            ink: Ink::default(),
+            ink: None,
             children: Vec::new(),
         }
     }
@@ -2182,7 +2182,7 @@ fn text(words: &Words, held: &[Node], constraints: Constraints) -> Placed {
         caret,
         chosen: crate::text::chosen(words, &paragraph),
         clip: tall > size_h || laid > size_w as f32,
-        ink,
+        ink: Some(ink),
         paragraph: Some((paragraph, words.nudge() - past, 0.0)),
         text: Some(words.said()),
         first: words.first as usize,

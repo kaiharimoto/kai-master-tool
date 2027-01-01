@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
+use memmap2::MmapMut;
 use neue_kit::part;
 use skia_safe::{AlphaType, Borrows, Canvas, ColorType, IRect, ImageInfo, Surface, surfaces};
 use winit::event_loop::ActiveEventLoop;
@@ -15,9 +16,37 @@ pub struct Shown {
     pub window: Arc<Window>,
     surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
     past: Past,
-    /// Where a part of a frame is painted, with whatever that takes round it: of the window's size, and given its memory by the system
-    /// where it is written. None while the last frame was painted whole.
-    sheet: Vec<u32>,
+    sheet: Sheet,
+}
+
+/// Where a part of a frame is painted, with whatever that takes round it: of the window's size, and given its memory where it is written.
+/// None while the last frame was painted whole.
+///
+/// It is the system's own memory and goes back to it. As a `Vec`, let go of and asked for again as a hand comes and rests, it taught Linux's
+/// allocator to keep blocks of its size: 20 to 30 MB more were held for as long as the app ran.
+#[derive(Default)]
+struct Sheet(Option<MmapMut>);
+
+impl Sheet {
+    /// Whether there is one of `pixels`, made anew where it is of another size. A new one is clear.
+    fn holds(&mut self, pixels: usize) -> bool {
+        let bytes = pixels * size_of::<u32>();
+        if self.0.as_ref().is_none_or(|own| own.len() != bytes) {
+            self.lets_go();
+            self.0 = MmapMut::map_anon(bytes).ok();
+        }
+        self.0.is_some()
+    }
+
+    fn lets_go(&mut self) {
+        self.0 = None;
+    }
+
+    /// Its pixels; none of one that is not there.
+    fn pixels(&mut self) -> &mut [u32] {
+        // A map begins with a page, and is as long as it was asked for.
+        self.0.as_mut().and_then(|own| bytemuck::try_cast_slice_mut(own).ok()).unwrap_or_default()
+    }
 }
 
 /// The frames before this one, the last first: the window's size then, and which boxes of it each had painted, none for all of them. A
@@ -66,7 +95,7 @@ impl Shown {
         let window = Arc::new(event_loop.create_window(attributes).ok()?);
         let context = softbuffer::Context::new(window.clone()).ok()?;
         let surface = softbuffer::Surface::new(&context, window.clone()).ok()?;
-        Some(Shown { window, surface, past: Past::default(), sheet: Vec::new() })
+        Some(Shown { window, surface, past: Past::default(), sheet: Sheet::default() })
     }
 
     /// One frame of `size` pixels, painted by `paint`.
@@ -102,8 +131,10 @@ impl Shown {
             return;
         };
         let boxes = self.past.owes(buffer.age(), size, changed.as_deref());
+        // With no sheet to be had all of it is painted, where it stands.
+        let boxes = boxes.filter(|_| self.sheet.holds(buffer.len()));
         let handed = if let Some(boxes) = boxes {
-            if painted_in(&mut buffer, &mut self.sheet, size, &boxes, |canvas| paint(canvas, Some(&boxes))) {
+            if painted_in(&mut buffer, self.sheet.pixels(), size, &boxes, |canvas| paint(canvas, Some(&boxes))) {
                 // Windows keeps what a window shows, whatever goes over it. An X11 window that was covered has lost it, and one that the
                 // system asks for with nothing changed is given all of it.
                 let whole = !cfg!(windows) || boxes.is_empty();
@@ -112,7 +143,7 @@ impl Shown {
                 None
             }
         } else {
-            self.sheet = Vec::new();
+            self.sheet.lets_go();
             painted(&mut buffer, size, |canvas| paint(canvas, None)).then(|| buffer.present())
         };
         if handed.is_some_and(|handed| handed.is_ok()) { self.past.shows(size, changed) } else { self.past.forgets() }
@@ -132,14 +163,11 @@ fn damage(boxes: &[IRect]) -> Vec<softbuffer::Rect> {
 /// outside them stays on that.
 fn painted_in(
     pixels: &mut [u32],
-    sheet: &mut Vec<u32>,
+    sheet: &mut [u32],
     size: (u32, u32),
     boxes: &[IRect],
     paint: impl FnOnce(&Canvas),
 ) -> bool {
-    if sheet.len() != pixels.len() {
-        *sheet = vec![0; pixels.len()];
-    }
     let Some(mut surface) = surface_on(sheet, size) else { return false };
     paint(surface.canvas());
     drop(surface);
@@ -223,14 +251,53 @@ mod tests {
 
     #[test]
     fn a_part_of_a_frame_leaves_the_rest_of_the_window_as_it_stands() {
-        let (mut pixels, mut sheet) = (vec![0x0011_2233; 20], Vec::new());
+        let (mut pixels, mut sheet) = (vec![0x0011_2233; 20], Sheet::default());
+        assert!(sheet.holds(20));
         let boxes = [IRect::from_xywh(1, 1, 2, 1), IRect::from_xywh(4, 3, 1, 1)];
-        assert!(painted_in(&mut pixels, &mut sheet, (5, 4), &boxes, |canvas| {
+        assert!(painted_in(&mut pixels, sheet.pixels(), (5, 4), &boxes, |canvas| {
             canvas.clear(Color::from_rgb(1, 2, 3));
         }));
         let own: Vec<usize> = pixels.iter().enumerate().filter(|(_, p)| **p == 0x0001_0203).map(|(i, _)| i).collect();
         assert_eq!(own, [6, 7, 19]);
         assert!(pixels.iter().enumerate().all(|(i, p)| own.contains(&i) || *p == 0x0011_2233));
+    }
+
+    #[test]
+    fn a_sheet_is_clear_when_it_is_made_and_made_anew_for_another_size() {
+        let mut sheet = Sheet::default();
+        assert!(sheet.pixels().is_empty());
+        assert!(sheet.holds(20) && sheet.pixels() == [0; 20]);
+        sheet.pixels()[3] = 7;
+        assert!(sheet.holds(20) && sheet.pixels()[3] == 7, "the same one");
+        assert!(sheet.holds(21) && sheet.pixels() == [0; 21]);
+        sheet.lets_go();
+        assert!(sheet.pixels().is_empty());
+        assert!(!sheet.holds(0) || sheet.pixels().is_empty());
+    }
+
+    /// Let go of, a sheet's memory is the system's again, however often one was made: the allocator would keep the second and all after it.
+    /// Another test beside this one may be given a place just left, so most of them are asked for and not every one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_sheet_let_go_of_is_the_systems_again() {
+        let held = |at: usize| {
+            let maps = std::fs::read_to_string("/proc/self/maps").expect("what this program has");
+            maps.lines().any(|line| {
+                let ends = line.split_once(' ').and_then(|(ends, _)| ends.split_once('-')).expect("where it lies");
+                let [from, to] = [ends.0, ends.1].map(|end| usize::from_str_radix(end, 16).expect("a place"));
+                (from..to).contains(&at)
+            })
+        };
+        let gone = |_: &i32| {
+            let mut sheet = Sheet::default();
+            assert!(sheet.holds(1920 * 1080));
+            let at = sheet.pixels().as_ptr().addr();
+            sheet.pixels().fill(1);
+            assert!(held(at));
+            sheet.lets_go();
+            !held(at)
+        };
+        assert!((0..9).filter(gone).count() > 5, "still this program's");
     }
 
     #[test]
