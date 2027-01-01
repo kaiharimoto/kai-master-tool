@@ -69,3 +69,32 @@ fn only_what_changed_since_is_sent() {
     assert_eq!(modified.as_deref(), Some(LATER));
     assert!(matches!(newer("https://elsewhere.example/1.jpg", None), Err(NetError::Refused(_))));
 }
+
+/// B1853: half of the cards came, and the line stayed open with no more on it. The piece that does not come ends it, however much came before.
+#[test]
+fn a_line_that_goes_silent_in_the_middle_is_cut() {
+    let server = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = format!("http://{}/", server.local_addr().expect("its address"));
+    let (over, ends) = std::sync::mpsc::channel::<()>();
+    let gives = thread::spawn(move || {
+        let (mut line, _) = server.accept().expect("asked");
+        let _ = line.read(&mut [0; 4_096]);
+        line.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 300\r\n\r\n").expect("its head");
+        // Slower in all than one piece may be, and each in its time.
+        for _ in 0..4 {
+            line.write_all(&[b'x'; 50]).expect("a piece");
+            thread::sleep(Duration::from_millis(150));
+        }
+        let _ = ends.recv();
+    });
+    let agent = agent_for(Duration::from_mins(5), Duration::from_millis(400), AutoHeaderValue::None);
+    let (began, mut came) = (std::time::Instant::now(), 0);
+    let took = asked_by(&agent, 1_000, &at, (None, None), &mut Said::default(), &mut |_, piece| {
+        came += piece.len();
+        Ok(())
+    });
+    assert!(matches!(took, Err(NetError::Failed(_))) && came == 200, "{took:?} after {came}");
+    assert!(began.elapsed() < Duration::from_secs(20), "{:?}", began.elapsed());
+    drop(over);
+    gives.join().expect("over");
+}

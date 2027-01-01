@@ -33,7 +33,7 @@ const PACKED: &str = "Content-Encoding: gzip\r\nContent-Type: application/json\r
 /// What is read at `url`, `most` bytes of it, and how much was handed on.
 fn read(url: &str, most: u64, from: Option<u64>) -> (Result<Vec<u8>, NetError>, usize) {
     let mut all = Vec::new();
-    let agent = agent_for(Duration::from_secs(20), AutoHeaderValue::Default);
+    let agent = agent_for(Duration::from_secs(20), SILENCE, AutoHeaderValue::Default);
     let came = asked_by(&agent, most, url, (from, None), &mut Said::default(), &mut |_, piece| {
         all.extend_from_slice(piece);
         Ok(())
@@ -76,7 +76,7 @@ fn a_mountain_is_refused() {
 fn what_is_read_as_it_comes_is_not_asked_for_packed() {
     let (at, asked) = gives("", b"whole".to_vec());
     assert!(read(&at, MOST, Some(0)).0.is_ok());
-    let speech = agent_for(Duration::from_secs(20), AutoHeaderValue::None);
+    let speech = agent_for(Duration::from_secs(20), SILENCE, AutoHeaderValue::None);
     asked_by(&speech, MOST, &at, (None, None), &mut Said::default(), &mut |_, _| Ok(())).expect("read");
     let mut model = live::ask(live::Ask::new(live::Place::Model, &at), &live::Stop::new());
     assert_eq!(model.got(), live::Got::Head(live::Head { status: 200, ..live::Head::default() }));
