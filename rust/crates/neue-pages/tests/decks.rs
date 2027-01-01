@@ -4,6 +4,7 @@
 use neue_pages_common as common;
 
 use common::hands::Hands;
+use common::window::Window;
 use neue_core::json;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckSection};
@@ -2090,5 +2091,34 @@ fn a_tablet_s_more_stands_beside_the_tags() {
             .map(|r| r.value.as_str())
             .collect();
         assert!(under.is_empty(), "letters {letters}: {under:?} under {more:?}");
+    }
+}
+
+/// With no deck yet both ways to one stand under the words, and the words say what Import takes here.
+#[test]
+fn a_library_with_nothing_in_it_offers_a_deck_of_one_s_own_and_one_that_is_brought() {
+    for (form, size, density) in [
+        (Form::Desk, (1440, 900), 1.0),
+        (Form::Tablet, (1600, 2560), 2.0),
+        (Form::Phone { tall: true }, (1080, 2340), 3.0),
+        (Form::Phone { tall: false }, (2340, 1080), 3.0),
+    ] {
+        for letters in [1.0, 2.0] {
+            let mut w = Window::over(form, size, density, PageId::Decks);
+            w.hands.app.font_scale = letters;
+            w.settled();
+            let at = format!("{size:?} at {letters}");
+            assert!(w.mentions("or a code or a list you copied") && w.mentions("QR code") == form.touch(), "{at}");
+            if size == (2340, 1080) && letters > 1.0 {
+                // Under the page's foot there, and the page scrolls.
+                assert!(w.has("decks:import:first"), "{at}");
+                continue;
+            }
+            w.click("decks:import:first");
+            let rows = w.menu();
+            assert!(rows.iter().any(|row| row.starts_with("Paste a deck")), "{at}: {rows:?}");
+            assert_eq!(rows.iter().any(|row| row.contains("QR code")), form.touch(), "{at}: {rows:?}");
+            w.key("escape");
+        }
     }
 }

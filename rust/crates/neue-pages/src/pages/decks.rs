@@ -39,6 +39,8 @@ const LIST: &str = "scroll:decks";
 const FIND: &str = "decks:find";
 const NEW: &str = "decks:new";
 const IMPORT: &str = "decks:import";
+/// The same beside *New deck*, where there is no deck yet.
+const IMPORT_FIRST: &str = "decks:import:first";
 const ALL: &str = "decks:all";
 /// A tag over the list, by its place there: `decks:strip:0`.
 const STRIP: &str = "decks:strip:";
@@ -179,8 +181,10 @@ impl Page for Decks {
         match name {
             FIND => {}
             NEW => unsaved::new_deck(app),
-            IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
-            IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
+            IMPORT | IMPORT_FIRST => {
+                let menu = if app.builder.form.touch() { menus::import_menu } else { menus::desk_import_menu };
+                app.menu = Some(menu(drawn.below(name)));
+            }
             ALL => keep_to(app, |_| None),
             _ => return row_chose(app, drawn, name),
         }
@@ -470,13 +474,20 @@ impl Sheet<'_> {
     fn list(&self, room: (i32, i32), above: Option<Node>) -> Node {
         let Some(decks) = self.library.decks() else { return Node::space() };
         if decks.is_empty() {
-            let line = "Build a deck and save it, or import a .ydk file, and it is kept here.";
+            // What Import does, which differs with what it is pressed by (`menus::import_menu`).
+            let ways = if self.kit.touch { "a deck file, a QR code" } else { "a deck file" };
+            let line = format!(
+                "Build a deck and save it, or import one you have: {ways}, or a code or a list you copied. It is kept here."
+            );
             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
             // The page's bar says it too; this one is the one to press.
             let new = self.kit.action("New deck", style).pressing(Press::new(NEW));
+            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+            let import = self.kit.action("Import", opens).pressing(Press::new(IMPORT_FIRST));
+            let does = Node::flow(0, Along::Start, 0, vec![new, import]).outside(vec![self.kit.flush_start()]);
             // On a phone lying down its one action stood under the page's foot (B313).
             let scrolls = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(LIST));
-            let said = parts::empty(self.kit, "Nothing yet.", line, Some(new));
+            let said = parts::empty(self.kit, "Nothing yet.", &line, Some(does));
             return said.outside(vec![Modifier::FillMaxSize, scrolls]).named(LIST);
         }
         let found = self.library.found();

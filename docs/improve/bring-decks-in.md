@@ -1,6 +1,6 @@
 # *Bring decks in*: the rest of entry 110, a form
 
-Not built. The pictures are drawn with the app's own letters and rows over made-up decks, and nothing behind them works.
+Not built, but for the words of an empty Decks page. The pictures are drawn with the app's own letters and rows over made-up decks, and nothing behind them works.
 
 **What is there already** (`73ef5ae441`). *Import…* takes one deck file, or a deck that was copied: a code, a file's lines, or a list of names, whose unread lines are said. It is the same on the Builder, on Decks and in
 the setup.
@@ -22,14 +22,20 @@ On a phone, at the ordinary letters, and what was found at 200 %:
 - **New** goes to the library, and the builder keeps the deck it has. Nothing is added before *Add 33 decks*.
 - **Here already** means the same cards, whatever the deck is called: Main, Extra and Side Deck compared as what is in them, not in which order, and another artwork of a card is that card. Such a deck is
   left out until *Add these too* is pressed. The same Main Deck with another Side Deck is another deck. Two files of one deck in the same folder count once.
+- **With something the deck here has not**, its groups, siding plans or a guide, a file says so on its row: "the cards of Tin Harbour, with groups and a siding plan that one has not". It stays out as the others do, and
+  *Add these too* brings it as a deck of its own. Nothing of it is left out in silence (critic A).
+- **Where all are here already** there is no empty *New* and nothing to add by habit: the title says "All 12 are here already", the rows say under which names, and below stand *Add these too* and *Close*.
 - **The same name over other cards** gets a number, and nothing in the library is replaced, ever.
 - **Cards not known here** do not stop a deck: it is kept with them, as a single import does, and the row says how many.
 - **Not read** says why, file by file, in the words a single file has today. Files that are no decks at all are one line: "14 other files were left alone." A web of decks among them is one too: "1 web of decks: open it on Format."
-- **One Undo** takes all of them out again, from the note and by *Undo* on Decks, for as long as the app is open. A deck that was changed since, or is open on the builder, stays, and the note says so: "31 decks taken out. 2 that you changed stay."
-- **On Decks with nothing in it** the line becomes "Build a deck and save it, or bring yours in: files, a folder, or a code you copied.", with *Bring decks in* beside *New deck*. This is the smallest part and helps first.
+- **One Undo** takes all of them out again, from the note and by *Undo* on Decks, for as long as the app is open. A deck that was changed since, or is open on the builder, stays, and the note counts both: "30 decks taken out. 3 stay: 2 that you changed, and the one on the builder."
+- **The note leads to them**: "33 decks added." has *Show them* beside *Undo*, and Decks then lists those 33 alone until its search is cleared. That is in place of a tag.
+- **On Decks with nothing in it** the words already say what Import takes today, with *Import…* beside *New deck*: that much is built (below). They become "… or bring yours in: files, a folder, or a code you copied." with the rest.
 
 **What it does not do.** No nearest names for a list's unread lines, and no photograph handed to Ai: both are in the entry, both are for one deck, and each is a piece of its own. No folder on a phone: the system's chooser
 there lets somebody mark many files at once.
+
+![Decks with nothing in it, built: at a desk, on a phone, and at 200 %](pictures/decks-with-nothing.png)
 
 ## How
 
@@ -45,7 +51,7 @@ builder's unsaved deck untouched. The words at 360 dp and at 200 %.
 
 **Size.** The empty page's line: S. Several files and a drop, with the question and Undo: M. A folder: S after that. I would build them in this order, each able to stand alone.
 
-## For kai
+## For kai, answered as we advise (the lead)
 
-1. Do decks that are here already stay out until asked for, as drawn, or are they only marked?
-2. Should decks that come together be findable together afterwards, by a tag with the folder's name? I left it out: a tag for each import is soon a list of its own.
+1. Decks that are here already stay out until asked for, as drawn.
+2. Decks that come together get no tag: a tag for each import is soon a list of its own. *Show them* does it while it matters.
