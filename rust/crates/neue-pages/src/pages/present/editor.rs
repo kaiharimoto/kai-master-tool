@@ -187,6 +187,12 @@ pub(super) fn wrote(present: &mut Presentations, name: &str, text: &str) {
     }
 }
 
+/// A press on nothing beside the slide or over it, whose box begins at `corner`, ends the words being written there, as one on the slide
+/// does. To its right, and under it on a phone, is what is done to those words. Whether there were any.
+fn ends_words(present: &mut Presentations, at: (f32, f32), corner: (f32, f32)) -> bool {
+    (at.0 < corner.0 || at.1 < corner.1) && present.writing.take().is_some()
+}
+
 impl Editor {
     /// What the words on the slide say, while they have the keys.
     pub(super) fn writes(&self) -> Option<&str> {
@@ -307,7 +313,7 @@ impl Editor {
                 let Some((corner, on)) = corner((x, y)) else { return false };
                 if !on {
                     self.carry = Carry::begin(present, drawn, (x, y));
-                    return self.carry.is_some();
+                    return ends_words(present, (x, y), corner) || self.carry.is_some();
                 }
                 let at = own((x, y), corner);
                 let place = on_slide(present, at);
@@ -347,6 +353,9 @@ impl Editor {
                 let at = (finger.x, finger.y);
                 if finger.phase == FingerPhase::Down && !self.canvas.held() && !corner(at).is_some_and(|(_, on)| on) {
                     self.carry = Carry::begin(present, drawn, at);
+                    if corner(at).is_some_and(|(corner, _)| ends_words(present, at, corner)) {
+                        return true;
+                    }
                 }
                 if let Some(carry) = &mut self.carry {
                     match finger.phase {
