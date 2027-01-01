@@ -23,6 +23,7 @@ use super::hand_math::Bound;
 use super::world::BoardKind;
 use super::world_api::{Shown, WorldHost, number, str_of};
 use super::{deck_instruments, goldfish_instrument, hand_instruments, matchup_instrument};
+use crate::hand::goal_count::UNGROUPED;
 
 /// `Instruments.Result`.
 #[derive(Debug, Clone, PartialEq)]
@@ -281,6 +282,11 @@ impl<'h> DeckRead<'h> {
         }
         if let Some((_, members)) = group_named(&self.groups, w) {
             return Ok(members.0.clone());
+        }
+        if kotlin::equals_ignore_case(w, UNGROUPED) {
+            // As the builder's own conditions have it: the Main Deck's cards that no group claims.
+            let claimed = |name: &String| self.groups.iter().any(|(_, members)| members.0.contains(name));
+            return Ok(distinct(self.main.iter().filter(|name| !claimed(name)).cloned()));
         }
         if let Some(name) = self.canonical(w) {
             return Ok(vec![name]);
