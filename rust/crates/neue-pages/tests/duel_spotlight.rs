@@ -528,3 +528,13 @@ fn no_change_of_life_points_is_no_line_of_the_log() {
     says(&mut t, "lp 0", "is not an LP change");
     says(&mut t, "lp -0", "is not an LP change");
 }
+
+#[test]
+fn the_log_says_whose_zone_where_it_is_not_the_movers_own() {
+    let mut t = Table::desk();
+    let uid = t.zone_card();
+    let name = t.name(uid);
+    assert_eq!(typed(&mut t, "move m3 m1"), format!("Robin moves {name} to M1"));
+    assert_eq!(typed(&mut t, "move m1 om2"), format!("Robin moves {name} to Sam's M2"));
+    says(&mut t, "token their m4", "to Sam's M4");
+}
