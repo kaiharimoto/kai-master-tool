@@ -214,7 +214,12 @@ the deck changed while a lesson is kept.
    - **Small, each a person's to see, so for a form and not for a commit**: a deck kept twice is told only where it is the one open in the builder; otherwise by "1 kept as copies" in the status until the next look, some seconds later.
      What sync and a backup say they hold (decks, webs, Prep, settings, Ai's notes, pictures) leaves out duels and replays, presentations and worlds, which are in both. *Restore…* beside a backup restores at once, though its
      three points say that something is asked first. "Choose it again in Settings › Data & offline › Device sync" is said on that very page too.
-   **Next**: the layings of r62-book, r67b-apps, hunt/platform, r78a, hunt/pages and r72a-decks by `git range-diff`, and r710a-sync's joins.
+   **The layings on `8a6c809e28`, by `git range-diff`, all yes** (told to each owner and to r710a-sync): hunt/pages b47a8fe4f8, r78a 5452d1e134, hunt/platform a2b32ab17b, r67b-apps ff41c249d3, r72a-decks 8faaa1adf7 (its
+   page of 50c61a93ff too, but not `the-pages-after-the-switch.patch`, which has two things for the lead to weigh). After them: hunt/platform's b8a24a4f88 (by reading), r67b-apps' c55bd28132 and 06888a4dff, backups of every
+   age: 11 mistakes planted, `every_age` sees five and the older tests four more. What it does not see is told: settings are compared with the very function that keeps them, a study cut short is not asked for, and only the
+   first place of each row of `stores.txt` went to an older build. I ran neither the older builds nor `gives` and `takes_back`.
+   **Next**: r62-book's laying, which has not come; r710a-sync's four places settled by hand (they name `neue-operator/tests/desk/mod.rs`, `builder_words.rs`, `ai/panel.rs`, `neue-store/src/adopt.rs`), once pushed; then storage, sync and
+   backups for an hour on the second tree.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
