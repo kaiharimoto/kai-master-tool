@@ -2183,6 +2183,7 @@ dependencies = [
  "neue-specimen",
  "neue-store",
  "serde_json",
+ "skia-safe",
  "tempfile",
 ]
 

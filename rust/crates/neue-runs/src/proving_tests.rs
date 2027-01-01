@@ -18,6 +18,7 @@ use neue_store::decks::{self, StoredDeck};
 
 use crate::crews::tests::{Room, Says};
 
+mod help_tests;
 mod one_evening_tests;
 mod ten_nights_tests;
 
