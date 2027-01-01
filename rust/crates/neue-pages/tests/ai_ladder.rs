@@ -242,7 +242,7 @@ fn a_candidate_whose_last_game_was_kept_without_a_verdict_is_judged_when_the_lad
     assert!(w.says("Tune") && !is_running(&w), "{:?}", w.said());
 }
 
-/// B1755: what beat a version that has lost its place since is not in use by it, says so, and is asked anew as the ladder runs.
+/// B1755: what beat a version that has lost its place since is not in use by it, says so, and its games are among those owed.
 #[test]
 fn a_version_that_beat_one_that_fell_is_asked_anew() {
     let record = |pass| search_version::GateRecord {
@@ -268,7 +268,8 @@ fn a_version_that_beat_one_that_fell_is_asked_anew() {
     let mut w = open(DESK, Some(&book), &versions);
     assert!(w.mentions("The search in use is v0"), "{:?}", w.said());
     assert!(w.mentions("What it beat has lost its place since, so it is asked anew"), "{:?}", w.said());
-    press(&mut w, "ai:ladder:tune");
+    assert!(w.says("Play 48 more"), "{:?}", w.said());
+    press(&mut w, "ai:ladder:play");
     until(&mut w, "asked anew", |w| w.mentions("Seed 1: Search v4"));
     press(&mut w, "ai:ladder:stop");
     let (anew, was) = (version(&w, 4), version(&w, 3));
