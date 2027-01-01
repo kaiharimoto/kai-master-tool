@@ -54,6 +54,15 @@ jobs:
           COMMIT: ${{ inputs.commit }}
           GH_TOKEN: ${{ github.token }}
         run: tools/release/may-publish.sh "$COMMIT"
+      # Sent are the names and versions of public libraries alone. A fault the world has heard of since says nothing of this commit's own
+      # tests, and the list may be out of reach: so it is a warning, which whoever publishes reads first (docs/release/updates-plan.md).
+      - name: What the public lists know of the libraries
+        run: |
+          told=0
+          python3 -I tools/release/known-faults.py > known.txt 2>&1 || told=$?
+          cat known.txt
+          { echo '### What the public lists know of the libraries'; echo '```'; cat known.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$told" = 0 ] || echo "::warning::known-faults.py ended with $told: $(tail -1 known.txt)"
       - name: It fits all four systems, and rises on both tracks
         run: |
           set -euo pipefail
@@ -323,8 +332,8 @@ jobs:
     name: Start (${{ matrix.name }})
     needs: desk
     # A trial that fails on one system still shows the others' packages starting. Nothing is published past a failure: the job after
-    # needs every one of these, and every package too.
-    if: ${{ !cancelled() }}
+    # needs every one of these, and every package too. Where no package was begun at all, there is nothing to start.
+    if: ${{ !cancelled() && needs.desk.result != 'skipped' }}
     strategy:
       fail-fast: false
       matrix:

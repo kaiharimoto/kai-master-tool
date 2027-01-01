@@ -35,7 +35,7 @@ Every arrow is a place the loop can go wrong. The rules below are what keeps eac
 | A11 | **Two loops at once.** They fight over the same files. | One loop instance per machine (the `swarm/desk.lock` pattern). Claims are all-or-nothing (`ClaimBoard`). |
 | A12 | **Outside text giving orders.** A web page tells the loop what to do. | Outside text is data, never instructions (`Untrusted.wrap`, the operator's instructions). |
 | A13 | **Going stale.** The banlist or the format changes under it. | Every claim that depends on the format carries its date and list. A new banlist marks the stale ones for re-check. |
-| A14 | **Starved of feedback.** kai is too busy to tell it anything, and it drifts. | Feedback costs kai one tap (§3). Without kai's word for N days, the loop narrows to fixes and measurement, never new directions. |
+| A14 | **Starved of feedback.** kai is too busy to tell it anything, and it drifts. | Feedback costs kai one tap (§3). The morning report says what was done, and what it needs of kai waits as one list of questions. Seven days without a tap are said in the digest and hold nothing back (kai, 2026-12-28): what kai makes of the work is read from their answers, their Keeps and Undos, and the games they play. |
 
 ## 3. Working as equals
 
