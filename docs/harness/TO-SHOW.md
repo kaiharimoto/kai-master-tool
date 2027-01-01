@@ -40,6 +40,7 @@ to already is not here (`DECISIONS.md` has those).
 | 30 | The little mark at a card's corner goes by what is played (TCG, OCG, Genesys, a day chosen) everywhere, and not by the TCG on some pages (B1790). Our advice: yes | improve-a, once kai has said so | A question, not built; critic A adds it at the page's end, with the two marks of one card side by side. Number 32 there, as "We build it unless you say 'not 32'"; its picture is to be drawn: one made-up card on Decks and on the Builder with the OCG played, now and then |
 | 31 | The one question as Neue is closed: with a friend in the Lounge or at the table, and where something could be kept nowhere (B1723 with B1747) | r712 `8cb840bf27`, hunt/pages `7681977f6a` | Both built, each with a question of its own; to be one. Picture docs/rust/handoff/r712-closing.png on rust-work/r712 |
 | 32 | The Lounge's window says who can come in, and turns on the local network there (B1721) | r712 `c13e8b1fd5` | Built; picture fixtures/ui/duel/lounge-open.png there |
+| 33 | Siding opened from an event goes by the event's field, and says where it cannot: "… is not in …. It is sided here on its own.", "No deck here is called …. Add it as a new opponent, or choose who it is.", "That deck is not in the library any more." (B1772, B1774, B1775) | r78a `dfd606fb4b` | Built, nothing to decide: a line in the release's notes, no place on the page |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
