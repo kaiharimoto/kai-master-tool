@@ -562,7 +562,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let to = |name: &str| format!("Say something to {name} \u{b7} / for a command \u{b7} Enter");
     let empty = match () {
         () if v.duels.ai_in_room() => to("Ai"),
-        () if v.duels.ai_at_table(v.app) => to(ai_name(v.app)),
+        () if v.duels.ai_to_ask(v.app) => to(ai_name(v.app)),
         () if v.duels.networked() => online.to_string(),
         () => "Say something \u{b7} Enter".to_string(),
     };
@@ -651,7 +651,7 @@ fn headed(kit: &neue_kit::kit::Kit, played: usize, words: Vec<Node>, width: i32)
 /// Ai's words in the rail's head: its thinking shown or not, and a new conversation.
 fn ais_head(v: &View<'_>) -> Vec<Node> {
     let (kit, duels) = (v.kit, v.duels);
-    if !duels.ai_at_table(v.app) || duels.spectating() {
+    if !duels.ai_to_ask(v.app) || duels.spectating() {
         return Vec::new();
     }
     let thinking = v.app.settings().duel.ai_thinking;
@@ -669,7 +669,8 @@ fn ais_head(v: &View<'_>) -> Vec<Node> {
 /// `AiCues`: the question Ai asks, or the buttons that hand it a cue, the first the same as the key's; none where no Ai sits.
 fn foot(v: &View<'_>, width: i32) -> Option<Node> {
     let (kit, app, duels) = (v.kit, v.app, v.duels);
-    if !duels.ai_at_table(app) {
+    // The app's own search says here whose turn it is, and waits here, with no Ai set up.
+    if !duels.ai_to_ask(app) && duels.the_apps_seat(app).is_none() {
         return None;
     }
     let edge = kit.px(8.0);
@@ -836,7 +837,7 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) ->
     let Some(line) = text.strip_prefix('/') else {
         if duels.asks_ai_of_room(&text) || duels.says_to_room(&text) {
             duels.chat = String::new();
-        } else if duels.ai_at_table(app) {
+        } else if duels.ai_to_ask(app) {
             // Said to Ai too, where it sits here: while it answers, it is read when it finishes.
             duels.say_to_ai(app, &text);
         } else {

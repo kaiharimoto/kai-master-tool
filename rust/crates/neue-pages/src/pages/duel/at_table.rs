@@ -136,6 +136,11 @@ impl Duels {
         !crate::GUESTS_ALONE && app.settings().ai.enabled && !self.networked() && self.game.is_some()
     }
 
+    /// Whether there is an Ai to say something to here: it sits at the table, and somebody set it up.
+    pub(super) fn ai_to_ask(&self, app: &App) -> bool {
+        self.ai_at_table(app) && (!app.settings().ai.connections.is_empty() || self.talking(app))
+    }
+
     /// `duelTalking`: Ai's conversation at this table is the one open, so the log's foot speaks for it.
     pub(super) fn talking(&self, app: &App) -> bool {
         if !self.ai_at_table(app) {

@@ -414,3 +414,23 @@ fn a_decklist_is_shown_alone_from_the_first_screen() {
         assert!(!neue_pages::pages::prep_list_is_alone(&w.app));
     }
 }
+
+/// Over the whole screen the pool hides the deck and its counts: the way back to the deck says how many are in it, as they are added.
+#[test]
+fn the_deck_s_count_is_read_beside_a_pool_that_hides_it() {
+    for size in UPRIGHT {
+        for letters in [1.0, 2.0] {
+            let mut w = phone(size, letters, PageId::Builder);
+            let says = |w: &Window, n: usize| w.hands.page.readings().iter().any(|r| r.value == format!(" {n}"));
+            let n = w.hands.app.builder.deck.main.len();
+            w.tap("dock:HALF");
+            assert!(!says(&w, n), "{size:?}: its own row says it");
+            w.tap("dock:FULL");
+            assert!(says(&w, n), "{size:?}, {letters}: {:?}", w.said());
+            let card = w.hands.app.builder.deck.main[0];
+            w.hands.app.builder.deck.main.push(card);
+            w.settled();
+            assert!(says(&w, n + 1) && w.says("Split") && w.says("Pool"), "{size:?}, {letters}: {:?}", w.said());
+        }
+    }
+}

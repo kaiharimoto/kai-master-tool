@@ -1697,7 +1697,11 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
     let Some(dock) = &frame.dock else { return top };
     let stops = PoolStop::ENTRIES
         .iter()
-        .map(|stop| (format!("{DOCK}{}", stop.name()), phone::stop_words(*stop), None, *stop == dock.stop))
+        .map(|stop| {
+            // Over the whole screen the pool hides the deck and its counts: the way back to it says how many are in it.
+            let count = (*stop == PoolStop::Peek && dock.stop == PoolStop::Full).then_some(state.deck.main.len());
+            (format!("{DOCK}{}", stop.name()), phone::stop_words(*stop), count, *stop == dock.stop)
+        })
         .collect();
     let width = frame.deck_width + 2 * margin;
     // The soft keyboard lifts it, and it is no taller than what that leaves.
