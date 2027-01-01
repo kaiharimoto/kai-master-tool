@@ -582,19 +582,18 @@ impl OpenAiStream {
             let read = |e: Option<&Element>| -> Result<i64, String> {
                 Ok(e.map(primitive).transpose()?.and_then(long_or_null).unwrap_or(0))
             };
-            let cached = match u.get("prompt_tokens_details") {
-                Some(Element::Object(d)) => d.get("cached_tokens"),
-                _ => None,
-            };
+            let of_it =
+                |key: &str| u.get("prompt_tokens_details").and_then(Element::as_object).and_then(|d| d.get(key));
             let prompt = read(u.get("prompt_tokens"))?;
-            let cache_read = read(cached)?;
-            // OpenAI counts the cached tokens inside the prompt's; kept apart here, as Anthropic does.
+            let (cache_read, cache_write) = (read(of_it("cached_tokens"))?, read(of_it("cache_write_tokens"))?);
+            // OpenAI counts what it read from its cache and wrote to it inside the prompt's; kept apart here, as Anthropic does.
             // Google and Grok say what was thought in the total alone, and it is paid for as what was written.
             let thought_too = read(u.get("total_tokens"))?.saturating_sub(prompt);
             self.so_far.usage = Some(Usage {
-                input: prompt.wrapping_sub(cache_read),
+                input: prompt.wrapping_sub(cache_read).wrapping_sub(cache_write),
                 output: read(u.get("completion_tokens"))?.max(thought_too),
                 cache_read,
+                cache_write,
                 ..Usage::default()
             });
         }
