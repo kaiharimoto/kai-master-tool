@@ -107,7 +107,15 @@ impl Lounge {
         self.now.set(self.now.get() + 1);
         does(
             &mut self.host,
-            &Around { now: self.now.get(), catalog: &Named, cards: None, rules, mark: self.mark, ai: None },
+            &Around {
+                now: self.now.get(),
+                catalog: &Named,
+                cards: None,
+                rules,
+                mark: self.mark,
+                marked: &Vec::new,
+                ai: None,
+            },
         );
         self.host.keep_rooms(self.now.get());
         for (to, wire) in self.host.told() {

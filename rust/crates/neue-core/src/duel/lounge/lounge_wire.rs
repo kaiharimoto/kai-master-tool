@@ -332,6 +332,21 @@ kotlinx_class! {
         "decks" => pub decks: Vec<DeckInfo>,
         /// `rules`.
         "rules" => pub rules: String = String::new(),
+        /// What the cards wear by these rules, sent where it is not as this connection was last told; an older page reads past it.
+        "marked" => pub marked: Option<Vec<Marked>> = None,
+    }
+}
+
+kotlinx_class! {
+    /// A card with a mark by the host's rules, by its own passcode: the copies their list allows, or its Genesys points.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Marked {
+        /// Its passcode.
+        "card" => pub card: i32,
+        /// The copies the list allows, where it allows fewer than three.
+        "copies" => pub copies: Option<i32> = None,
+        /// Its points, where points are counted.
+        "points" => pub points: Option<i32> = None,
     }
 }
 
