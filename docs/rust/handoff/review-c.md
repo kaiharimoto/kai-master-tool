@@ -620,3 +620,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     1. B1670, `result_id`: a what if left in play by 1.3.9 keeps its old name, as it should, but for one played on from a replay's very start (`at` 0): had it ended already, it has a second result and a second game on Prep once it is
        opened here. Seldom, and nothing is lost by it.
     2. `duel_there_and_back.rs` says "every result there reads" and counts those that do, without asking that it is all of them.
+82. `usability/practice` `9567c03d9` (80's small one: *New duel* says nothing of what the app can play until the effects are read): yes; `duel_setup` 13 pass. Left as it was: *The app* pressed in those first moments still puts the plain
+    monsters in the place of the deck last chosen, since nothing is known of that one yet.
