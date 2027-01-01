@@ -1078,5 +1078,7 @@ seat is told when its deck is brought again. Asked of the lead: a number for the
 **1 January, 15:50 UTC.** The bad days on a phone's form, at the end of `critic-a-bad-days.md`: one must, that B1747's copy is never made on a phone (probe at `hunt/pages` `2db2c481aa`). **Yes** to r67c's `2f2b674d7b` and `ab1badbc24` (B1683, B1778), to r62-book's `234882c1c3` (*Earlier versions*: 10 and 11 tests, a planted mistake caught),
 to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words and pictures (B1751, B1856; its tests not run by me).
 
+**1 January, 16:10 UTC.** One evening after three months: `critic-a-three-months.md`, four musts. The first: the day of an event that is over goes on deciding what is legal, without a cross or a word. Next: the words of B1851, B1852, B1853, B1834, and usability's pictures of the phone's first page at 360 and 411.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
