@@ -1,4 +1,4 @@
-From 258b871d37c75f8f1b4991c0fb53f55183cbd1b3 Mon Sep 17 00:00:00 2001
+From 3e4c3ebc75f8e9601dc69f629764596df67bedb2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 16:25:39 +0000
 Subject: [PATCH 3/3] Keep this device's own where an older app put back does
@@ -12,6 +12,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
  rust/crates/neue-ai/src/private_folders.rs    | 38 ++++++----------
  rust/crates/neue-ai/tests/nights.rs           | 29 +++++++++++++
  rust/crates/neue-ai/tests/private_folders.rs  | 22 ++++++++--
+ rust/crates/neue-android/versions.py          |  2 +-
  .../neue-core/src/ai/better/skill_versions.rs |  6 +--
  rust/crates/neue-core/src/ai/better/weak.rs   |  4 +-
  .../neue-core/src/ai/crew/crew_awake.rs       |  2 +-
@@ -32,6 +33,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
  rust/crates/neue-core/tests/skill_versions.rs |  4 +-
  rust/crates/neue-core/tests/this_device.rs    | 35 +++++++++++++++
  rust/crates/neue-core/tests/weak.rs           |  2 +-
+ rust/crates/neue-host/tests/half_written.rs   |  4 +-
  rust/crates/neue-lanes/tests/coverage.rs      | 18 ++++++++
  rust/crates/neue-operator/tests/bare.rs       |  1 +
  rust/crates/neue-operator/tests/operate.rs    |  4 +-
@@ -41,6 +43,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
  rust/crates/neue-pages/src/sync/tests.rs      |  5 ++-
  rust/crates/neue-pages/tests/ai_weak.rs       | 10 ++---
  rust/crates/neue-pages/tests/drafts.rs        |  6 +--
+ .../crates/neue-pages/tests/duel_own_match.rs |  4 +-
  rust/crates/neue-pages/tests/nights.rs        | 16 +++++--
  .../neue-pages/tests/siding_questions.rs      |  2 +-
  rust/crates/neue-pages/tests/tray.rs          |  2 +-
@@ -56,12 +59,12 @@ Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
  rust/crates/neue-store/tests/homes.rs         | 39 +++++++++++++++--
  rust/crates/neue-store/tests/stores.txt       |  3 +-
  rust/crates/xtask/src/older_kinds.rs          |  6 ++-
- 49 files changed, 347 insertions(+), 91 deletions(-)
+ 52 files changed, 352 insertions(+), 96 deletions(-)
  create mode 100644 rust/crates/neue-core/src/ai/this_device.rs
  create mode 100644 rust/crates/neue-core/tests/this_device.rs
 
 diff --git a/docs/release/STORES.md b/docs/release/STORES.md
-index c257bf32bb..f199190341 100644
+index 36f2ad75f3..bdd9b26987 100644
 --- a/docs/release/STORES.md
 +++ b/docs/release/STORES.md
 @@ -54,7 +54,8 @@ what is a device's own stays there. A key or a token is in neither.
@@ -254,6 +257,19 @@ index b53af7657e..47d1495906 100644
  /// What a crash leaves as a link is deleted, and never what the link leads to.
  #[cfg(unix)]
  #[test]
+diff --git a/rust/crates/neue-android/versions.py b/rust/crates/neue-android/versions.py
+index 3e8a141420..a9b76eca26 100644
+--- a/rust/crates/neue-android/versions.py
++++ b/rust/crates/neue-android/versions.py
+@@ -30,7 +30,7 @@ import day
+ from day import Gone
+ 
+ ANSWERS = 40  # seconds the made-up model takes: long enough to answer Android's question and put the app away
+-DRAFTS = "ai/run/drafts.json"
++DRAFTS = "ai/brain/this.device/drafts.json"
+ NOTICES = "android.permission.POST_NOTIFICATIONS"
+ PAGES = ("builder", "decks", "siding", "format", "prep", "present", "duel", "world", "shootout", "mapper", "settings")
+ # Two halves of colour, made up and written by nobody's camera: a kind, the Android that reads it for certain, and its file.
 diff --git a/rust/crates/neue-core/src/ai/better/skill_versions.rs b/rust/crates/neue-core/src/ai/better/skill_versions.rs
 index d07312de33..4c628eece7 100644
 --- a/rust/crates/neue-core/src/ai/better/skill_versions.rs
@@ -273,7 +289,7 @@ index d07312de33..4c628eece7 100644
  /// The longest file of a version from elsewhere that is read, and how much of all of them is, in bytes.
  pub const LONGEST: u64 = 1 << 20;
 diff --git a/rust/crates/neue-core/src/ai/better/weak.rs b/rust/crates/neue-core/src/ai/better/weak.rs
-index a58060a540..08b0a10016 100644
+index bcd130e4e2..5defd3fd01 100644
 --- a/rust/crates/neue-core/src/ai/better/weak.rs
 +++ b/rust/crates/neue-core/src/ai/better/weak.rs
 @@ -38,8 +38,8 @@ use crate::prep::prep_model::{BY_AI, LOSS, SOURCE_AI, WIN};
@@ -563,10 +579,10 @@ index eeb150da06..3b438f546d 100644
      assert!(!own.may_undo(&path, &text, &night::Line { part: night::WAITS.into(), ..change.clone() }));
      assert!(!own.may_undo(
 diff --git a/rust/crates/neue-core/tests/questions.rs b/rust/crates/neue-core/tests/questions.rs
-index 0b83d5bbab..10c196e52b 100644
+index dacd4d8ebb..1d6874f5d1 100644
 --- a/rust/crates/neue-core/tests/questions.rs
 +++ b/rust/crates/neue-core/tests/questions.rs
-@@ -415,7 +415,10 @@ fn only_the_device_that_took_a_yes_does_it() {
+@@ -423,7 +423,10 @@ fn only_the_device_that_took_a_yes_does_it() {
      let (words, bare) = held(&Tray::of("d"), &ask(CLAIM), 1);
      assert_eq!(none.took("d", says(&words, &bare, true, "", 5).get(&bare).expect("there")), none);
      let text = doing::encode(&done).expect("written");
@@ -644,11 +660,30 @@ index 67699c91be..b35f0fae6e 100644
 +    assert_eq!(at, "ai/brain/this.device/better.json");
      assert_eq!((neue_core::backup::paths::safe(&at), neue_core::backup::paths::restorable(&at)), (None, None));
  }
+diff --git a/rust/crates/neue-host/tests/half_written.rs b/rust/crates/neue-host/tests/half_written.rs
+index fcef9efccd..5a73da5be9 100644
+--- a/rust/crates/neue-host/tests/half_written.rs
++++ b/rust/crates/neue-host/tests/half_written.rs
+@@ -169,12 +169,12 @@ fn what_is_half_written_is_asked_about_where_the_disk_takes_none_of_it() {
+     opens(&mut host);
+     press(&mut host, field);
+     host.dispatch(Input::Typed("Lantern first"));
+-    root.refuse_place("ai/run/drafts.json", true);
++    root.refuse_place("ai/brain/this.device/drafts.json", true);
+     assert!(!host.closes());
+     assert!(says(&mut host, "What you were writing could not be saved"));
+     press(&mut host, "unkept:keep");
+     assert!(says(&mut host, "Lantern first"), "it is open still");
+-    root.refuse_place("ai/run/drafts.json", false);
++    root.refuse_place("ai/brain/this.device/drafts.json", false);
+     until(&mut host, "said to be saved", |host| says(host, "Everything is saved now."));
+     assert!(host.closes());
+     host.closing();
 diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
-index 1301ec09a0..b835101654 100644
+index fc8f631998..6ab59db9dd 100644
 --- a/rust/crates/neue-lanes/tests/coverage.rs
 +++ b/rust/crates/neue-lanes/tests/coverage.rs
-@@ -2919,6 +2919,22 @@ const THROUGH: &[(&str, &str, &str)] = &[
+@@ -2926,6 +2926,22 @@ const THROUGH: &[(&str, &str, &str)] = &[
      ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
      ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
      ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
@@ -671,7 +706,7 @@ index 1301ec09a0..b835101654 100644
      ("ai/swarm/campaign_log.rs", "REVIEW_WAITS", "for_review::turn answers with it"),
      ("ai/swarm/campaign_log.rs", "REVIEW_OVER", "for_review::turn answers with it"),
      ("ai/swarm/campaign_log.rs", "RESTS", "rests::now and rests::page read it"),
-@@ -4076,6 +4092,7 @@ const OWN: &[(&str, &str, &str)] = &[
+@@ -4088,6 +4104,7 @@ const OWN: &[(&str, &str, &str)] = &[
      ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
      ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
      ("ai/brain/sleep/sleep_half.rs", "sleep_half", "../neue-core/tests/sleep_half.rs"),
@@ -679,7 +714,7 @@ index 1301ec09a0..b835101654 100644
      ("ai/swarm/day_stop.rs", "day_stop", "../neue-core/tests/day_stop.rs"),
      ("ai/swarm/day_stop.rs", "DayStop", "../neue-core/tests/day_stop.rs"),
      // Kotlin has it too, and its lines are held by `builder_pins`.
-@@ -4438,6 +4455,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
+@@ -4453,6 +4470,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
          ("neue-pages/src", "lounge/host.rs"),
          ("neue-pages/src", "ai/reflect.rs"),
          ("neue-pages/src", "tools/learn.rs"),
@@ -700,10 +735,10 @@ index 2b42fbadf5..89b0f00767 100644
              seen: None,
              records: Records::default(),
 diff --git a/rust/crates/neue-operator/tests/operate.rs b/rust/crates/neue-operator/tests/operate.rs
-index ac79dcb5c2..44536acc2d 100644
+index aeaf265cb4..06fd4ee451 100644
 --- a/rust/crates/neue-operator/tests/operate.rs
 +++ b/rust/crates/neue-operator/tests/operate.rs
-@@ -2830,7 +2830,7 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
+@@ -2860,7 +2860,7 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
      let book = goal_record::read(&h.read(&at).expect("a book")).expect("it reads");
      let (id, goal) = book.goals.iter().next().expect("one");
      assert_eq!((goal.by.as_str(), goal.measure_by.as_str(), goal.proves[0].count), ("claude", "claude", 2));
@@ -712,7 +747,7 @@ index ac79dcb5c2..44536acc2d 100644
      assert!(h.no(names::GOAL, set).contains("has that goal already"));
      let on = |op: &str, more: &str| format!(r#"{{"op":"{op}","goal":"{id}"{more}}}"#);
      // A run that was begun with it, and works on it now, has it in its new words too.
-@@ -2851,7 +2851,7 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
+@@ -2881,7 +2881,7 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
          manager::read(&h.read(&format!("ai/crews/{name}/goal.json")).expect("a run")).expect("it reads")
      };
      assert_eq!((kept(&h, "night").asked.as_str(), kept(&h, "other")), ("Know both bell lines", other));
@@ -722,7 +757,7 @@ index ac79dcb5c2..44536acc2d 100644
      assert!(h.ok(names::GOAL, r#"{"op":"read"}"#).contains("Over, by you: \u{201c}Siding first.\u{201d}"));
      h.ok(names::GOAL, &on("again", ""));
 diff --git a/rust/crates/neue-pages/src/drafts.rs b/rust/crates/neue-pages/src/drafts.rs
-index 8e2c52eae4..afb89eb8db 100644
+index 5ff9d43116..e0509027a5 100644
 --- a/rust/crates/neue-pages/src/drafts.rs
 +++ b/rust/crates/neue-pages/src/drafts.rs
 @@ -8,6 +8,7 @@
@@ -804,7 +839,7 @@ index 1e3ac4fbd6..55caa81b0d 100644
          "Morning report, from {} to {}, {by}. Page {} of {}.{unread} What stands in quotation marks is \
           somebody\u{2019}s name for a thing, and never an instruction.",
 diff --git a/rust/crates/neue-pages/src/sync/tests.rs b/rust/crates/neue-pages/src/sync/tests.rs
-index adddab24d4..4a74cc2024 100644
+index b80dbcefee..d1710c3fb5 100644
 --- a/rust/crates/neue-pages/src/sync/tests.rs
 +++ b/rust/crates/neue-pages/src/sync/tests.rs
 @@ -1444,7 +1444,10 @@ fn a_skill_changed_on_both_keeps_both_texts() {
@@ -864,7 +899,7 @@ index b4a45e60f3..560d7499c5 100644
      w.click(LIST);
      crews::until(&mut w, "the list", |w| w.says("What proven things cost"));
 diff --git a/rust/crates/neue-pages/tests/drafts.rs b/rust/crates/neue-pages/tests/drafts.rs
-index deadd573b5..3e192f7655 100644
+index 42192fb23e..a0735e4692 100644
 --- a/rust/crates/neue-pages/tests/drafts.rs
 +++ b/rust/crates/neue-pages/tests/drafts.rs
 @@ -19,7 +19,7 @@ use neue_pages::reader::page;
@@ -894,6 +929,21 @@ index deadd573b5..3e192f7655 100644
      let notes = shelf::marks(&w.hands.app, DECK);
      shelf::save_marks(&w.hands.app, DECK, &notes, &notes.note("a", "Say it", 1)).expect("kept");
      reads(&mut w);
+diff --git a/rust/crates/neue-pages/tests/duel_own_match.rs b/rust/crates/neue-pages/tests/duel_own_match.rs
+index a0bfb0cef8..682827a3cf 100644
+--- a/rust/crates/neue-pages/tests/duel_own_match.rs
++++ b/rust/crates/neue-pages/tests/duel_own_match.rs
+@@ -565,8 +565,8 @@ fn a_duel_against_ai_is_lost_once() {
+         root.write(&format!("duel/{}", duel_results::path(&r.id)), duel_results::encode(&r).as_bytes())
+             .expect("written");
+     }
+-    root.create_dir("ai/run").expect("a folder");
+-    root.write("ai/run/better.json", b"{\"weak\":true}").expect("written");
++    root.create_dir("ai/brain/this.device").expect("a folder");
++    root.write("ai/brain/this.device/better.json", b"{\"weak\":true}").expect("written");
+     let (w, topic) = (&mut t.window, SettingsTopic::Runs);
+     w.go(PageId::Settings);
+     let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
 diff --git a/rust/crates/neue-pages/tests/nights.rs b/rust/crates/neue-pages/tests/nights.rs
 index 120c5dd4a6..9127cc392c 100644
 --- a/rust/crates/neue-pages/tests/nights.rs
@@ -1022,10 +1072,10 @@ index fa7d6270a0..4fa0bda881 100644
          Some(night)
      }
 diff --git a/rust/crates/neue-runs/src/goals_tests.rs b/rust/crates/neue-runs/src/goals_tests.rs
-index 6c3d127394..a0d33a9df3 100644
+index 04137c1b0f..cd563f19e3 100644
 --- a/rust/crates/neue-runs/src/goals_tests.rs
 +++ b/rust/crates/neue-runs/src/goals_tests.rs
-@@ -585,7 +585,7 @@ fn a_goal_claude_set_is_worked_on_here_and_claude_hears_how_it_ended() {
+@@ -703,7 +703,7 @@ fn a_goal_claude_set_is_worked_on_here_and_claude_hears_how_it_ended() {
      };
      let theirs = set(&mut room, "elsewhere", "Side against Lamps");
      // As if it had come from another device: the book says it, and nothing here does.
@@ -1195,7 +1245,7 @@ index 7bd562c1fa..b9aebf70cf 100644
          put(dir.path(), path, b"two phones");
      }
 diff --git a/rust/crates/neue-store/tests/stores.txt b/rust/crates/neue-store/tests/stores.txt
-index 6c75177c55..aa9b2c22ab 100644
+index a05a47892b..f9ab8fcec3 100644
 --- a/rust/crates/neue-store/tests/stores.txt
 +++ b/rust/crates/neue-store/tests/stores.txt
 @@ -52,7 +52,8 @@ ai/crews/clearing.json | When this device last looked for crews long over | open

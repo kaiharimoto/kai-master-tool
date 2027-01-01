@@ -1,4 +1,4 @@
-From 55c649226510fb6ee565b82c7af45bfc8a9a5c45 Mon Sep 17 00:00:00 2001
+From 20913354c8d9e0c94421bde29fa5df55abe443b7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 16:25:39 +0000
 Subject: [PATCH 1/3] Pause in the file an older app reads a campaign that
@@ -7,35 +7,42 @@ Subject: [PATCH 1/3] Pause in the file an older app reads a campaign that
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
 ---
- rust/crates/neue-ai/src/swarm/campaigns.rs    |  8 ++-
- rust/crates/neue-ai/src/swarm/day.rs          | 21 ++++++-
- rust/crates/neue-ai/tests/swarm.rs            | 10 +++
- .../neue-core/src/ai/swarm/campaign_log.rs    | 42 ++++++++++++-
- rust/crates/neue-core/tests/day_stop.rs       | 61 ++++++++++++++++++-
- 5 files changed, 136 insertions(+), 6 deletions(-)
+ rust/crates/neue-ai/src/swarm/campaigns.rs    | 22 +++++--
+ rust/crates/neue-ai/src/swarm/day.rs          | 45 ++++++++++++-
+ rust/crates/neue-ai/tests/swarm.rs            | 65 +++++++++++++++++++
+ .../neue-core/src/ai/swarm/campaign_log.rs    | 42 +++++++++++-
+ rust/crates/neue-core/tests/day_stop.rs       | 61 ++++++++++++++++-
+ 5 files changed, 226 insertions(+), 9 deletions(-)
 
 diff --git a/rust/crates/neue-ai/src/swarm/campaigns.rs b/rust/crates/neue-ai/src/swarm/campaigns.rs
-index 26edd190c2..13fd66baf9 100644
+index 26edd190c2..91ac3c1dde 100644
 --- a/rust/crates/neue-ai/src/swarm/campaigns.rs
 +++ b/rust/crates/neue-ai/src/swarm/campaigns.rs
-@@ -317,6 +317,8 @@ impl Swarms {
-         self.save_campaign(&c)?;
-         let said = CampaignEntry { why: why.to_string(), ..self.entry(kinds::MADE) };
-         self.append(&c.id, said)?;
-+        // Where it cannot be written down now, no step asks anybody before it is.
-+        let _ = self.stands(&c.id);
-         self.run(&c.id)?;
-         Ok(c)
-     }
-@@ -366,6 +368,7 @@ impl Swarms {
-             }
-         }
-         self.append(id, CampaignEntry { why: why.to_string(), ..self.entry(kinds::RESUMED) })?;
-+        let _ = self.stands(id);
-         self.run(id)?;
-         self.awake();
-         Ok(())
-@@ -680,7 +683,10 @@ impl Swarms {
+@@ -158,9 +158,20 @@ impl Swarms {
+             };
+             let caps = kotlin::length(&e.why) > decisions::WHY_CHARS || e.why.contains('\n');
+             let entry = CampaignEntry { n, why: if caps { short(&e.why) } else { e.why.clone() }, ..e };
+-            let line = campaign_log::line(&entry).map_err(|why| why.what)?;
+-            self.0.files.append_line(&path, &line)?;
+-            tails.insert(id.to_string(), (self.0.files.size(&path).unwrap_or(0), entry.n.wrapping_add(1)));
++            let mut lines = campaign_log::line(&entry).map_err(|why| why.what)?;
++            let mut next = entry.n.wrapping_add(1);
++            // What sets it going says in the same write that it stands paused to an older app, or an end between the two would leave it running there.
++            if [kinds::MADE, kinds::RESUMED].contains(&&*entry.kind) {
++                let mut whole = self.log_known(id)?;
++                whole.push(entry.clone());
++                if let Some(stands) = self.stands_after(id, &whole) {
++                    let stands = CampaignEntry { n: next, ..stands };
++                    lines = format!("{lines}\n{}", campaign_log::line(&stands).map_err(|why| why.what)?);
++                    next = next.wrapping_add(1);
++                }
++            }
++            self.0.files.append_line(&path, &lines)?;
++            tails.insert(id.to_string(), (self.0.files.size(&path).unwrap_or(0), next));
+             entry
+         };
+         // A campaign's pause or stop says why in the app's log too: its reason, never a word of the work.
+@@ -680,7 +691,10 @@ impl Swarms {
                          }
                          let may = decisions::may_step(state, prefs.heavy_swarm, prefs.enabled);
                          if may {
@@ -48,7 +55,7 @@ index 26edd190c2..13fd66baf9 100644
                              // Paused, its units go on to their ends: they spend, and are cut at its amount all the same.
                              self.day_ends(&c).map(|_| false).map_err(Cut::Failed)
 diff --git a/rust/crates/neue-ai/src/swarm/day.rs b/rust/crates/neue-ai/src/swarm/day.rs
-index 6c95ed560b..e1a90c2717 100644
+index 6c95ed560b..2839e72f05 100644
 --- a/rust/crates/neue-ai/src/swarm/day.rs
 +++ b/rust/crates/neue-ai/src/swarm/day.rs
 @@ -8,7 +8,7 @@
@@ -60,12 +67,22 @@ index 6c95ed560b..e1a90c2717 100644
  use neue_core::ai::swarm::day_stop::{self, DayStop};
  use neue_core::ai::usage::spend;
  use neue_core::stored::generated::AiConnection;
-@@ -47,10 +47,29 @@ impl Swarms {
+@@ -42,15 +42,58 @@ impl Swarms {
+     ///
+     /// It was not written down: it is as it was.
+     pub fn stops_at(&self, campaign: &str, stop: Option<DayStop>) -> Result<(), String> {
++        let known = self.campaign(campaign).is_some();
++        if stop.is_some() && known {
++            // Before the amount itself: an app that ends between the two leaves it paused to an older one, and this one puts that right.
++            self.stands_with(campaign, true)?;
++        }
+         {
+             let _writing = held(&self.0.writing);
              let text = stop.map(|stop| day_stop::write(&stop)).transpose().map_err(|why| why.what)?;
              self.0.files.write(&day_stop::path(campaign), text.as_deref())?;
          }
-+        if self.campaign(campaign).is_some() {
-+            // No step asks anybody before it is written down.
++        if known {
++            // Where it cannot be written down now, the next step asks nobody before it is.
 +            let _ = self.stands(campaign);
 +        }
          self.0.home.changed();
@@ -79,22 +96,41 @@ index 6c95ed560b..e1a90c2717 100644
 +    ///
 +    /// It was not written down: nothing is to be asked for the campaign before it is.
 +    pub(super) fn stands(&self, campaign: &str) -> Result<(), String> {
-+        let amount = !matches!(self.day_stop(campaign), Ok(None));
-+        if let Some(kind) = campaign_log::stands(&self.log_known(campaign)?, amount) {
-+            let why = if kind == kinds::STANDS_PAUSED { campaign_log::FOR_AN_OLDER } else { "" };
-+            self.append(campaign, CampaignEntry { why: why.to_string(), ..self.entry(kind) })?;
++        self.stands_with(campaign, self.has_amount(campaign))
++    }
++
++    /// [`Self::stands`], of a campaign that has an amount or is about to, or that has none.
++    fn stands_with(&self, campaign: &str, amount: bool) -> Result<(), String> {
++        match self.stands_as(&self.log_known(campaign)?, amount) {
++            Some(entry) => self.append(campaign, entry).map(drop),
++            None => Ok(()),
 +        }
-+        Ok(())
++    }
++
++    /// The line that is to follow `log`, which is not written down yet, for an older app.
++    pub(super) fn stands_after(&self, campaign: &str, log: &[CampaignEntry]) -> Option<CampaignEntry> {
++        self.stands_as(log, self.has_amount(campaign))
++    }
++
++    /// One whose file does not read has one: nothing is asked for it either.
++    fn has_amount(&self, campaign: &str) -> bool {
++        !matches!(self.day_stop(campaign), Ok(None))
++    }
++
++    fn stands_as(&self, log: &[CampaignEntry], amount: bool) -> Option<CampaignEntry> {
++        let kind = campaign_log::stands(log, amount)?;
++        let why = if kind == kinds::STANDS_PAUSED { campaign_log::FOR_AN_OLDER } else { "" };
++        Some(CampaignEntry { why: why.to_string(), ..self.entry(kind) })
 +    }
 +
      fn is_paused(&self, c: &Campaign) -> bool {
          self.view(&c.id).state == PAUSED
      }
 diff --git a/rust/crates/neue-ai/tests/swarm.rs b/rust/crates/neue-ai/tests/swarm.rs
-index 733a4b65be..b413b99a48 100644
+index 733a4b65be..e10c11dca5 100644
 --- a/rust/crates/neue-ai/tests/swarm.rs
 +++ b/rust/crates/neue-ai/tests/swarm.rs
-@@ -5114,6 +5114,16 @@ fn a_campaign_stops_at_its_amount_and_goes_on_the_next_day() {
+@@ -5114,6 +5114,71 @@ fn a_campaign_stops_at_its_amount_and_goes_on_the_next_day() {
      assert!(asked.load(Ordering::SeqCst) > 0);
      let first = bed.swarms.log(&c.id).into_iter().find(|e| e.kind == kinds::UNIT_BEGAN).expect("a unit");
      assert!(first.at / (24 * HOUR) > EVENING / (24 * HOUR), "not before midnight");
@@ -108,6 +144,61 @@ index 733a4b65be..b413b99a48 100644
 +    bed.swarms.stops_at(&c.id, None).expect("taken off");
 +    let on_disk = bed.room.root.read(&format!("ai/{}", swarm_paths::log(&c.id))).expect("its log");
 +    assert!(String::from_utf8(on_disk).expect("words").contains(r#""kind":"resumed""#), "and seen to go on again");
++}
++
++/// The kinds in the log on the disk, as an older app reads them.
++fn on_disk(bed: &Bed, id: &str) -> Vec<String> {
++    let log = bed.room.root.read(&format!("ai/{}", swarm_paths::log(id))).expect("its log");
++    let kind =
++        |line: &str| line.split(r#""kind":""#).nth(1).and_then(|rest| rest.split('"').next()).map(str::to_string);
++    String::from_utf8(log).expect("words").lines().filter_map(kind).collect()
++}
++
++/// An amount that was set before an older app was thought of stands paused for it before anybody is asked, by the step alone.
++#[test]
++fn an_amount_from_before_is_said_to_an_older_app_by_the_first_step() {
++    let bed = studies("deck-before", another);
++    let c = bed.campaign("deck-before");
++    bed.keep(&c);
++    let text = day_stop::write(&DayStop { cents: 500 }).expect("written");
++    bed.room.root.write(&format!("ai/{}", day_stop::path(&c.id)), text.as_bytes()).expect("kept");
++    assert!(!on_disk(&bed, &c.id).contains(&"paused".to_string()));
++    let steps = steps(&bed, &Arc::default());
++    bed.swarms.restore();
++    comes("it stepped", || steps.load(Ordering::SeqCst) >= 2);
++    let kinds = on_disk(&bed, &c.id);
++    let at = |what: &str| kinds.iter().position(|kind| kind == what);
++    assert!(at("paused").is_some() && at("unit-began").is_none_or(|began| at("paused") < Some(began)), "{kinds:?}");
++}
++
++/// Taken up by the person, it is never there without the pause behind it, not for a moment.
++#[test]
++fn what_sets_a_campaign_going_and_its_pause_for_an_older_app_are_one_write() {
++    let (bed, c, _) = stops_at("deck-one", 500);
++    bed.swarms.pause(&c.id).expect("paused");
++    let before = on_disk(&bed, &c.id);
++    assert_eq!(before.last().map(String::as_str), Some("paused"));
++    let (root, log) = (bed.room.root.clone(), format!("ai/{}", swarm_paths::log(&c.id)));
++    let size = move || root.size(&log).expect("its log");
++    let (was, seen) = (size(), Arc::new(Mutex::new(std::collections::BTreeSet::new())));
++    let over = Arc::new(AtomicBool::new(false));
++    let (sizes, ends) = (seen.clone(), over.clone());
++    let looks = thread::spawn(move || {
++        while !ends.load(Ordering::SeqCst) {
++            held(&sizes).insert(size());
++        }
++    });
++    let n = bed.swarms.log(&c.id).iter().map(|e| e.n).max().expect("lines");
++    bed.swarms.go_on(&c.id).expect("goes on");
++    over.store(true, Ordering::SeqCst);
++    looks.join().expect("looked");
++    let after = on_disk(&bed, &c.id);
++    assert_eq!(after[before.len()..before.len() + 2], ["resumed", "paused"]);
++    let first: Vec<i32> = bed.swarms.log(&c.id).iter().filter(|e| e.n > n).map(|e| e.n).take(2).collect();
++    assert_eq!(first, [n + 1, n + 2]);
++    let text = bed.room.root.read(&format!("ai/{}", swarm_paths::log(&c.id))).expect("its log");
++    let one = text[usize::try_from(was).expect("small")..].iter().position(|b| *b == b'\n').expect("a line") + 1;
++    assert!(!held(&seen).contains(&(was + one as u64)), "seen with the first of the two alone");
  }
  
  /// A cent below it goes on; and what has no price is no part of the count, though it is said.

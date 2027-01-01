@@ -73,6 +73,14 @@ lost at any turn, nor anything made on the way**, and each was open in 0.6 to 3.
 **And again with the second tree as it stood that morning** (`cb48538a1f`, sixteen of its seventeen series, built as a release): 1.3.9, 1.90.3, 2.0.0, 2.1.0, 2.0.0, 1.3.9, 1.90.3, 2.1.0, and straight from 1.3.9 to 2.1.0 and back,
 twice. Nothing lost at any of the twelve turns; the same three files of `ai/run` are swept by 2.0.0. 2.1.0 opened after 0.4 to 0.6 s. To be asked once more of the commit that is released.
 
+**And with what only the newer one writes** (1 January, the joined tree at `27e7deb92b` with the mends of B1826, B1827 and B1852; `--since`): once 2.1.0 had had the year's folder, one of each of 23 kinds of file that no older app knows was put beside what was there, the
+nine of this device's own among them by name. 1.3.9, 1.90.3, 2.0.0, 2.1.0, 2.0.0, 1.3.9, 1.90.3, 2.1.0, and 1.3.9 and 2.1.0 in turn twice. **Nothing lost at any of the twelve turns, `ai/run/` among it, and nothing of the newer one's kinds either.**
+What a person is told by the older ones of such a file: nothing. They do not list it, send it or complain of it, and their log does not name it. Three things to know:
+
+- *Forget everything* in 1.3.9 or 1.90.3 leaves `ai/questions`, `rules`, `goals`, `nights`, `better/skills` and `remembered`, which they do not know. In 2.1.0 it takes them.
+- A swarm with an amount a day stands paused in them, with the reason, until the person presses *Go on* (B1827). Asked of the released 1.3.9 and the real 1.90.3 with a made-up campaign: without the mark 1.90.3 began a round of it by itself within seconds; with it neither touched it.
+- A file they do know and 2.1.0 wrote is read by them, and no key of it that they do not know is dropped (the walk above).
+
 ## Two things that would have broken on the day of 2.0.0
 
 1. **The switch trial took the newest release for the Kotlin app**, and `rust-android-day.yml` the latest APK: ours, from 2.0.0 on. Both take the newest version under 2 since 31 December, in the base of 1.90.3, whose runs are all made anew. So nothing is left to do on the day.

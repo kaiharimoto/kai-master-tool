@@ -1,4 +1,4 @@
-From ba5779a6acecc85e193a0d9a587823b66668c28a Mon Sep 17 00:00:00 2001
+From 717c126a4913a228b9b5135be660a30ca1a769bf Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 16:25:39 +0000
 Subject: [PATCH 2/3] Keep why an update's download brought nothing in its
@@ -11,9 +11,9 @@ Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
  rust/crates/neue-net/src/releases.rs     | 14 ++++-
  rust/crates/neue-pages/src/installers.rs | 78 ++++++++++++++++++------
  rust/crates/neue-pages/src/updates.rs    | 42 ++++++++++---
- rust/crates/neue-pages/tests/keeping.rs  | 65 +++++++++++++++++++-
+ rust/crates/neue-pages/tests/keeping.rs  | 67 +++++++++++++++++++-
  tools/release/update-on-android.py       |  4 +-
- 6 files changed, 171 insertions(+), 34 deletions(-)
+ 6 files changed, 173 insertions(+), 34 deletions(-)
 
 diff --git a/rust/crates/neue-app/src/versions.rs b/rust/crates/neue-app/src/versions.rs
 index 693d64767d..04a7b94780 100644
@@ -237,7 +237,7 @@ index 63cec72ec6..465779b27d 100644
          assert!(kept.root.read("updates/a.msi").is_err());
      }
 diff --git a/rust/crates/neue-pages/src/updates.rs b/rust/crates/neue-pages/src/updates.rs
-index 2c8a5775c4..0563c38b85 100644
+index 8112daa4d6..a3d13fec20 100644
 --- a/rust/crates/neue-pages/src/updates.rs
 +++ b/rust/crates/neue-pages/src/updates.rs
 @@ -14,7 +14,7 @@ use neue_core::edition::{self, NAME};
@@ -284,7 +284,7 @@ index 2c8a5775c4..0563c38b85 100644
              came: channel(),
              checking: false,
              available: None,
-@@ -197,7 +200,7 @@ fn install(app: &mut App) {
+@@ -204,7 +207,7 @@ fn install(app: &mut App) {
      let kept = [&*app.version, newer].map(|version| installers::kept_names(version, extension));
      app.with(|updates: &mut Updates, _| {
          let Some(fetch) = updates.installs.clone().filter(|_| updates.coming.is_none()) else { return };
@@ -293,7 +293,7 @@ index 2c8a5775c4..0563c38b85 100644
          let tell = updates.came.0.clone();
          let run = move || {
              let mut last = 0;
-@@ -216,7 +219,7 @@ fn install(app: &mut App) {
+@@ -223,7 +226,7 @@ fn install(app: &mut App) {
              waker.wake();
          };
          if let Err(why) = thread::Builder::new().name("the installer".into()).spawn(run) {
@@ -302,11 +302,11 @@ index 2c8a5775c4..0563c38b85 100644
          }
      });
  }
-@@ -311,13 +314,34 @@ pub fn follow(app: &mut App) -> bool {
+@@ -324,13 +327,34 @@ pub fn follow(app: &mut App) -> bool {
                  app.with(|updates: &mut Updates, _| updates.leave = false);
-                 app.asked.push(Ask::OpenInstaller(name));
+                 hands_on(app, name);
              }
--            Some(Err(why)) => app.note(format!("Download failed: {why}")),
+-            Some(Err(why)) => app.failed(format!("Download failed: {why}")),
 +            Some(Err(why)) => fell(app, &why),
              None => {}
          }
@@ -338,7 +338,7 @@ index 2c8a5775c4..0563c38b85 100644
  /// One answer.
  fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>) {
      let newer = matches!(answer, Ok(Some(_)));
-@@ -331,12 +355,13 @@ fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>)
+@@ -344,12 +368,13 @@ fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>)
                  let same =
                      updates.available.as_ref().is_some_and(|had| had.release.tag_name == update.release.tag_name);
                  updates.leave &= same;
@@ -353,7 +353,7 @@ index 2c8a5775c4..0563c38b85 100644
                  ("Up to date".to_string(), Some("Up to date".to_string()))
              }
              // What was known to be newer stays so.
-@@ -502,6 +527,9 @@ impl Dialog for Newer {
+@@ -515,6 +540,9 @@ impl Dialog for Newer {
  
      fn describes(&self, app: &App) -> Option<String> {
          let has = available(app).is_some_and(|update| update.installer.is_some());
@@ -364,7 +364,7 @@ index 2c8a5775c4..0563c38b85 100644
              let then = format!("Allow installing updates for {NAME}, then press Download again.");
              return Some(format!("You have {}. The new version is downloaded. {then}", app.version));
 diff --git a/rust/crates/neue-pages/tests/keeping.rs b/rust/crates/neue-pages/tests/keeping.rs
-index 254e247e47..3650790b3f 100644
+index bb7912445e..b5b636673b 100644
 --- a/rust/crates/neue-pages/tests/keeping.rs
 +++ b/rust/crates/neue-pages/tests/keeping.rs
 @@ -1176,12 +1176,21 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
@@ -391,7 +391,7 @@ index 254e247e47..3650790b3f 100644
      gate.send(()).expect("sent");
      waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
      assert_eq!(window.asked(), [Ask::OpenInstaller("neue-rs-preview-0.5.0.msi".into())]);
-@@ -1189,6 +1198,58 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
+@@ -1189,6 +1198,60 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
      assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
  }
  
@@ -430,6 +430,8 @@ index 254e247e47..3650790b3f 100644
 +        window.click("update:install");
 +        gate.send(()).expect("sent");
 +        waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
++        window.settled();
++        assert!(note(&window).is_empty(), "the window says it");
 +        window.hands.wait(60_000);
 +        window.settled();
 +        assert!(window.mentions(words), "{words}");
