@@ -464,3 +464,20 @@ fn its_line_is_a_field_like_any_other() {
         "neither the line shut nor the duel goes back"
     );
 }
+
+/// An attack typed at a zone with nothing in it, as one is again after the monster there was destroyed: nothing moves, and it is said.
+#[test]
+fn an_attack_at_an_empty_zone_is_refused_and_gives_nobody_a_monster() {
+    let mut t = Table::desk();
+    let mine = t.zone_card();
+    t.click("duel:phase:3");
+    for line in ["a m3 om2", "attack m3 om2"] {
+        let was = t.entries();
+        t.duels(|d, _| d.open_spotlight(line, Mode::Typing));
+        t.still();
+        t.key("enter");
+        assert_eq!((t.entries(), t.zone(0, ZoneKind::Monster, 2)), (was, Some(mine)), "{line}");
+        assert!(t.window.says("Nothing is in om2"), "{line}: {:?}", t.window.said());
+        t.key("escape");
+    }
+}
