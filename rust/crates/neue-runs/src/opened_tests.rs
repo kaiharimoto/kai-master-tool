@@ -29,17 +29,29 @@ const REFUSED: &str = "the person opened something else while you were answering
 /// A room with two decks kept, the first of them open, and a model that makes `calls` one after the other; the first waits until the gate is
 /// opened.
 fn room(calls: &[(&'static str, String)]) -> (Room, [String; 2], Arc<AtomicBool>) {
+    let rounds = calls.iter().map(|(name, input)| Says::Calls(name, Box::leak(input.clone().into_boxed_str())));
+    room_of(rounds.collect())
+}
+
+/// The same, whose model says `rounds`.
+fn room_of(rounds: Vec<Says>) -> (Room, [String; 2], Arc<AtomicBool>) {
     let open = Arc::new(AtomicBool::new(false));
-    let (gate, calls) = (open.clone(), calls.to_vec());
+    let gate = open.clone();
     let (mut room, _) = Room::new(move |body| {
         let until = Instant::now() + Duration::from_mins(1);
         while !gate.load(Ordering::SeqCst) && Instant::now() < until {
             thread::sleep(Duration::from_millis(2));
         }
-        match calls.get(body.matches("\"role\":\"tool\"").count()) {
-            Some((name, input)) => Says::Calls(name, Box::leak(input.clone().into_boxed_str())),
-            None => Says::Words("That is done."),
+        let mut left = body.matches("\"role\":\"tool\"").count();
+        for round in &rounds {
+            match round {
+                _ if left > 0 => left -= if matches!(round, Says::Both(_)) { 2 } else { 1 },
+                Says::Calls(name, input) => return Says::Calls(name, input),
+                Says::Both(both) => return Says::Both(*both),
+                _ => break,
+            }
         }
+        Says::Words("That is done.")
     });
     let app = &mut room.host.app;
     app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
@@ -197,5 +209,23 @@ fn the_same_deck_saved_or_come_back_to_is_no_other() {
         let talk = room.answered();
         assert!(answers(&talk).iter().all(|(wrong, _)| !wrong), "{saved}: {:?}", answers(&talk));
         assert_eq!(room.host.app.builder.deck.main.len(), 6, "{saved}");
+    }
+}
+
+/// Two calls of one answer: both were written before Ai read that the first is refused, or what is open.
+#[test]
+fn what_was_written_beside_a_refusal_is_refused_too() {
+    let (edit, note) = (("edit_deck", TWO_MORE), ("memory", NOTE));
+    for (both, refused) in [([edit, note], 2), ([note, edit], 2), ([edit, edit], 2), ([("get_deck", "{}"), edit], 1)] {
+        let (mut room, [lamps, kites], gate) = room_of(vec![Says::Both(both), Says::Calls(edit.0, edit.1)]);
+        let talk = asks_and_opens(&mut room, &kites, &gate);
+        let all = answers(&talk);
+        let no = all.iter().filter(|(wrong, why)| *wrong && why.contains(REFUSED)).count();
+        assert!(all.len() == 3 && no == refused, "{both:?}: {all:?}");
+        assert!(all[1].1.contains("Lamps") && all[1].1.contains("Kites"), "{both:?}: {all:?}");
+        assert!([&lamps, &kites].iter().all(|id| !notes(&room, id).contains("The lantern")), "{both:?}");
+        // Asked for once it has read that, it is done, once.
+        assert!(!all[2].0, "{both:?}: {all:?}");
+        assert_eq!([size(&room, &lamps), size(&room, &kites)], [4, 6], "{both:?}");
     }
 }
