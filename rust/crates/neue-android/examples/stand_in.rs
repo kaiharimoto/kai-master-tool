@@ -73,6 +73,8 @@ struct Phone {
     leave: bool,
     waits: Option<String>,
     handed: Option<String>,
+    /// The passing note last told.
+    noted: String,
 }
 
 impl Phone {
@@ -111,6 +113,11 @@ impl Phone {
                 {
                     self.hands_over(&name);
                 }
+            }
+            let note = self.host.app.notes.said().map_or("", |note| note.words());
+            if note != self.noted {
+                self.noted = note.to_string();
+                eprintln!("the note says: {note}");
             }
             if self.host.take_redraw() && self.in_sight {
                 self.host.lay_out();
@@ -320,10 +327,11 @@ fn main() -> Result<(), String> {
         }
     }
     let secrets = Secrets::new(root.clone(), None);
+    // What the last run left is picked up as the phone's shell does it.
+    backups::began(&mut host.app, &began);
+    host.restarted(&root);
     if let Some(version) = version {
         host.app.version = version;
-        backups::began(&mut host.app, &began);
-        host.restarted(&root);
         sync::reached_by(&mut host.app, Arc::new(AFolder), secrets.clone());
         if std::env::var_os("NEUE_ASKS_GITHUB").is_some() {
             asks_github(&mut host.app);
@@ -342,6 +350,7 @@ fn main() -> Result<(), String> {
         leave: false,
         waits: None,
         handed: None,
+        noted: String::new(),
     };
     phone.stands((number(width)? as u32, number(height)? as u32))?;
     phone.host.set_focused(true);
