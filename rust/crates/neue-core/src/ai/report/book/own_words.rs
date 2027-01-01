@@ -22,7 +22,7 @@ use crate::sync::sha256;
 /// The shape written here.
 const VERSION: i32 = 1;
 /// Before the places Ai is told of.
-const TOLD: &str = "The person wrote these words themselves. Write around them, and keep each under its id: a change to one, or its removal, is held for their yes or no, and theirs stand until then. Only where they asked for it in this conversation, name the id in theirs.";
+const TOLD: &str = "The person wrote these words themselves. Write around them, and keep each under its id: a change to one, or its removal, is held for their yes or no, and theirs stand until then. Where they ask you to change one, write it all the same, and say in your answer that it waits for their yes.";
 /// What was noted at so many times of one place is kept, the newest: an undo may bring an earlier wording back.
 const MOST: usize = 8;
 
@@ -276,7 +276,7 @@ impl OwnWords {
 }
 
 /// What stands at `spot` in `book`.
-pub(super) fn at(book: &GuideBook, spot: &Spot) -> Vec<String> {
+fn at(book: &GuideBook, spot: &Spot) -> Vec<String> {
     words(book).into_iter().find(|here| here.spot == *spot).map(|here| here.texts).unwrap_or_default()
 }
 

@@ -136,33 +136,20 @@ fn ais_writing_leaves_a_persons_words_and_asks() {
     for action in ["write_chapter", "revise_prose"] {
         let mut g = Guide::changed_by_hand();
         let base = g.base();
-        // Named as asked for, where nobody spoke: it holds nothing.
-        let call = format!(r#"{{"action":"{action}","base":"{base}","chapter":{},"theirs":["b1","b2","s"]}}"#, anew());
+        // Reviewer B's: whatever a model says they asked for, and whatever they said, their words are changed by their press alone.
+        let session = AiSession {
+            turns: vec![ChatTurn::user("Update the guide for the new list.", None, 1, Vec::new())],
+            deck_id: Some(g.deck.clone()),
+            ..AiSession::new("conv-1")
+        };
+        g.w.hands.app.with(|host: &mut Host, _| host.talk.session = Some(session));
+        let call = format!(r#"{{"action":"{action}","base":"{base}","chapter":{}}}"#, anew());
         let (refused, said) = g.calls(&call);
         assert!(!refused && said.contains("the person wrote it themselves: s, b1, b2."), "{said}");
         assert!(g.mine() == [true; 3] && g.file().contains("Third lamp"), "{}", g.file());
         g.w.settled();
         assert!(g.w.mentions("left 3 passages of yours as they were."), "{:?}", g.w.said());
     }
-}
-
-/// Where the person spoke, what Ai names as asked for goes in, is theirs in its new words, and what it does not name stands.
-#[test]
-fn what_the_person_asked_for_goes_in_and_is_theirs() {
-    let mut g = Guide::changed_by_hand();
-    let session = AiSession {
-        turns: vec![ChatTurn::user("Say my first paragraph better.", None, 1, Vec::new())],
-        deck_id: Some(g.deck.clone()),
-        ..AiSession::new("conv-1")
-    };
-    g.w.hands.app.with(|host: &mut Host, _| host.talk.session = Some(session));
-    let base = g.base();
-    let call = format!(r#"{{"action":"write_chapter","base":"{base}","chapter":{},"theirs":["b1"]}}"#, anew());
-    let (refused, said) = g.calls(&call);
-    assert!(!refused && said.contains("the person wrote it themselves: s, b2."), "{said}");
-    assert!(g.mine() == [false, true, true] && g.file().contains("First lamp"), "{}", g.file());
-    let (_, read) = g.calls(r#"{"action":"read_chapter","id":"lamps"}"#);
-    assert!(read.contains("- [b1] \u{201c}First lamp"), "{read}");
 }
 
 #[test]

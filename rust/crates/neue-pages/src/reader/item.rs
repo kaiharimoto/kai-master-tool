@@ -659,6 +659,8 @@ impl Page<'_, '_> {
         }
         let out = self.kit.touch || mark.is_some() || self.reader.passed.as_deref() == Some(block);
         let whose = self.whose(&format!("block:{block}"), block);
+        // Under a finger's every paragraph only what is so of it: whose it is, or what can be done with any.
+        let out = out && (!self.kit.touch || whose.is_empty());
         let row = if (out || !whose.is_empty()) && !self.bare {
             let lit = mark.is_some_and(|m| m.highlight);
             let way = if lit { "off" } else { "on" };
@@ -688,7 +690,8 @@ impl Page<'_, '_> {
         if yours {
             words.push(self.word("Yours", false, ""));
         }
-        if out {
+        // On a phone it is pressed at a heading, for all that is under it, and not offered at each paragraph.
+        if out && (yours || !self.kit.touch || !key.starts_with("block:")) {
             let (say, name) = if yours { ("Let Ai change this", FREE) } else { ("Mark as yours", MINE) };
             words.push(self.word(&say.replace("Ai", &self.reader.writer), true, format!("{name}{key}")));
         }

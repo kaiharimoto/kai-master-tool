@@ -14,13 +14,14 @@ This is what is built on `rust-work/r62-book`. Its tests: `neue-pages --test gui
   while it stands there word for word, or whole at another place. Words of a writing pass are Ai's, though the person picked them.
 - **Held**: whatever Ai's tool writes, the person's words stand and the rest goes in, text by text: one of two notes, or one cell of a table. Each change waits in *Your yes or no* with both texts. A yes puts Ai's
   there and taking it back puts theirs back; a no, or nothing, leaves theirs. A chapter with such words is not taken out without a yes.
-- **Asked for**: Ai may name a place in `theirs`. It counts only in the panel's own answer to a turn of the person's, which code reads off the turns. The new
-  words are theirs again. In a crew, a study, a schedule and for Claude at the desk it counts for nothing.
+- **Asked for**: where the person asks Ai to change their words, the change waits for their yes all the same, and Ai is told to say so. There is no way for a model to
+  say that they asked. Reviewer B showed what it was worth: any turn of theirs let it through.
 - **Told**: Ai, as it reads; the person, by "Ai left 2 passages of yours as they were.", in the review after a run or in a note outside one. Words of theirs that
   were replaced all the same stand first in the review.
 - **Shown**: *Yours*, off at first, on this device alone, turned on in the reader's tools or in *Update*. There it is let go of (*Let Ai change this*) or taken
   (*Mark as yours*), and at a chapter's or a section's heading all of it by one press: a guide that kai and Ai wrote together long ago is a press a chapter. The two
-  words stand where the pointer is, and for a finger always, as *Highlight* and *Note* do. Nothing that leaves the app is drawn from it.
+  words stand where the pointer is. On a phone *Mark as yours* stands at the headings alone; under a paragraph *Yours* and *Let Ai change this* where it is theirs,
+  else *Highlight* and *Note* as before. Nothing that leaves the app is drawn from it.
 - **Two devices**: joined entry by entry, a letting go too. It is deleted and copied with the deck, and in its backup.
 - **It does not read**, or a later app wrote it: Ai writes nothing in that guide, and says why.
 
@@ -35,6 +36,5 @@ This is what is built on `rust-work/r62-book`. Its tests: `neue-pages --test gui
 
 ## Waiting for kept answers
 
-The whole of parity, against fixtures with the branch's earlier waiting answers written: two lanes differ and no other. `ai-catalogue`, 1 of 323 cases, the new
-parameter `theirs`. `ai-words`, 12 of 30, the new file in a deck's list of files. In `neue-pages`: `tools`, where that parameter moves each count of tokens by a
-little, and the reader's `update` and `update-phone`, whose words are others. No state of the reader with *Yours* on is kept as a picture yet.
+One lane, by the whole of parity: `ai-words`, 12 of 30 cases, the new file in a deck's list of files. In `neue-pages` the reader's `update` and `update-phone`, whose
+words are others. No state of the reader with *Yours* on is kept as a picture yet.

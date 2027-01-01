@@ -9,7 +9,6 @@ use super::own_words::{OwnWords, Replaced, Spot, texts};
 use crate::ai::questions::tray::Deed;
 use crate::ai::take;
 use crate::json::{self, Element, Object};
-use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use crate::sync::sha256;
@@ -93,31 +92,57 @@ impl Held {
     /// The words Ai would have there and that are not there now; empty where the place would go.
     #[must_use]
     pub fn new_words(&self) -> String {
-        let of = |stand: &Stand| json::parse(&stand.text).map(|tree| texts(&tree)).unwrap_or_default();
-        let stood = of(&self.was);
-        of(&self.now).into_iter().filter(|text| !stood.contains(text)).collect::<Vec<_>>().join(" ")
+        let stood = said(&self.was);
+        said(&self.now).into_iter().filter(|text| !stood.contains(text)).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The other words that stand there and would go with the person's.
+    #[must_use]
+    pub fn gone_words(&self) -> String {
+        let (after, own) = (said(&self.now), &self.was.own);
+        let goes = |text: &String| !after.contains(text) && !own.contains(text);
+        said(&self.was).into_iter().filter(goes).collect::<Vec<_>>().join(" ")
+    }
+
+    /// Whether something would be otherwise there that is no words: a number in a table, a count, a mark.
+    #[must_use]
+    pub fn figures(&self) -> bool {
+        figures(&self.was) != figures(&self.now)
     }
 }
 
-/// `next` with the person's words that `was` has and it has not, and what of it is held for them. What is named in `theirs`, a block, a section or a
-/// chapter by its id and the cover as [`COVER`], they asked to have changed: it goes in.
+fn said(stand: &Stand) -> Vec<String> {
+    json::parse(&stand.text).map(|tree| texts(&tree)).unwrap_or_default()
+}
+
+/// What stands at a place that is no words, in its order.
+fn figures(stand: &Stand) -> Vec<(String, String)> {
+    fn all(key: &str, e: &Element, out: &mut Vec<(String, String)>) {
+        match e {
+            Element::Object(o) => o.entries().for_each(|(k, e)| all(k, e, out)),
+            Element::Array(items) => items.iter().for_each(|e| all(key, e, out)),
+            Element::Primitive { content, is_string: false } => out.push((key.to_string(), content.clone())),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Ok(tree) = json::parse(&stand.text) {
+        all("", &tree, &mut out);
+    }
+    out
+}
+
+/// `next` with the person's words that `was` has and it has not, and what of it is held for them. All of it is, whoever writes and whatever a model
+/// says they asked for: where they did, their yes is one press away.
 ///
 /// # Errors
 ///
 /// A block kept as it was that kotlinx cannot write.
-pub fn keep(
-    own: &OwnWords,
-    (was, next): (&GuideBook, &GuideBook),
-    theirs: &[String],
-) -> Result<(GuideBook, Vec<Held>), Failure> {
+pub fn keep(own: &OwnWords, (was, next): (&GuideBook, &GuideBook)) -> Result<(GuideBook, Vec<Held>), Failure> {
     let (was, next) = (was.with_ids(), next.with_ids());
     let (mut book, mut held) = (next.clone(), Vec::<Held>::new());
     for gone in own.replaced(&was, &next) {
         let Some(place) = Place::of(&was, &next, &gone) else { continue };
-        let chapter = theirs.iter().any(|t| kotlin::trim(t) == place.chapter && place.what == WHOLE);
-        if named(&gone.was.spot, theirs) || chapter {
-            continue;
-        }
         if let Some(there) = held.iter_mut().find(|h| (&*h.was.what, &h.was.id) == (place.what, &place.id)) {
             there.was.own.extend(gone.was.texts);
             continue;
@@ -128,30 +153,6 @@ pub fn keep(
         held.push(Held { was: stood, now });
     }
     Ok((book, held))
-}
-
-/// `own` once `next` was written with what the person asked to have changed: the new words at each place named in `theirs` are theirs too, or the next
-/// write could reword what they had just put right.
-#[must_use]
-pub fn asked_for(own: &OwnWords, (was, next): (&GuideBook, &GuideBook), theirs: &[String], at: i64) -> OwnWords {
-    let (was, next) = (was.with_ids(), next.with_ids());
-    let mut all = own.clone();
-    for gone in own.replaced(&was, &next).into_iter().filter(|gone| named(&gone.was.spot, theirs)) {
-        let Some(now) = &gone.now else { continue };
-        let stood = super::own_words::at(&was, &now.spot);
-        for text in now.texts.iter().filter(|text| !stood.contains(text)) {
-            all = all.noted(&now.spot, text, at);
-        }
-    }
-    all
-}
-
-fn named(spot: &Spot, theirs: &[String]) -> bool {
-    let id = match spot {
-        Spot::Cover => COVER,
-        Spot::Chapter(id) | Spot::Section(id) | Spot::Block(id) => id,
-    };
-    theirs.iter().any(|t| kotlin::trim(t) == id)
 }
 
 /// What came of putting a change in the place of what stands.

@@ -229,9 +229,8 @@ mod kept {
     use neue_core::ai::report::book::guide_book::GuideBook;
     use neue_core::ai::report::book::own_kept::{self, Done, Held};
 
-    fn keep(next: &GuideBook, theirs: &[&str]) -> (GuideBook, Vec<Held>) {
-        let theirs: Vec<String> = theirs.iter().map(ToString::to_string).collect();
-        own_kept::keep(&own(), (&guide(|g| g), next), &theirs).expect("kept")
+    fn keep(next: &GuideBook) -> (GuideBook, Vec<Held>) {
+        own_kept::keep(&own(), (&guide(|g| g), next)).expect("kept")
     }
 
     /// Each held change turned into the book as a yes does it, and back as the answer is taken back.
@@ -265,7 +264,7 @@ mod kept {
                 .replace("Hold the light.", "Let go.")
                 .replace("Lanterns", "Lamps")
         });
-        let (book, held) = keep(&next, &[]);
+        let (book, held) = keep(&next);
         let all = guide(|g| {
             g.replace("Ai wrote this.", "Anew.").replace("High water", "Higher water").replace("Lanterns", "Lamps")
         });
@@ -284,18 +283,6 @@ mod kept {
             (&["I wait.".to_string()][..], "High water")
         );
         assert_eq!(turns(&book, &held), next.with_ids(), "each yes gives Ai's own");
-        // What they asked for goes in, and that alone.
-        let (book, held) = keep(&next, &["b1", " cover ", "s1"]);
-        assert_eq!((held.len(), held[0].was.what.as_str()), (1, "chapter"));
-        assert!(format!("{book:?}").contains("I go.") && book.big_idea == "Let go.");
-        // And is theirs in its new words, but for Ai's beside them.
-        let asked = ["b1".to_string(), "s1".to_string()];
-        let since = own_kept::asked_for(&own(), (&guide(|g| g), &book), &asked, 9);
-        let now = super::keys(&since, &book);
-        assert!(now.contains(&("block:b1".into(), vec!["I go.".into()])), "{now:?}");
-        assert!(
-            now.contains(&("section:s1".into(), vec!["Its tide".into()])) && !now.iter().any(|(k, _)| k == "cover")
-        );
     }
 
     /// Critic A's: where two things at a place are theirs and Ai changes one, that one is held and the other is as it was.
@@ -309,12 +296,12 @@ mod kept {
         ] {
             let mine = OwnWords::default().claimed(&was, &Spot::of(key).expect("a place"), 5);
             let next = guide(|g| g.replace(one, other));
-            let (book, held) = own_kept::keep(&mine, (&was, &next), &[]).expect("kept");
+            let (book, held) = own_kept::keep(&mine, (&was, &next)).expect("kept");
             assert_eq!((&book, held.len()), (&was, 1), "{key}");
             assert_eq!((held[0].new_words().as_str(), &*held[0].was.own), (other, &[one.to_string()][..]));
             assert_eq!(turns(&book, &held), next.with_ids());
             let since = mine.noted(&Spot::of(key).expect("a place"), other, 9);
-            let (book, held) = own_kept::keep(&since, (&was, &next), &[]).expect("kept");
+            let (book, held) = own_kept::keep(&since, (&was, &next)).expect("kept");
             assert_eq!((book, held.len()), (next.with_ids(), 0), "{key}: by themselves");
         }
     }
@@ -326,31 +313,47 @@ mod kept {
         let mut next = was.clone();
         next.chapters[0].sections[0].blocks.0.remove(2);
         next.chapters[0].sections[0].blocks.0.remove(0);
-        let (book, held) = keep(&next, &[]);
+        let (book, held) = keep(&next);
         assert_eq!((&book, held.len()), (&was.with_ids(), 2));
         assert_eq!(turns(&book, &held), next.with_ids());
         // The section gone with them, and its other words in no other place.
         let mut next = was.clone();
         next.chapters[0].sections[0] = next.chapters[1].sections[0].clone();
         next.chapters[1].sections.clear();
-        let (book, held) = keep(&next, &[]);
+        let (book, held) = keep(&next);
         assert!(held.iter().any(|h| h.was.what == "part" && h.now.text.is_empty()), "{held:?}");
         let stand = own().standing(&book);
         assert_eq!(stand, own().standing(&was), "every word of theirs, each where it was");
         // A chapter taken out, and the same where the person asked for it.
         let mut next = was.clone();
         next.chapters.remove(0);
-        let (book, held) = keep(&next, &[]);
+        let (book, held) = keep(&next);
         assert_eq!((&book, held.len(), held[0].was.own.len()), (&was.with_ids(), 1, 4));
         assert_eq!(held[0].was.what, own_kept::WHOLE);
         assert_eq!(turns(&book, &held), next.with_ids());
-        assert_eq!(keep(&next, &["c1"]), (next.with_ids(), Vec::new()));
         // A section made into another by another id: the heading goes over that one.
         let next = guide(|g| g.replace(r#""id":"s1","title":"The tide""#, r#""id":"s9","title":"Its tide""#));
-        let (book, held) = keep(&next, &[]);
+        let (book, held) = keep(&next);
         assert_eq!(
             (held.len(), held[0].was.id.as_str(), book.chapters[0].sections[0].title.as_str()),
             (1, "s9", "The tide")
+        );
+    }
+
+    /// Whoever says yes is told of all that goes with it: other words there, and numbers.
+    #[test]
+    fn what_goes_with_a_yes_is_told() {
+        let (_, held) = keep(&guide(|g| g.replace("I wait.", "I go.")));
+        assert_eq!((held[0].gone_words().as_str(), held[0].figures()), ("", false));
+        let other = guide(|g| {
+            g.replace("Mine.", "Anew.")
+                .replace("Ai's.", "")
+                .replace(r#""Made-up Kiln","copies":1"#, r#""Made-up Kiln","copies":3"#)
+        });
+        let (_, held) = keep(&other);
+        assert_eq!(
+            (held[0].new_words(), held[0].gone_words(), held[0].figures()),
+            ("Anew.".into(), "Ai's.".into(), true)
         );
     }
 
@@ -358,13 +361,13 @@ mod kept {
     #[test]
     fn a_yes_changes_only_what_it_was_shown() {
         let next = guide(|g| g.replace("I wait.", "I go."));
-        let (_, held) = keep(&next, &[]);
+        let (_, held) = keep(&next);
         let since = guide(|g| g.replace("I wait.", "I wait longer."));
         assert_eq!(own_kept::turn(&since, &held[0].was, &held[0].now).expect("turned"), Done::Another);
         let gone = guide(|g| g.replace(r#""id":"b1""#, r#""id":"b7""#));
         assert_eq!(own_kept::turn(&gone, &held[0].was, &held[0].now).expect("turned"), Done::Another);
         let free = guide(|g| g.replace("Ai wrote this.", "Anew.").replace("The ebb", "Ebb"));
-        assert_eq!(keep(&free, &[]), (free.with_ids(), Vec::new()));
+        assert_eq!(keep(&free), (free.with_ids(), Vec::new()));
         assert!(GUIDE.contains("I wait."));
     }
 }

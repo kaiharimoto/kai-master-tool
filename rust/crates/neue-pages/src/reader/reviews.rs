@@ -218,8 +218,8 @@ impl Dialog for Update {
                 ),
                 kit.words(
                     &format!(
-                        "{0} keeps what you wrote or changed yourself, word for word. To have it changed, ask for it, or \
-                         choose Let {0} change this there. You see every chapter it changed, and Undo puts one back.",
+                        "{0} keeps what you wrote or changed yourself, word for word. If it would change something of yours, \
+                         it asks you first. You see every chapter it changed, and Undo puts one back.",
                         self.ai
                     ),
                     false,

@@ -116,7 +116,20 @@ pub(super) fn both(held: &Held) -> Reading {
         };
         return yours.line(&gone);
     }
-    yours.line(&Reading::says("In its place: ").quotes(&held.new_words()))
+    let (new, gone) = (held.new_words(), held.gone_words());
+    let mut all = if new.is_empty() {
+        yours.line(&Reading::says("It goes out, and nothing comes in its place."))
+    } else {
+        yours.line(&Reading::says("In its place: ").quotes(&new))
+    };
+    // A yes is to all of it.
+    if !gone.is_empty() {
+        all = all.line(&Reading::says("With it goes: ").quotes(&gone));
+    }
+    if held.figures() {
+        all = all.line(&Reading::says("Numbers in it change too."));
+    }
+    all
 }
 
 /// The guide of `deck` with one change turned into the other, and what its chapters were kept beside it.

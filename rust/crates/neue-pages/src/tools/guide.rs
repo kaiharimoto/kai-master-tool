@@ -228,13 +228,7 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
     let mut held: Vec<Held> = Vec::new();
     if result.book != book {
         let Some(own) = own.as_ref() else { return no(OWN_UNREAD) };
-        // Only the panel's own answer to a turn of theirs can have been asked for it.
-        let asked = if desk.caller.for_the_person { tool_spec::strings(i, "theirs") } else { Vec::new() };
-        let kept = own_kept::keep(own, (&book, &result.book), &asked).map_err(|why| why.what)?;
-        let next = own_kept::asked_for(own, (&book, &result.book), &asked, now());
-        if next != *own {
-            files::write(app, &own_path, &own_words::write(&next).map_err(|why| why.what)?)?;
-        }
+        let kept = own_kept::keep(own, (&book, &result.book)).map_err(|why| why.what)?;
         if !kept.1.is_empty() {
             (result.book, held) = kept;
         }
@@ -326,7 +320,7 @@ fn held_words(desk: &mut Desk<'_>, of: &str, held: &[Held]) -> String {
     }
     let waits = match not.as_slice() {
         [] => {
-            "What you would have there waits for their yes or no, with both texts. Do not write it again.".to_string()
+            "What you would have there waits for their yes or no, with both texts. Do not write it again, and say in your answer that it waits for their yes.".to_string()
         }
         why => format!("Not all of it waits for them: {} Leave their words.", why.join(" ")),
     };
