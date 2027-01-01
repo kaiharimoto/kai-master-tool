@@ -1010,6 +1010,53 @@ fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
     assert_eq!(versions, ["0.3.9", "0.4.0", "0.4.1"]);
 }
 
+/// What nobody asked for is on the bar and in no one's way, and what is no longer so goes from there again.
+#[test]
+fn a_newer_version_nobody_asked_after_opens_nothing() {
+    type Answer = Result<Option<Release>, String>;
+    let mut window = desk();
+    // A window with no way to GitHub says so to who asks, and nothing to who did not.
+    updates::check(&mut window.hands.app, false);
+    assert_eq!(note(&window), "");
+    updates::check(&mut window.hands.app, true);
+    assert_eq!(note(&window), "This window has no releases to ask after");
+    window.hands.app.notes = Notes::default();
+    assert!(!updates::follow(&mut window.hands.app), "nothing came");
+
+    let answer: Arc<Mutex<Answer>> = Arc::new(Mutex::new(Ok(None)));
+    let gives = Arc::clone(&answer);
+    updates::fetched_by(&mut window.hands.app, Arc::new(move || gives.lock().expect("an answer").clone()));
+    let told = |window: &mut Window, says: Answer, asked: bool| {
+        *answer.lock().expect("an answer") = says;
+        updates::check(&mut window.hands.app, asked);
+        let until = Instant::now() + Duration::from_mins(1);
+        // It says that something came, or the window would not be drawn again.
+        while !updates::follow(&mut window.hands.app) {
+            assert!(Instant::now() < until, "it never came");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(!updates::checking(&window.hands.app));
+        window.settled();
+    };
+    told(&mut window, Ok(Some(release("0.4.1", "One line."))), false);
+    assert_eq!((window.has("shell:update"), window.hands.app.dialog_open(), note(&window).as_str()), (true, false, ""));
+    // Opened twice, it is one dialog.
+    updates::open(&mut window.hands.app);
+    updates::open(&mut window.hands.app);
+    window.settled();
+    window.click("update:later");
+    assert!(!window.hands.app.dialog_open());
+    // A failure without words has the app's own.
+    told(&mut window, Err(" ".into()), true);
+    assert_eq!(note(&window), "Update check failed: Could not reach GitHub");
+    assert!(window.has("shell:update"), "what was known stays");
+    window.hands.app.notes = Notes::default();
+    // Taken back by who published it.
+    told(&mut window, Ok(None), false);
+    assert!(!window.has("shell:update") && updates::available(&window.hands.app).is_none());
+    assert_eq!(note(&window), "");
+}
+
 /// The phone's menu opened, and run up by a finger until its last row is in sight.
 fn more(window: &mut Window) {
     window.tap("action:more");
