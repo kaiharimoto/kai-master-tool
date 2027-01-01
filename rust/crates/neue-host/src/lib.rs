@@ -1613,15 +1613,6 @@ impl Host {
         self.companion.is_some() || self.shell.may_go_back(&self.app)
     }
 
-    /// The person closes the app's window, or quits it: whether they are asked first, since somebody is at their table.
-    pub fn asks_to_close(&mut self) -> bool {
-        let asks = neue_pages::leaving::asks(&mut self.app);
-        if asks {
-            self.invalidate();
-        }
-        asks
-    }
-
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
     /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. One it does
     /// not, or that could not be saved, is copied beside the library.

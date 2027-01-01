@@ -4,7 +4,7 @@
 //! where its key would have worked, and once when the menu and the window both heard one chord.
 //!
 //! The application's own menu is the system's: its About and its Settings go to the Settings page, which carries the
-//! version, and its Quit closes the app as closing its window does, with what is asked first then.
+//! version, and its Quit keeps what waits to be kept, as closing the window does.
 
 use neue_core::input::desk_menu_bar::{self, DeskMenuItem};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -55,10 +55,6 @@ pub fn menus(shows: &Shows) -> Vec<(&'static str, Vec<Item>)> {
         .map(|menu| (menu.title, menu.items.iter().map(item).collect()))
         .collect()
 }
-
-/// What Quit is known to the system by: no action of the table's has the name.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
-pub const QUIT: &str = "quit";
 
 /// What an item is known to the system by: its action's own name, the same in every bar that is drawn.
 pub fn id_of(action: DeskAction) -> &'static str {
@@ -124,19 +120,17 @@ mod mac {
     }
 
     impl MenuBar {
-        /// The bar put up, each press handed to `chosen` on the system's own thread, none for Quit. None where the system would not have it:
+        /// The bar put up, each press handed to `chosen` on the system's own thread. None where the system would not have it:
         /// every action in it has its key and its place in the palette all the same.
         pub fn up(
             name: &'static str,
             shows: Shows,
-            chosen: impl Fn(Option<DeskAction>) + Send + Sync + 'static,
+            chosen: impl Fn(DeskAction) + Send + Sync + 'static,
         ) -> Option<Self> {
             let menu = Self::put_up(name, &shows)?;
             // Heard once and for every bar after this one, since the library takes no second handler: so an item is its action's name.
             MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
-                let id = &event.id().0;
-                let action = super::action_of(id);
-                if action.is_some() || id == super::QUIT {
+                if let Some(action) = super::action_of(&event.id().0) {
                     chosen(action);
                 }
             }));
@@ -182,9 +176,7 @@ mod mac {
             app.append(&PredefinedMenuItem::hide_others(None))?;
             app.append(&PredefinedMenuItem::show_all(None))?;
             app.append(&PredefinedMenuItem::separator())?;
-            // Ours and not the system's own, which ends the app and asks nobody: somebody may be at the person's table.
-            let keys = "Cmd+KeyQ".parse::<Accelerator>().ok();
-            app.append(&MenuItem::with_id(super::QUIT, format!("Quit {name}"), true, keys))?;
+            app.append(&PredefinedMenuItem::quit(None))?;
             menu.append(&app)?;
             for (title, items) in super::menus(shows) {
                 let under = Submenu::new(title, true);
@@ -251,7 +243,7 @@ mod tests {
             assert_eq!(action_of(id_of(item.action)), Some(item.action));
         }
         assert_eq!(action_of(id_of(DeskAction::GoSettings)), Some(DeskAction::GoSettings));
-        assert_eq!((action_of("0"), action_of(QUIT)), (None, None));
+        assert_eq!(action_of("0"), None);
     }
 
     #[test]

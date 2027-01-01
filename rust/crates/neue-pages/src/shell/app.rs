@@ -187,8 +187,6 @@ pub struct App {
     pub ambient: Ambient,
     /// Whether a screen reader listens to the window.
     pub listened: bool,
-    /// The person closes the app, having been asked ([`crate::leaving`]).
-    pub quits: bool,
     /// What it is told of that the keys are not on.
     pub aloud: Aloud,
     /// What the pointer is told in Chessy's room. The page under it goes on having words of its own ready, and never says them there.
@@ -325,7 +323,6 @@ impl App {
         builder.lists = Lists::of(&settings);
         App {
             listened: false,
-            quits: false,
             hers: None,
             by_key: false,
             keys_on: None,

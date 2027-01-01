@@ -132,9 +132,6 @@ enum AppEvent {
     /// An action chosen from the Mac's menu bar.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
     Chosen(neue_core::input::desk_shortcuts::DeskAction),
-    /// The Mac's menu bar's Quit, or its key. The system's own, as it shuts down, is no event of ours.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    Quit,
     /// A minute went by, and this is the memory now.
     Minute(Memory),
     /// The system asked the app to stop.
@@ -636,19 +633,6 @@ impl App {
         training::close(&self.host.app);
     }
 
-    /// The person closes the app: at once, unless somebody is at their table. Then it is asked, where it can be seen (B1723).
-    fn quits(&mut self, event_loop: &ActiveEventLoop) {
-        if !self.host.asks_to_close() {
-            event_loop.exit();
-            return;
-        }
-        if let Some(shown) = &self.shown {
-            shown.window.set_minimized(false);
-            shown.window.focus_window();
-        }
-        self.ask_frame();
-    }
-
     /// One of the windows' events: the slides' own hears its pointer, and its keys are this one's.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if let Some(times) = &mut self.times {
@@ -674,7 +658,7 @@ impl App {
         }
         match event {
             WindowEvent::CloseRequested if self.host.app.previewing() => self.host.app.preview = None,
-            WindowEvent::CloseRequested => self.quits(event_loop),
+            WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Moved(_) => self.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 self.shown.as_mut().into_iter().for_each(Shown::loses);
@@ -809,7 +793,7 @@ impl App {
         }
         self.goes = self.goes.or_else(|| self.host.leaving());
         self.again |= self.goes == Some(Leaves::Again);
-        if self.again || self.goes.is_some() || self.host.app.quits {
+        if self.again || self.goes.is_some() {
             event_loop.exit();
             return;
         }
@@ -848,7 +832,7 @@ impl App {
     fn user_event(&mut self, event: AppEvent) {
         let event = match event {
             // Heard before the app is asked ([`Preview::user_event`]).
-            AppEvent::Woken | AppEvent::Stopped | AppEvent::Second(_) | AppEvent::Quit => return,
+            AppEvent::Woken | AppEvent::Stopped | AppEvent::Second(_) => return,
             AppEvent::Minute(memory) => {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
@@ -1226,7 +1210,7 @@ impl Preview {
             let shows = self.app.as_ref().map_or(menu::Shows { assistant: None }, App::bar_shows);
             self.bar = menu::MenuBar::up(TITLE, shows, move |action| {
                 let proxy = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                let _ = proxy.send_event(action.map_or(AppEvent::Quit, AppEvent::Chosen));
+                let _ = proxy.send_event(AppEvent::Chosen(action));
             });
         }
         if let Some(app) = &mut self.app {
@@ -1281,13 +1265,6 @@ impl ApplicationHandler<AppEvent> for Preview {
         if matches!(event, AppEvent::Stopped) {
             self.stopped = true;
             event_loop.exit();
-            return;
-        }
-        if matches!(event, AppEvent::Quit) {
-            match &mut self.app {
-                Some(app) => app.quits(event_loop),
-                None => event_loop.exit(),
-            }
             return;
         }
         if let AppEvent::Second(asks) = &event {
