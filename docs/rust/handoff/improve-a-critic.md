@@ -988,5 +988,7 @@ what cannot be read by itself.
 **1 January, 00:50 UTC.** YES: hunt/platform `8998ac2775`, `6d2b6ae13c`. NOT YET: `1aa7c99a1a` (B1645): with sync off the page still says
 that what is sent goes through sync.
 
-Expected: B1645's sentence; what comes back on B1584's patch.
+**1 January, 00:57 UTC.** YES: hunt/platform `a5656a4141`, and with it `1aa7c99a1a` (B1645).
+
+Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
