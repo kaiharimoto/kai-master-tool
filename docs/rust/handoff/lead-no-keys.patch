@@ -20,11 +20,11 @@ index 95cd056168..413607023c 100644
          if: ${{ !cancelled() && matrix.name == 'linux' }}
          run: cargo xtask notices --check
  
-+      # The repository is public. Seconds, and it names the file and the kind, never what it found.
++      # The repository is public. Under a minute, and it names the file and the kind, never what it found.
 +      - name: No file here holds a key or somebody's address
 +        if: ${{ !cancelled() && matrix.name == 'linux' }}
 +        working-directory: .
-+        run: python3 -I tools/release/no-keys.py
++        run: python3 -I tools/release/no-keys.py --planted && python3 -I tools/release/no-keys.py
 +
        # The same lanes in the release profile, optimised and with its overflow checks (rust/Cargo.toml): what ships is
        # held, not only the debug build. Once is enough: the optimiser is the same on every system.
