@@ -1105,7 +1105,7 @@ fn keeps_unsent(app: &mut App) -> Result<(), String> {
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         let id = ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone());
         let all = ai.unsent.keep(&root, id.as_deref(), ai.draft.text(), ai.queue.untold());
-        ai.unsent.kept(all.map_err(|why| why.to_string())?);
+        ai.unsent.kept(all.map_err(|why| why.clone())?);
         Ok(())
     })
 }

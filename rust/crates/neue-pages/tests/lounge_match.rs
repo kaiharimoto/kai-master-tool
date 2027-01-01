@@ -141,13 +141,12 @@ impl Host {
             if let Some(at) = self.seen(name).filter(|_| down) {
                 return Some(at);
             }
-            match self.by {
-                By::Wheel => self.t.wheel((x, y), if down { 1.0 } else { -20.0 }),
-                _ => {
-                    let by = if down { -60.0 } else { 200.0 };
-                    self.t.window.hands.drag((x, y), (x, y + by), 12);
-                    self.t.still();
-                }
+            if self.by == By::Wheel {
+                self.t.wheel((x, y), if down { 1.0 } else { -20.0 });
+            } else {
+                let by = if down { -60.0 } else { 200.0 };
+                self.t.window.hands.drag((x, y), (x, y + by), 12);
+                self.t.still();
             }
         }
         None

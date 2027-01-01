@@ -150,7 +150,7 @@ fn in_words(app: &App, words: &str) -> Result<(String, String, Option<String>), 
     }
     let (parsed, name, unknown) = imports::in_words(words, &app.builder.cards).ok_or(NO_DECK)?;
     let code = kotlin::trim(words);
-    let alone = code.starts_with("ydke://") && !code.contains(char::is_whitespace);
+    let alone = code.starts_with("ydke://") && !code.contains(kotlin::is_whitespace_char);
     let text = if alone {
         code.to_string()
     } else {
