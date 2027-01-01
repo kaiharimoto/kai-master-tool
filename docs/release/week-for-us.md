@@ -116,6 +116,11 @@ played again, and r76b reads at once. Day 1 waits for it.
 **Mended and played once more (14:16 UTC, rel-installs, `4cd7939cd6`; r76b reads it now).** All seven of r76b's points are in, each with its case as a test, and every file and every row of the library is held before and after each
 change of app, also what never travels. 42 new weeks: nothing lost for good, nothing gone on the way to the new app and back, no edit lost to a deletion. One thing is added to B1710: where the other device is **ended by force between two
 changes of one deck**, the older list stands under the deck's name and the newer beside it as "(from …)". Three in 182 weeks, and the newer one was there each time. So on day 5 a deck with "(from …)" beside it is opened and the two are
-compared before either is deleted. Day 1 waits for r76b's yes.
+compared before either is deleted.
+
+**r76b: yes (14:47 UTC).** It tried the mended check by hand on spoiled holdings (its first seven, a copy nobody asked for, the same copy twice, another order, a deck that vanishes in its own edit) and played five weeks on seeds of its own, with
+forced ends and a late cloud together, 1.90.3 and 1.3.9 both built there: 999 losses made by hand, each found; nothing wrong, nothing gone on the way, no B1710. It held beside it two things the tool passes over, a device's own settings and
+connections over a sync, and who asked for a "(from …)": both stood. **What the check still cannot see:** a list put in another order; when a deck or a web was last saved; a wrong value that stood on one device for a while and was right again
+when they met; what is on the screen, for it reads what is stored. So nothing is known that kai's three devices lose for good without telling, but B1710's. **Day 1 waits for kai's two files alone.**
 
 Not asked: a real Android device, Google Drive, and *Put back* in Backups, which the page says not to press (B1088).
