@@ -646,8 +646,10 @@ A lesson is known by its own writes now, while it is open as at a later start: i
 | by a sync or the person, in the guide | a course's study | left: it has a list of its own writes | the same, with a test |
 | the same | a crew's Undo | left: each write is taken just before and just after | the same, with a test |
 
-Kotlin has the first three rows as they were before, by reading. **Left**: what comes in the very moment one of the lesson's tools works, or while a tool of it waits (a run of the
-engine, a page of the web), counts as the lesson's.
+Kotlin has the first three rows as they were before, by reading. **While a tool of the lesson waits**, for a page of the web or a run of the engine, the sync tells the lesson what it puts
+there (`meanwhile.rs`; the one door is `Items::file` in `sync/items.rs`): what the file said before and after. Those same changes are laid over the lesson's picture of before. Nothing is left in doubt by
+it, so nothing is said of it: a sync never writes over a file that changed since it looked, and where the tool writes the same file after it, Undo brings back what the other device wrote. In memory alone,
+and only while a lesson is open. **Left**: what the person writes by hand, or another conversation of Ai's, in the seconds in which a tool waits counts as the lesson's.
 
 ## A chapter and the deck's rules (B1696)
 
