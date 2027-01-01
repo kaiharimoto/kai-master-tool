@@ -213,6 +213,15 @@ fn who_the_round_is_against_is_there_when_the_app_was_killed_while_it_was_played
     host.app.with(|prep: &mut Prep, _| prep.set_against("Glass Heron"));
     drop(ended(host));
     assert_eq!(root.read(KEPT).expect("there"), b"[1, 2");
+
+    // Ended in the middle of a write, the app leaves a half beside the file, which nobody reads and a start takes away in time.
+    root.write(KEPT, br#"{"event":"gone","against":"Nobody"}"#).expect("an old one");
+    root.write(&format!("{KEPT}.writing-1-0.tmp"), br#"{"event":"#).expect("a half");
+    let mut host = open(&root);
+    assert_eq!(against(&mut host), "");
+    host.app.with(|prep: &mut Prep, _| prep.set_against("Glass Heron"));
+    let mut host = ended(host);
+    assert_eq!(against(&mut host), "Glass Heron");
 }
 
 /// A dialog is told that the app is out of sight, each there is, and stays as it is: Ai's memory is saved so (`ai_memory.rs`).
