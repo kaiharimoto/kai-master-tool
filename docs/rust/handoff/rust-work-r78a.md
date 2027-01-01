@@ -94,3 +94,20 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
 9. **Left of it, for after the week:** try an upright HEIC on an emulator, for BitmapFactory may leave it on its side, as in today's app, and the JPEG made of it says
    no more how it was held (`ExifInterface` from Android 9 on; the turning is in `MainActivity.kt`, `upright`). `PictureRead.of` lets a RuntimeException of the decoder's
    through, which would close the app: it may answer the picture as it came. And B1592.
+
+## On the joined tree (1 January 2027)
+
+1. **Laid:** 5452d1e134 stands on 8a6c809e28; the series is `8a6c809e28..e4093c7b52`, without a clash. B1581 was in already. The seven kept pictures (d5421f02e2)
+   are r710a-sync's to make: `ai_shots`, `duel_shots` and `world_shots` wait for them. Reviewer A has the laying to read.
+2. **An upright photograph and B1592** (d102713ab7): on Android 9 and later `PictureRead` reads by `ImageDecoder`, which turns a picture as its file says. The one door
+   for pictures, `faces::pixels`, asks the system for a HEIC or an AVIF (`read_by_the_system`, `platform::picture`, `PictureRead.kept`), so a talk's old `.heic` is
+   drawn; its file stays as it is. A decoder that fails inside no longer closes the app. Seen on Android 16, a phone and a tablet (run
+   53109877627): upright, and the talk's picture read. Android 9 reads both, its turning not shown yet: see 3. A desk reads neither kind, as in Kotlin's app.
+3. **The walk** (c987eedd1d): run 53099309268 (Android 9 and 16, a phone) fell once on each at twice the letters lying down: the builder's name had scrolled out of the
+   index above and the walk looked below alone. Mended, and tried on the stand-in at two heights where the index scrolls. Everything after that step went through, so
+   every page lying down at 200 % is the one thing not seen. Two new things are asked: the size a picture was read at, one of them upright, and a talk's kept HEIC.
+4. **What is left of LATER 76**, for kai: [three questions with pictures](r78a/EVENT-DAY.md): where a phone opens on the event's day, the opponent kept, a bye. Not built.
+5. **Run 53109877627:** every page lying down at 200 % on all three. Android 9 alone had two falls, the walk's: its decoder gives a HEIC with its padding (64 by 64 for 64 by 48), so the two
+   are of whole tiles now. Not run since.
+6. **B1665** (d847bde970): who the round is against is in `prep/next-round.json`. Its event counts as over from the second day after its date, for events of two days.
+7. `crash_again`'s test that fell now and then (6666ad1a64): two entries of one millisecond; seen by printing them.
