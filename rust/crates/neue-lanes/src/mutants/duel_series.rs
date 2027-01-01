@@ -113,8 +113,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-series",
         file: SERIES,
-        from: "MatchRules { turn_cap: rig.turns,",
-        to: "MatchRules { turn_cap: TURNS,",
+        from: "MatchRules::of_the_app_s_own(rig.turns)",
+        to: "MatchRules::of_the_app_s_own(TURNS)",
         what: "a turn limit of the app's",
     },
     Mutant {
