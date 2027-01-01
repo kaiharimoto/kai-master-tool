@@ -595,3 +595,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     26, `lounge_ai` 16, `duel_net` 61, `duel_link` 34, `duel_line`, `duel_own_match`, `screen_reader`, `tabbing`, `fingers`, and `neue-guest`'s 14: all pass.
     **`duel_bad_line` fell**: the new *New duel* asks first who is played (`0783d42dd`, usability's), and hunt/duel's newer test did not press it; nor does `duel_pair.rs`, which only the two apps' pairing runs, nor
     `day.py` and `duel.py` on Android, which would be dealt a test hand with no dice to throw. `tests/new_duel_asks_who.patch`, on `cb48538a1`, mends the four: the two tests pass with it, the walks were not run.
+75. `release-prep/installs` `b247f73b1` (the old app's newest installer stays for the way back; the sixth commit of `1019b5e97`'s patch): yes. Numbers are compared as numbers, so none of ours is taken for the old
+    app's, nor a `.part`. Run: `keeping` 56, the lib's `installers` and `updates` 13. Not tried on Windows.
+76. `rust-work/r76b` `530db724a` (a Mac paints in part over a frame of the app's own; a whole one when a window is back): yes. The kept frame is always let go of: each part sets the time of a whole frame, 1.5 s
+    after the last and a minute after the first at most, and another size, a failed present, a window out of sight and the slides' window let go of it at once. Run: `neue-app` 92 pass, 5 set aside. Not tried on a Mac.
+77. `rust-work/r713`'s laying as it ends, `22fde3cc4` (62's, with two small commits after it), and beside it `53b71dd4d`, up to `6708cd2b8`: yes to all. VoiceOver asks that what it comes to be seen, and the app let the
+    field go for that: the letters typed next were the page's own keys. Now only *Focus* and *Press* move the keys while something is written in; 1.90.3 has the fault too, and `r713` has asked the lead for its number.
+    The two laid by hand change one thing a person meets: a held finger's menu shows no name over itself. Run at `6708cd2b8`: `screen_reader` 9, `tabbing` 12, `fingers` 13, `decks` 67, `lounge_guest` 70, `builder_words`.
+    It joins the second tree with no clash. A Mac has not heard the mend yet.
