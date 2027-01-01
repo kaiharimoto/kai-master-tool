@@ -132,7 +132,14 @@ pub fn keep(root: &DataRoot, session: &str, of: &Attached) -> Result<Sent, Strin
     if !there {
         let wrote =
             root.create_dir(&format!("ai/{folder}")).and_then(|()| root.write(&format!("ai/{file}"), &of.bytes));
-        wrote.map_err(|why| format!("The picture could not be kept: {}", why.reason()))?;
+        wrote.map_err(|why| {
+            if why.is_full() {
+                "There is no room left on this device, so the picture was not kept. Free some, and send it again."
+                    .to_string()
+            } else {
+                format!("The picture could not be kept: {}", why.reason())
+            }
+        })?;
     }
     Ok(Sent { file, mime: of.mime.clone(), width: of.size.0, height: of.size.1, data: None })
 }

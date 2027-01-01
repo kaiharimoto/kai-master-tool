@@ -145,8 +145,8 @@ impl Sheet<'_> {
     fn unnoticed(&mut self) {
         let name = ai_name(self.app);
         let words = format!(
-            "Android shows no notifications of Neue, so nothing tells you that {name} has finished, or that your desk asks \
-             something, while another app is in front."
+            "Neue's notifications are off in Android. So while you are in another app, nothing tells you that {name} has finished, \
+             or that your computer asks you something."
         );
         let on = self.action(NOTICES, "Turn on in Android", ActionStyle::default(), None);
         self.row("Notifications", &words, None, on);

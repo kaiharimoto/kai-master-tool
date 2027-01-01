@@ -38,8 +38,10 @@ pub(super) const THOUGHT: &str = "ai:thought:";
 pub(super) const OPENS: &str = "ai:opens:";
 pub(super) const YES: &str = "ai:yes";
 pub(super) const NO: &str = "ai:no";
-/// Said before that an answer broke off, or never came, where Android ended the app in the middle of it.
+/// Said before that an answer broke off, where Android ended the app in the middle of it.
 const TAKEN_OUT: &str = "Android stopped Neue while it was out of sight.";
+/// Said where nothing of the answer had come by then.
+const TAKEN_BEFORE: &str = "Android stopped Neue before an answer came.";
 /// Why a question takes no answer yet.
 const JUST_CAME: &str = "This question has just come up: read it first";
 /// What an answer to choose begins with, then its place.
@@ -402,11 +404,14 @@ impl Talk<'_> {
                     REPORTS_WAIT => ("Go on", "Say \u{201c}go on\u{201d} and Ai reads them."),
                     _ => ("Go on", "Say \u{201c}go on\u{201d} to have the rest."),
                 };
-                let why = if self.taken_out() { format!("{TAKEN_OUT} ") } else { String::new() };
+                let words = &match words {
+                    unanswered::NONE if self.taken_out() => TAKEN_BEFORE.to_string(),
+                    words if self.taken_out() => format!("{TAKEN_OUT} {words}"),
+                    words => words.to_string(),
+                };
                 if !can {
-                    return kit.words(&format!("{why}{words} {how}"), true, false);
+                    return kit.words(&format!("{words} {how}"), true, false);
                 }
-                let words = &format!("{why}{words}");
                 let press = self.action(press, ASK_AGAIN.into(), ActionStyle::default());
                 self.apart(self.unit(2), vec![kit.words(words, true, false), press.outside(vec![kit.flush_start()])])
             }

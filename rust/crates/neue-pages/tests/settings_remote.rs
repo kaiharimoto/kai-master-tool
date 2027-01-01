@@ -493,12 +493,12 @@ fn a_phone_that_may_tell_nothing_out_of_sight_says_so() {
     assert!(!window.has(TURN_ON));
     window.hands.app.unnoticed = true;
     window.settled();
-    assert!(says(&window, "Android shows no notifications of Neue") && says(&window, "Turn on in Android"));
+    assert!(says(&window, "Neue's notifications are off in Android.") && says(&window, "Turn on in Android"));
     window.click(TURN_ON);
     assert_eq!(window.asked(), [neue_pages::menus::Ask::Notices]);
     window.hands.app.unnoticed = false;
     window.settled();
-    assert!(!window.has(TURN_ON) && !says(&window, "Android shows no notifications of Neue"));
+    assert!(!window.has(TURN_ON) && !says(&window, "Neue's notifications are off in Android."));
 }
 
 /// The desk's answer to the pairing, waited for by itself: work that ends wakes the window once more after its answer, and

@@ -501,7 +501,7 @@ fn a_question_the_app_ended_on_is_asked_again_by_one_press() {
 /// (B1712).
 #[test]
 fn an_answer_android_ended_says_who_ended_it() {
-    const WHO: &str = "Android stopped Neue while it was out of sight.";
+    const WHO: &str = "Android stopped Neue before an answer came.";
     let (mut w, _) = open(DESK);
     let at = |at: i64| {
         let mut asked = asked("How do I open?");
@@ -517,12 +517,15 @@ fn an_answer_android_ended_says_who_ended_it() {
     ] {
         w.hands.app.taken_out = run;
         put(&mut w, &at(1_500), &json!({}));
-        assert!(w.mentions(NONE) && w.has("ai:ask-again"), "{run:?}: {:?}", w.said());
-        assert_eq!(w.mentions(WHO), said, "{run:?}: {:?}", w.said());
+        assert!(w.has("ai:ask-again"), "{run:?}: {:?}", w.said());
+        assert_eq!((w.mentions(WHO), w.mentions(NONE)), (said, !said), "{run:?}: {:?}", w.said());
     }
-    w.hands.app.taken_out = Some((1_000, 2_000));
+    w.hands.app.taken_out = Some((0, 2_000));
+    let calls = json!({"role": "ASSISTANT", "at": 0, "parts": [{"type": "tool_use", "id": "t", "name": "calculate", "input": {}}]});
+    put(&mut w, &json!([asked("How do I open?"), calls]), &json!({}));
+    assert!(w.mentions(&format!("Android stopped Neue while it was out of sight. {BROKE_OFF}")), "{:?}", w.said());
     put(&mut w, &json!([asked("How do I open?"), crate::said("Like this.")]), &json!({}));
-    assert!(!w.mentions(WHO), "one that was answered was not cut off");
+    assert!(!w.mentions("Android stopped Neue"), "one that was answered was not cut off");
 }
 
 /// The desk may still be at work on what a phone's sync brought: a phone never asks for it a second time.

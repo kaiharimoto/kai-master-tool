@@ -168,7 +168,7 @@ fn why_there_are_no_words_is_said() {
         (2, "The recogniser needs the network, and could not reach it."),
         (8, "The recogniser is busy; try again."),
         (3, "The microphone could not be used: a call or another app may have it. Try again once it is free."),
-        (10, "The recogniser was asked too often. Wait a moment, then try again."),
+        (10, "Your phone's speech service needs a moment. Wait a little, then try again."),
         (4, "The recogniser stopped. Try again."),
         (5, "The recogniser stopped. Try again."),
         (11, "The recogniser stopped. Try again."),

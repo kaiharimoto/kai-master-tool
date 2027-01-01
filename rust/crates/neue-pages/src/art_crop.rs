@@ -131,6 +131,12 @@ impl ArtCrop {
                 app.note("That picture could not be saved.");
                 return After::Stays;
             }
+            Err(why) if why == neue_profile::FULL => {
+                app.note(
+                    "There is no room left on this device, so the picture was not saved. Free some, and add it again.",
+                );
+                return After::Stays;
+            }
             Err(why) => {
                 app.note(format!("That picture could not be saved: {why}."));
                 return After::Stays;

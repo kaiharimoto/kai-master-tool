@@ -116,7 +116,7 @@ fn error(number: i32) -> String {
         3 => "The microphone could not be used: a call or another app may have it. Try again once it is free."
             .to_string(),
         // ERROR_TOO_MANY_REQUESTS
-        10 => "The recogniser was asked too often. Wait a moment, then try again.".to_string(),
+        10 => "Your phone's speech service needs a moment. Wait a little, then try again.".to_string(),
         // Its number is in the log (`Hearing.java`).
         _ => "The recogniser stopped. Try again.".to_string(),
     }
