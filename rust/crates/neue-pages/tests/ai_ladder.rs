@@ -241,3 +241,37 @@ fn a_candidate_whose_last_game_was_kept_without_a_verdict_is_judged_when_the_lad
     assert!(version(&w, 2).verdict.is_some_and(|verdict| verdict.pass));
     assert!(w.says("Tune") && !is_running(&w), "{:?}", w.said());
 }
+
+/// B1755: what beat a version that has lost its place since is not in use by it, says so, and is asked anew as the ladder runs.
+#[test]
+fn a_version_that_beat_one_that_fell_is_asked_anew() {
+    let record = |pass| search_version::GateRecord {
+        wins: 24,
+        losses: 0,
+        ties: 0,
+        p: 0.0,
+        bar: 0.05,
+        pass,
+        bench: String::new(),
+        at: 1,
+        pairing: PAIRING,
+    };
+    let fell = SearchVersion { verdict: Some(record(false)), ..candidate() };
+    let beat = SearchVersion { verdict: Some(record(true)), ..search_version::apply(&fell, "hold up", 3, 1) };
+    let versions = [fell, beat];
+    let mut book = full(&versions, 0, |_| false);
+    for game in &mut book.games {
+        if let Some(seat) = game.players.iter().position(|p| *p == fast(3)) {
+            game.winner = Some(i32::try_from(seat).expect("a seat"));
+        }
+    }
+    let mut w = open(DESK, Some(&book), &versions);
+    assert!(w.mentions("The search in use is v0"), "{:?}", w.said());
+    assert!(w.mentions("What it beat has lost its place since, so it is asked anew"), "{:?}", w.said());
+    press(&mut w, "ai:ladder:tune");
+    until(&mut w, "asked anew", |w| w.mentions("Seed 1: Search v4"));
+    press(&mut w, "ai:ladder:stop");
+    let (anew, was) = (version(&w, 4), version(&w, 3));
+    assert_eq!((anew.parent, anew.hold, anew.verdict), (Some(0), was.hold, None));
+    assert!(was.verdict.is_some_and(|verdict| verdict.pass));
+}

@@ -314,6 +314,9 @@ impl Runs {
         while !asked.stopped() {
             let owed = ladder_of::owed(&book, &LadderRoster::new(versions(&self.store)), &print);
             if owed.is_empty() {
+                if self.with(|all| search_version::asked_anew(all, library::now()))? {
+                    continue;
+                }
                 if self.tuning && self.with(|all| search_version::tuning_next(all, library::now()))? {
                     continue;
                 }
@@ -513,6 +516,7 @@ fn verdict(kit: &Kit, q: &LadderQuestion, v: &LadderVerdict, roster: &LadderRost
     let decides = match (q.gate, v.pass) {
         (true, false) if roster.won_under_earlier_rules(&q.candidate) => ladder_words::EARLIER_RULES.to_string(),
         (false, _) => String::new(),
+        (true, true) if roster.beat_one_that_fell(&q.candidate) => ladder_words::WHAT_IT_BEAT_FELL.to_string(),
         (true, true) => format!(" It replaces {parent}."),
         (true, false) => format!(" {parent} stays the search in use."),
     };

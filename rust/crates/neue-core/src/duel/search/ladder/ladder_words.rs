@@ -13,6 +13,10 @@ use super::ladder_ratings::{self, LadderReading};
 /// Said of a version that passed its gate by games played before the referee and the players were mended.
 pub const EARLIER_RULES: &str = " It won under earlier rules, and is asked again when the ladder is next played.";
 
+/// Said of a version that passed against one which has lost its own place since.
+pub const WHAT_IT_BEAT_FELL: &str =
+    " What it beat has lost its place since, so it is asked anew against the search in use.";
+
 /// `LadderWords.of(r, puzzles, puzzleCount)`, `r` read for `roster`; `puzzles` is what Greedy and the search solve of
 /// `count`.
 #[must_use]
@@ -69,6 +73,7 @@ fn ratings(out: &mut String, r: &LadderReading, roster: &LadderRoster) {
         let after = match (q.gate, v.pass) {
             (true, false) if roster.won_under_earlier_rules(&q.candidate) => EARLIER_RULES,
             (false, _) => "",
+            (true, true) if roster.beat_one_that_fell(&q.candidate) => WHAT_IT_BEAT_FELL,
             (true, true) => " It replaces the version in use.",
             (true, false) => " The version in use stays.",
         };
