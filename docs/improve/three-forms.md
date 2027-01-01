@@ -21,26 +21,27 @@ to somebody who left. **Size** S: one file and its tests, no kept picture, nothi
 
 ## 57. A tablet held upright takes the phone's pool dock
 
-![A tablet held upright: today, and with the phone's dock](pictures/tablet-upright.png)
+![A tablet held upright, today and with the dock, its rail where it was; and a folding phone opened out, the same two](pictures/tablet-upright.png)
 
 **Now** (left, 800 × 1280 dp): the deck ends at two fifths of the height and the rest is empty, while the pool is a layer behind *Show cards* that lies over the deck. So a deck
-is built by going back and forth, on the screen with the most room for both. On the right the same window drawn with the phone's layout, which is no more than a trial: the
-whole deck, and 36 cards of the pool under it.
+is built by going back and forth, on the screen with the most room for both. Beside it the same
+window with the dock and with its own rail and bar, as it should be: the whole deck as large as today, and three rows of the pool under it. The smaller two are a folding phone opened out, 673 × 841 dp: there the deck gives up a fifth of its size,
+and one row of the pool is in sight. It is a trial drawn from a scratch copy of the code, and nothing of it is in the app.
 
 **Advice: yes, in the builder alone.** The dock takes a tablet that is taller than wide and whose pool would be a layer (`pool_layer`, `layout/pane_budget.rs`). Everything else
 stays the tablet's.
 
 - **Not by calling the tablet a phone.** `Form` is asked in some two hundred places: a phone has tabs at the bottom, a sheet for Ai, no crews. The frame of the builder alone
   (`Frame::of`) chooses the dock, and the builder's own questions, now "is it an upright phone", become "has it a dock".
-- **The rail stays** at the left, and the tabs in the trial's picture do not come.
+- **The rail stays** at the left, and the bar at the top with its own words, as drawn.
 - **The cards** in the dock are as large as in the tablet's pool, not a phone's five or twelve across.
 - **The card read** goes into the dock's *Details*, as on a phone. *Groups* too.
 - **Ai's panel** stays where the tablet has it. While it is open the deck has the room it has today.
 - **Where the dock stops is the device's own** and is stored already (`phoneDockStop`). Nothing new is stored.
-- **A folding phone opened out** is a tablet here, nearly square. Taller than wide and too narrow for the pool beside the deck, it gets the dock too, and should be drawn before it is believed.
+- **A folding phone opened out** is a tablet here, nearly square. Taller than wide and too narrow for the pool beside the deck, it gets the dock too. Drawn now: it is worth it there as well, and less than on a tablet.
 
 **Proof.** The dock's tests asked of 800 × 1280 and 673 × 841 as well; turning the tablet with a card in the hand, a search written and the dock pulled; letters at 200 %; and
-new pictures, for no kept picture shows the builder on a tablet upright. **Size** M. **kai sees it first**, in a picture with the rail, and best on a tablet.
+new pictures, for no kept picture shows the builder on a tablet upright. **Size** M. **kai sees it first**, in this picture, and best on a tablet.
 
 ## 111. From an empty builder to a first game
 
