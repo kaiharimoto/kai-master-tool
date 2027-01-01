@@ -167,9 +167,10 @@ fn in_place(app: &App) -> bool {
     app.held::<Updates>().is_some_and(|updates| updates.in_place)
 }
 
-/// What is pressed for the newer version.
+/// What is pressed for the newer version. Once its installer is here the next press only opens it, which is where Android installs.
 fn goes_on(app: &App) -> &'static str {
-    if in_place(app) { "Install" } else { "Download" }
+    let here = app.held::<Updates>().is_some_and(|updates| updates.leave || updates.waits.is_some());
+    if in_place(app) || here { "Install" } else { "Download" }
 }
 
 /// How much of the newer version's installer is here, of a hundred, while it comes.
@@ -510,15 +511,15 @@ impl Dialog for Newer {
     fn describes(&self, app: &App) -> Option<String> {
         let has = available(app).is_some_and(|update| update.installer.is_some());
         if app.held::<Updates>().is_some_and(|updates| updates.leave) {
-            let then = format!("Allow installing updates for {NAME}, then press Download again.");
+            let then = format!("Allow installing updates for {NAME}, then press {}.", goes_on(app));
             return Some(format!("You have {}. The new version is downloaded. {then}", app.version));
         }
         if let Some(busy) = app.held::<Updates>().and_then(|updates| updates.waits.as_ref()) {
             return Some(format!(
-                "You have {}. The new version is downloaded. Installing it closes Neue and ends what goes on: {busy}. Press {} \
-                 again to go on.",
+                "You have {}. The new version is downloaded. Installing it closes Neue and ends what goes on: {busy}. Press Install{} \
+                 to go on.",
                 app.version,
-                goes_on(app)
+                if in_place(app) { " again" } else { "" }
             ));
         }
         let then = if wanted(app).is_some() && in_place(app) {

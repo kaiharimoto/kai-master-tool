@@ -1252,11 +1252,10 @@ fn what_to_do_once_updates_are_allowed_waits_for_the_person() {
         updates::asks_leave(&mut window.hands.app);
         window.hands.wait(60_000);
         window.settled();
-        assert!(
-            window.mentions(
-                "The new version is downloaded. Allow installing updates for Neue (Rust preview), then press"
-            )
-        );
+        assert!(window.mentions(
+            "The new version is downloaded. Allow installing updates for Neue (Rust preview), then press Install."
+        ));
+        assert!(window.says("Install") && !window.says("Download"), "the button says what the words do");
         assert!(window.hands.app.notes.said().is_none(), "nothing over the button");
     }
     assert_eq!(*fetched.lock().expect("a count"), 1);

@@ -165,6 +165,6 @@ fn what_an_update_would_cut_short_is_told_before_androids_installer_opens() {
     let said = host.lay_out().expect("a page").placed.readings();
     let told =
         said.iter().map(|r| r.value.clone()).find(|words| words.contains("ends what goes on")).expect("it is told");
-    assert!(told.contains("a backup") && told.contains("Press Download again"), "{told}");
+    assert!(told.contains("a backup") && told.contains("Press Install to go on"), "{told}");
     assert!(!host.installer_waits(), "pressed again, it goes on");
 }

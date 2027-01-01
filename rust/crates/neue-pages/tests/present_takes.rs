@@ -448,6 +448,57 @@ fn a_take_the_app_ended_on_is_offered_once() {
     assert!(!t.says(words));
 }
 
+/// An update put over the app on a phone: its yes ends the process with no word, as the prompt opens, a moment later, or with the take still
+/// going where the app was not told. The take is there when the app opens again, kept as it stood or offered as one that was cut off; of its
+/// slides at most the last five seconds are gone, which is how often it is written down.
+#[test]
+fn a_take_is_there_when_the_app_was_ended_over_it() {
+    let (mut whole, mut cut) = (0, 0);
+    for after in [None, Some(0), Some(1), Some(3), Some(10), Some(2_000)] {
+        let mut t = table(true);
+        let of = present(&t.window).open().expect("open").id.clone();
+        t.window.key("f5");
+        t.record();
+        t.pass(3_000);
+        t.window.key("right");
+        t.pass(5_500);
+        if let Some(ms) = after {
+            // What handing it to Android's installer does first; its prompt stands until the person's yes.
+            neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+            std::thread::sleep(Duration::from_millis(ms % 1_000));
+            t.pass(i64::try_from(ms / 1_000 * 1_000).expect("short"));
+        }
+        let mut next = t.window.cut_off_now();
+        takes::recorded_with(&mut next.hands.app, Arc::new(MadeUp::default()) as Arc<dyn Capture>);
+        let end = Instant::now() + Duration::from_mins(1);
+        while next.hands.app.held::<Takes>().is_none_or(Takes::busy) {
+            assert!(Instant::now() < end, "{after:?}: never read");
+            next.settled();
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        next.settled();
+        let kept = Store::new(next.hands.app.folder.clone().expect("a folder")).of(&of);
+        assert_eq!(kept.len(), 1, "{after:?}: the take");
+        let take = &kept[0];
+        let goes: Vec<i64> = take.events.iter().filter(|e| e.kind == TakeEvent::GO).map(|e| e.at).collect();
+        assert_eq!(goes, [0, 3_000], "{after:?}: where its slides changed");
+        assert!((3_500..=9_200).contains(&take.duration_ms), "{after:?}: {} ms of it", take.duration_ms);
+        let offered = next.mentions("The app closed while Take 1 of ");
+        assert_eq!(offered, !take.finished, "{after:?}: what was cut off is offered: {:?}", next.said());
+        whole += usize::from(take.finished);
+        cut += usize::from(!take.finished);
+        let root = next.hands.app.folder.clone().expect("a folder");
+        let place = |file: &str| root.file_path(&format!("present/{of}/takes/{}/{file}", take.id)).expect("a place");
+        let mut frames = Reader::open(&place(take.camera.as_deref().expect("a camera"))).expect("its pictures");
+        let (many, first) = (frames.entries().len(), frames.read(0).map(|f| f.len()));
+        // Written 64 KB at a time: less than one picture of a real camera's, and more than all of these.
+        assert!(!take.finished || many > 10 && first.is_ok(), "{after:?}: {many} pictures, {first:?}");
+        let heard = sound::Reader::open(&place(take.audio.as_deref().expect("sound"))).expect("read");
+        assert_eq!(heard.expect("a WAV").rate(), 8_000, "{after:?}");
+    }
+    assert!(whole > 0 && cut > 0, "{whole} were whole and {cut} cut off");
+}
+
 #[test]
 fn the_camera_and_the_microphone_are_seen_heard_and_let_go_of() {
     let mut t = table(true);
