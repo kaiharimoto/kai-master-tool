@@ -1,0 +1,34 @@
+diff --git a/rust/crates/neue-pages/tests/siding_questions.rs b/rust/crates/neue-pages/tests/siding_questions.rs
+index b7b3bc4c05..c4a05cbec6 100644
+--- a/rust/crates/neue-pages/tests/siding_questions.rs
++++ b/rust/crates/neue-pages/tests/siding_questions.rs
+@@ -16,6 +16,7 @@ use neue_core::model::card::CardId;
+ use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn};
+ use neue_pages::ai::AiState;
+ use neue_pages::builder::Form;
++use neue_pages::desk::Input;
+ use neue_pages::tools::{Caller, Host, Study};
+ use neue_pages::webs::Webs;
+ use serde_json::{Value, json};
+@@ -680,3 +681,21 @@ fn a_matchups_name_is_no_part_of_the_question() {
+     assert_eq!(q.claim, format!("Change the siding plan against {name}, going second?"));
+     assert!(q.changes.starts_with(&format!("The plan against {name}, going second.")), "{}", q.changes);
+ }
++
++/// Ctrl Z and Ctrl Shift Z on Siding change the plan by the person's hand too: what Ai asked over the plan that is gone goes with it, as it
++/// does for a card they mark, and no question is left whose yes can only fail.
++#[test]
++fn a_plan_taken_back_by_its_own_keys_takes_its_question_along() {
++    let mut r = Room::new();
++    r.plan(0, "One.");
++    r.by_hand(0, 2);
++    r.plan(1, "Two.");
++    assert_eq!(r.open().len(), 1, "asked over the plan they made");
++    r.sides();
++    for _ in 0..2 {
++        r.w.hands.dispatch(Input::Key("z", true, false, false));
++        r.w.settled();
++    }
++    r.is(0, "One.");
++    assert!(r.open().is_empty(), "{:?}", r.open());
++}

@@ -238,7 +238,7 @@ the deck changed while a lesson is kept.
    once no Kotlin app syncs): **yes**. Its plays against the older engines are its own, not run by me.
    r62-book's 2bd7c78c5b, c54b3cc865, ac8d22aa03 and 2d63ac228e: **yes**. One gap in the last, no worse than before it: an Undo puts a chapter or a block back without what a newer app wrote in
    it, though the version before has it ([a test that falls](review-a-undo-whole.patch), on 5c23f4f70c).
-   **Next**: what was not read of the one difference below, and whatever joins the second tree after 732f1b1b2f.
+   **Next**: whatever joins the second tree after 732f1b1b2f, and the mends of B1675, B1676 and B1678 by r67b-apps.
 
 **The second tree (44ff01bbbd) against 1.90.3 as one difference, the stores' half.** What two series do together, each missed by reading one alone:
 
@@ -250,8 +250,17 @@ the deck changed while a lesson is kept.
 4. `deck_learning::carried`: a copied deck takes its guide and rules and not `ai/remembered/guides/<deck>.json`, so what Ai wrote by itself in the copy is not marked as its own.
 5. Back on 1.90.3 a chapter of a swarm that waits is refused by its gates, which is final: on the newer app again it is written anew. Read, not run.
 
+Numbers from the lead: 1 is B1675, 2 B1676, 3 B1677, 4 B1678; 5 stands in `updates-plan.md`.
+
+The pages' half:
+
+6. `neue-pages/src/pages/siding/steps.rs`, `step`: Ctrl Z and Ctrl Shift Z on Siding change a plan without `tray::siding::by_hand`, which a card marked by hand calls. What Ai asked over the plan that is
+   gone goes on waiting, and its yes can only fail; nothing is lost. [A test that falls](review-a-siding-undo.patch), on 732f1b1b2f. By reading, the same of an opponent taken away (`mod.rs`, the
+   `keep` of `plans.remove`). One place would do for all: `save`, for each plan that is another than before.
+
 Held up: what is private of Ai's and which backup holds it; a campaign's amount a day, in a backup; a run beside the panel under a sync; the nights as a deck is deleted, Ai is turned off or all is forgotten; a log of both times;
-a way back stopped in the middle; the site's place changed while a guide is up. Not read: what draws, `world/reading.rs`, the Lounge's rooms, and the updates' clearing away.
+a way back stopped in the middle; the site's place changed while a guide is up. Read since, and held: the Lounge's rooms as they are kept, the updates' clearing away, the pictures asked for again, the worlds' and the duel's first look, Ai's marks in its memory.
+Not read: what only draws or is read aloud, the phone's messages, the duel.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
