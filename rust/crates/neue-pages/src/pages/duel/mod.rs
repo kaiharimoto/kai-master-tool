@@ -116,6 +116,8 @@ pub(crate) struct Duel {
     log: RefCell<log::Kept>,
     /// The field being written.
     writing: Option<Writing>,
+    /// Where the log was turned to for the keys to write in it, and goes back from by Escape.
+    turned: bool,
     /// The words being written at this moment of a replay, while its field is on the page.
     noting: Option<String>,
     /// Concede has been pressed and is asked about.
@@ -810,15 +812,27 @@ impl Duel {
         true
     }
 
-    fn write_in_log(&mut self, app: &App, duels: &Duels) {
+    /// The box the log is written in has the keys, by theirs. Where the log is out of sight it is turned to first, or nothing would happen and
+    /// nothing be said (B1736).
+    fn write_in_log(&mut self, duels: &mut Duels) {
         let shown = duels.layout.borrow().as_ref().is_some_and(|l| l.log.is_some());
-        let tabbed = duels.layout.borrow().as_ref().is_some_and(|l| l.log_in_inspector && duels.log_tab);
-        let drawer = duels.drawer == Some(Drawer::Log);
-        // The box is written in only where it is on the page.
-        if shown || tabbed || drawer {
-            self.writing = Some(Writing::new(log::SAY, &duels.chat, false));
+        if !shown && !duels.log_open() {
+            self.turned = true;
+            duels.read(Drawer::Log);
         }
-        let _ = app;
+        self.writing = Some(Writing::new(log::SAY, &duels.chat, false));
+    }
+
+    /// The box let go of by Escape: what stood there before the log was turned to for it is back.
+    fn leaves_the_log(&mut self, app: &mut App) {
+        let said = self.writing.take().is_some_and(|writing| writing.name == log::SAY);
+        if std::mem::take(&mut self.turned) && said {
+            self.on_table(app, |_, _, duels| {
+                if duels.log_open() {
+                    duels.toggle_log();
+                }
+            });
+        }
     }
 }
 
@@ -960,6 +974,9 @@ impl Page for Duel {
             matches!(input, Input::Pressed(..)) || matches!(input, Input::Finger(f) if f.phase == FingerPhase::Down);
         // A press anywhere else lets the field go, and goes on to do what it does.
         let let_go = down && self.writing.take().is_some();
+        if let_go {
+            self.turned = false;
+        }
         if let Some(took) = self.spotted(app, &input).or_else(|| self.typed(app, &input)) {
             return took;
         }
@@ -1151,7 +1168,7 @@ impl Page for Duel {
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
-            Unwind::Focus => self.writing = None,
+            Unwind::Focus => self.leaves_the_log(app),
             _ => {
                 self.on_table(app, |_, app, duels| wiring::dismiss(app, duels));
             }
@@ -1170,7 +1187,7 @@ impl Page for Duel {
                 match asked {
                     wiring::Asked::Nothing => {}
                     wiring::Asked::Setup => setup::open(app),
-                    wiring::Asked::Chat => self.on_table(app, |page, app, duels| page.write_in_log(app, duels)),
+                    wiring::Asked::Chat => self.on_table(app, |page, _, duels| page.write_in_log(duels)),
                 }
             }
             _ => return Outcome::default(),
