@@ -100,7 +100,7 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Un
         for (path, version) in taken.comes.0 {
             let known = state.items.0.iter().find(|(known, _)| *known == path);
             if over || known.is_none_or(|(_, known)| version.newer_than(known)) {
-                coming.retain(|(of, _)| *of != path);
+                // Beside what an earlier one had said: whichever of them came is known by what is here.
                 coming.push((path, version));
             }
         }

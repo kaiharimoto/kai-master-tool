@@ -108,3 +108,74 @@ fn a_guide_that_came_as_a_sync_ended_is_not_an_edit_of_this_device() {
         assert!(said(device).contains("three"), "{}: {}", device.name, said(device));
     }
 }
+
+/// The app ended by force in several syncs, one after the other, each with something newer about to come: whichever of them had come is
+/// known for what it is.
+#[test]
+fn several_forced_ends_in_a_row_make_no_edit_of_this_device() {
+    for at in FILES {
+        for (ends, came) in [(2, 1), (2, 2), (3, 1), (3, 2), (3, 3)] {
+            let pair = Pair::new();
+            pair.desk.write(at, "\"v0\"");
+            pair.settle();
+            for n in 1..=ends {
+                later(60_000);
+                pair.desk.write(at, &format!("\"v{n}\""));
+                pair.sync(&pair.desk);
+                later(60_000);
+                let (place, text) = (pair.place(), format!("\"v{n}\""));
+                if n <= came {
+                    // What is written there as it comes is what stands there as the app ends.
+                    let happens: Box<dyn FnOnce()> = Box::new(|| pair.phone.write(at, &text));
+                    let ends = Meanwhile { place: &place, happens: Cell::new(Some(happens)) };
+                    assert!(pair.phone.sync(&ends).is_err(), "{at}");
+                } else {
+                    // Said to come, and not there to be read.
+                    let blob = neue_core::sync::sha256::hex(text.as_bytes());
+                    let blob = pair.folder.path().join("NeueMasterTool/blobs").join(blob);
+                    std::fs::remove_file(&blob).expect("it was sent");
+                    assert!(pair.phone.sync(&place).is_err(), "{at}");
+                    std::fs::write(&blob, &text).expect("it comes");
+                }
+                assert_eq!(pair.phone.read(at), Some(format!("\"v{}\"", n.min(came))), "{at}");
+                pair.phone.restart();
+            }
+            later(60_000);
+            pair.desk.write(at, "\"last\"");
+            pair.sync(&pair.desk);
+            later(60_000);
+            assert_eq!(pair.sync(&pair.phone).aside, Vec::<String>::new(), "{at}: {came} of {ends} came");
+            pair.settle();
+            assert_eq!(
+                both(&pair, at),
+                [Some("\"last\"".to_string()), Some("\"last\"".to_string())],
+                "{at}: {came} of {ends}"
+            );
+        }
+    }
+}
+
+/// What did not come, with what was here as it was: it is no edit of this device's either, and what was sent comes.
+#[test]
+fn what_did_not_come_over_what_stands_still_comes() {
+    for at in FILES {
+        for after in 0..40 {
+            let pair = Pair::new();
+            pair.desk.write(at, "\"one\"");
+            pair.settle();
+            later(60_000);
+            pair.desk.write(at, "\"two\"");
+            pair.sync(&pair.desk);
+            later(60_000);
+            let place = pair.place();
+            let ended = pair.phone.sync(&super::Fails { place: &place, left: Cell::new(after), after: false }).is_err();
+            pair.phone.restart();
+            later(60_000);
+            pair.settle();
+            assert_eq!(both(&pair, at), [Some("\"two\"".to_string()), Some("\"two\"".to_string())], "{at} {after}");
+            if !ended {
+                break;
+            }
+        }
+    }
+}
