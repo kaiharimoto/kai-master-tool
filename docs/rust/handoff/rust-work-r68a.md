@@ -886,3 +886,4 @@ The lead has decided the terms of the opening (31 December); it waits until afte
 **21:50 UTC**: critic A's second reading: three small things, mended in the commit before this one, on which its yes was given beforehand. Nothing of the share itself has run.
 
 **1 January, 00:50 UTC**: the share's trial ran once, run 53063872886, green; what it said, and what it did not ask, is in `r68a/on-a-share.md`. The change to `windows-letters.yml` (d27f058813) is for that trial alone and is never joined.
+The run after it is written, for critic A to read; nothing of it has run but `--pretend`.

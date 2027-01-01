@@ -65,6 +65,10 @@ Run 53063872886, 1 January 2027, `windows-latest`, a share of the machine with i
   one, or of a server that starts again. So the rule stands: held anew before the first write.
 - The times say nothing of a real line, for there was none.
 
+**The next run** is written and has not run: the rename on the machine's own disk too; the share away for three minutes with its lines closed; the file server stopped and started again. One that lives through
+each says whether its own line still stands while the share is away and once it is back. The answer that matters most: a line that stands again with the lock gone is an app that can write with the folder
+another's.
+
 ## Offline Files
 
 **What a person would notice.** Nothing while it happens: both computers open, both save, neither says a word. Once they meet the server again, Windows' Sync Center counts a conflict and asks which version of
