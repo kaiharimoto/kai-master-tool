@@ -10,8 +10,20 @@ and of the print and the slides in three readers of prints.
   B1618 `links-under-a-block.png`, a block's own links, which no file had; B1619 `headings-in-the-contents.png`, the headings over groups of chapters,
   missing from the contents on a phone's page and in the prints; B1620 `gap-before-a-bold-word.png`, a gap up to twice a space, since a browser set its
   letters closer than they were measured. What is not wanted is taken out by its one commit and the kept answers written again.
+- **B1639, mended** (`rows.rs`): three blocks of one id anywhere in a guide, as "b1" in each chapter, and the reader was thrown back from the third to the
+  second at every turn of the wheel. Each row has a name of its own now. Tried on the week's commit `9212221541` with guides of 20, 40 and 64 different
+  chapters: the wheel in small and large steps and back, flings, the contents, and a guide rewritten while it is read all hold; two alike chapters too.
+  For after the switch: B1642, Page Up, Page Down, Home and End do nothing in the reader; B1643, it goes to the beginning if the chapter being read is taken out.
+- **What goes by a block's id over the whole book**, by reading alone (as in Kotlin, no hurry; a row for `BUGS.md` once it has a number). Where two blocks have one
+  id: a note, a highlight and ticks are kept once and stand at both; an open suggestion is shown at both, though it is applied to the right one, which it finds by
+  chapter and section; a reference to a figure goes to the first in the reader and on a page, and to the last in a print. Right already: the contents (chapters and
+  sections are made to differ), the person's own writing in the reader, and Ai's `replace_block`, which asks for the chapter and refuses two in one.
+  *Where I was* goes by the row's name: with ids of their own it stays as a chapter is put in above; of several alike, it may come back to another of them. The root
+  would be a writer that gives a repeated id a new one (`GuideBook::with_ids` leaves it), but the notes and suggestions kept by the old one would need to follow.
+- **The headings of B1619 stand on the reader's own cover too**, whose eighteen pictures moved with them: the contents are one.
 - **Left, alike in every form**: Japanese and emoji are boxes in a print, whose fonts have none; a deck list's captions go unsaid where the builder's
   groups have other names than the guide's roles; a letter with two accents stays as it came.
+- **Green at the end**: neue-pages whole (4,365), neue-core whole, clippy, parity 407 lanes, coverage and stale; `rest_law` fell on a wait of `neue-store/src/ends.rs` that came with the tip.
 - **How to ask again**: `tools/rust/guide_forms.py` says how at its top. Its Firefox and WebKit are not in the image; what is missing it says.
 
 # rust-work/r62-book: one device switched and the other not (R8)
