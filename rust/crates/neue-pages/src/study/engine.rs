@@ -644,36 +644,4 @@ fn sites(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use neue_profile::DataRoot;
-
-    use super::{Engine, sites};
-    use crate::study::ways::Phone;
-
-    /// Asked to open, then closed before it began: nothing is launched. Asked after, it is tried.
-    #[test]
-    fn a_close_before_it_began_to_open_wins() {
-        let folder = DataRoot::scratch().expect("a folder");
-        let ways = Arc::new(Phone { says: |_| {}, models: Box::new(|_| Err("no model here".into())) });
-        let engine = Engine::new(ways, folder.root().clone(), crate::shell::Waker::default(), Arc::default());
-        let asked = engine.closes();
-        engine.close_browser();
-        let said = |tried| format!("{:?}", engine.open_asked("https://guides.example/a", tried));
-        assert!(said(asked).contains("closed as it opened"), "{}", said(asked));
-        assert!(said(engine.closes()).contains("needs the desktop app"), "it came as far as its launch");
-    }
-
-    #[test]
-    fn an_address_is_said_by_its_site_alone() {
-        for (text, says) in [
-            ("https://course.example/@ash/pond did not open", "https://course.example/\u{2026} did not open"),
-            ("(http://a.example/b) https://c.example/", "(http://a.example/\u{2026}) https://c.example/"),
-            ("https://a.example is the site alone", "https://a.example is the site alone"),
-            ("no http here, https:// nor http:///x", "no http here, https:// nor http:///x"),
-        ] {
-            assert_eq!(sites(text), says);
-        }
-    }
-}
+mod tests;
