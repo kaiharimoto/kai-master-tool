@@ -326,8 +326,6 @@ Not read: what only draws, and the duel.
 - **Yes since**: B1747 for a 1.90.4 (fb1ebe9028, 3d6f92fd9c, 27745b9bfe), B1745, B1746, B1734, B1735, B1748, B1749, B1726, f439afef42, rel-installs' f0ba8e5008, and the form of B1787.
 - **What a full disk or a refused write loses**, found by drawing steps: **B1810** (a played duel under the next one dealt) and **B1811** (an edit to a kept replay),
   with hunt/duel; a phone's deck that the library refused, with r78a. Nothing lost of the builder's deck or of Present's talks: both are tests now, 37d4ca10c6 and 5c3ad71452.
-- **Waited for**: B1810 on every road into `current.json`,
-  B1794, B1750.
 - **B1747 on the tree**: yes, whole, to 82b65de712.
 
 ## The second tree as one difference (b670a5dabc..d65cebbe03), what keeps things
@@ -344,3 +342,17 @@ neue-app, neue-android, neue-net and neue-operator what starts, closes or writes
   and all hold the same at the end. Where a device changes its version on the way (about 590): nothing of the person's lost; of a file only the second tree knows that both sides changed unsent
   meanwhile, one side alone stays, since 1.90.3 cannot join the two.
 - Clean: no field was added to settings, webs or Prep; replays, records and the duel in play read both ways.
+
+## Friday, 15:00 to 16:30 UTC
+
+- **Yes**: r67b-apps' five (B1752, B1751, B1776; nine mistakes planted, seven caught, two tests asked for) and 32a3a4e4ba (B1828); hunt/pages 6f8c413917 (B1855, with it B1794), ef8f4b0b42 (B1865),
+  2db2c481aa (B1866, B1867), a5f5f85f8d, 06381ee3dd (B1825), 40c3a09342 (B1745); improve-a 2cfb499ecd (B1787); r78a 6053bba669 with d16cd79d27 (B1815), fcacd9fb69, 79fc44ba2d (B1759); hunt/platform's five small ones
+  (B1760, B1761, B1763, 7830ec502b, f989ffff40); r713 80edaacaea with a05dd11b37 (B1750), by reading alone; r72a-decks' LATER 95.
+- **Waits for its builder**, each shown by a test but where it says otherwise:
+  - **B1810** (d485315f3d): an old "Let it go", pressed once another duel is dealt, lets go of that one. B1884 and B1885 are the three older roads, in 1.90.3 too.
+  - **B1856** (550af2fd4f): `duel.names` as the app writes it, and `ai.persona`, belong in `THE_APPS`.
+  - **B1851** (d18d742970): an offer that was answered comes back where a note that passes stood beside it.
+  - **B1853** (d87fd7826b): a speech model begins from nothing after half a minute of silence. By reading.
+- **Under way**: r78a 783f94974f (B1883), read; its own test runs.
+- **To come**: B1835, B1869, and the mends above.
+- Never run by me: the whole parity, Windows, a Mac, an Android device, a phone, a sync over WebDAV or Drive.
