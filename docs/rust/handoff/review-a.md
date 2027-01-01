@@ -201,7 +201,11 @@ the deck changed while a lesson is kept.
    the tests of 35123d13c1;
    r72a-decks' 8dde354278, together with 8ba9e4b4ea and 8413a0a895; hunt/ai's 836c1521a3 (B1617), 22aa2041af (B1621) and 37534186ed (B1622), with ac70b58d7d and ffe92e59db: the two evening tests 16 times under load,
    none fell, and ten planted mistakes, all caught.
-   **Next**: r62-book's wheel in the reader, if it mends something there (the lead). usability's other three are reviewer C's, r62-book's ba06b58abb and after are critic A's.
+   **In the night to 1 January, all yes**: the reader thrown back (B1639), 3d8efe57d9, which is 9956156237 on the line, and 2c9e72d38d, which I asked to have taken with it: with the rows' mend alone a chapter called
+   "Cover" or "Glossary", or two terms told apart by a mark alone, still threw the reader back, and with both none does (442f06e25f with it: `--test reader` and the library's `reader::` green). For later: a chapter called
+   "Sources" in a guide that has sources shows their list where its heading should be (by reading). hunt/pages' 56eb3b06cf, 861fe6b8f0, db3dbaf3ed, c60a36fd5a, 31315bbb7c, 84dce3afd2 and cef5e76700: six of seven planted
+   mistakes caught; a heading's card with no picture is asked for by no test.
+   **Next**: nothing in hand.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
