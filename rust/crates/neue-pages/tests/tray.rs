@@ -261,8 +261,8 @@ impl Crews for Outside {
     fn before_root_tool(&mut self, id: &str) -> Waits<Option<String>> {
         self.0.before_root_tool(id)
     }
-    fn claims_of(&self, agent: &Agent) -> Vec<neue_core::ai::crew::claim_board::Claim> {
-        self.0.claims_of(agent)
+    fn claims_of(&self, _: &Agent) -> Vec<neue_core::ai::crew::claim_board::Claim> {
+        vec![neue_core::ai::crew::claim_board::Claim { resource: format!("deck:{DECK}"), write: true }]
     }
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
         self.0.ask(agent, tool, title, detail)
@@ -701,4 +701,47 @@ fn what_the_person_asks_for_themselves_is_proposed_over_their_earlier_no() {
     w.settled();
     assert_eq!((w.hands.app.builder.deck.main.len(), states(&w)), (before - 1, vec![State::Dropped]), "{:?}", w.said());
     assert!(!w.mentions("Apply takes your no back") && !w.has("ai:tray"), "{:?}", w.said());
+}
+
+/// Simulated matches an agent asks for wait here, and no page is turned for it: a yes opens the comparison of that deck, whatever was opened meanwhile,
+/// and plays nothing (LATER 99).
+#[test]
+fn matches_a_swarm_asks_for_wait_and_a_yes_opens_them() {
+    let mut w = desk();
+    let (id, one) = {
+        let card = &w.hands.app.builder.cards.cards()[1];
+        (card.id.0, card.name.clone())
+    };
+    w.hands.app.with(|host: &mut Host, _| host.crews = Box::new(Outside(NoCrews)));
+    let asked = format!(r#"{{"cut":{id},"copies":2}}"#);
+    let of = |task: &'static str| {
+        let agent = agent("worker", task);
+        move || {
+            let mut caller = agent();
+            caller.agent.as_mut().expect("an agent").role.tools.push("match_request".into());
+            caller
+        }
+    };
+    let said = call(&mut w, "match_request", &asked, of("t1"));
+    assert!(!said.is_error && said.content.contains("The person is asked"), "{}", said.content);
+    assert!(w.hands.app.page() == PageId::Builder, "their page stays");
+    assert!(!call(&mut w, "match_request", &asked, of("t2")).is_error);
+    assert_eq!(states(&w), [State::Open], "asked twice, it is one question");
+    w.keep("deck-2", "Glass Bells", &[3, 4], None);
+    assert!(neue_pages::library::load(&mut w.hands.app, "deck-2"));
+    w.settled();
+    w.click("ai:tray");
+    for words in [
+        "with itself after a change: out 2 ",
+        one.as_str(),
+        "Nothing is played until you press Play the matches there.",
+    ] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+    press(&mut w, "tray:yes:");
+    w.settled();
+    assert_eq!(states(&w), [State::Yes]);
+    let app = &w.hands.app;
+    assert_eq!((app.page(), app.builder.deck_id.as_deref()), (PageId::Mapper, Some(DECK)));
+    assert!(w.has(&format!("compare:out:{id}")) && w.mentions("Simulated matches"), "{:?}", w.said());
 }

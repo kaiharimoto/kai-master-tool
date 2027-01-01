@@ -257,6 +257,10 @@ pub struct Caller {
     /// The deck its swarm is about, by its id and its name, where that is not simply the one open: the policy's to say, whatever it was made
     /// with ([`Host::judge`]).
     pub about: Option<(String, String)>,
+    /// Whoever asks works beside the person: an agent, a swarm that keeps to a deck of its own, a conversation outside the panel. What it makes does not
+    /// take the place of what they have open, and no page of theirs is turned (LATER 99). The policy's
+    /// to say, whatever it was made with.
+    pub beside: bool,
     /// How the policy let the call through: its alone to say, whatever it was made with.
     pub within: Within,
 }

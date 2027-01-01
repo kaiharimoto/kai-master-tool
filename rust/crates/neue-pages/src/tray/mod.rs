@@ -10,6 +10,7 @@
 pub(crate) mod deeds;
 pub(crate) mod dialog;
 pub(crate) mod ruling;
+pub(crate) mod series_asked;
 pub(crate) mod siding;
 pub(crate) mod taught;
 #[cfg(test)]

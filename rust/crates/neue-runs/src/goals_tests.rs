@@ -16,6 +16,7 @@ use neue_core::ai::goal::judge;
 use neue_core::ai::goal::manager;
 use neue_core::ai::goal::record::{self, AI, APP, CLAUDE, DONE, DROPPED, GoalBook, MET, OPEN, PLAN, Wanted};
 use neue_core::ai::operator_words;
+use neue_core::ai::questions::tray;
 use neue_core::model::deck::Deck;
 use neue_core::operator::goal_seat::{self, Said};
 use neue_core::operator::held_questions::Told;
@@ -29,6 +30,7 @@ use neue_pages::present::holder::Presentations;
 use neue_pages::shell::PageId;
 use neue_pages::tools::crews::{Crews as _, Wrote};
 use neue_pages::world::Worlds;
+use neue_store::decks;
 
 use crate::crew_tools::Policy;
 use crate::crews::tests::{Room, Says};
@@ -473,10 +475,10 @@ fn leaves_the_open_one_alone(aside: bool, other: bool) {
     let said: Vec<String> = kept.turns.iter().flat_map(|t| t.tool_results()).map(|r| r.content.clone()).collect();
     assert_eq!(said.len(), CALLS.len(), "{said:?}");
     let refused = said.iter().map(|said| said.contains("is another than this swarm's, \u{201c}Paper Lanterns\u{201d}"));
-    let alone = [true, true, true, true, true, false, false, true, true, false, false, false, true, true, false]
+    let alone = [true, true, true, true, false, false, false, true, true, false, false, false, true, true, false]
         .map(|alone| alone && other);
     assert_eq!(refused.collect::<Vec<_>>(), alone, "{said:?}");
-    assert!(other || said[4].contains("Give a change"), "its own deck is no other to compare with: {}", said[4]);
+    assert!(said[4].contains("Give a change"), "its own deck is no other to compare with: {}", said[4]);
     let guide = if aside { "The guide to Paper Lanterns (guide): 1" } else { "The guide to Stolen Name (guide): 1" };
     assert!(said[5].contains(guide) && !said[5].contains("Glass Bells"), "{}", said[5]);
     // What the app's own studies and its scripts take for the open deck is its own, and so is the world it makes for it.
@@ -490,6 +492,77 @@ fn leaves_the_open_one_alone(aside: bool, other: bool) {
     if other {
         let app = &room.host.app;
         assert!(app.builder.named() == "Glass Bells" && app.builder.groups.groups.groups.is_empty());
+    }
+}
+
+/// What a swarm makes does not take the place of what the person has open: a deck of its own stands among the others, and matches it asks for wait in
+/// its own deck's tray. No page of theirs is turned (LATER 99).
+#[test]
+fn what_a_swarm_makes_lies_beside_what_the_person_has_open() {
+    const CALLS: [(&str, &str); 4] = [
+        ("new_deck", r#"{"name":"Lantern Variant","main":["3 Paper Lantern 1"]}"#),
+        ("import_deck", r#"{"name":"Lantern Copy","text":"2 Paper Lantern 1"}"#),
+        ("match_request", r#"{"cut":900000001,"add":900000002,"copies":2}"#),
+        ("match_request", r#"{"deck_id":"ITSELF"}"#),
+    ];
+    for other in [true, false] {
+        let gate = Gate::default();
+        let (opens, own) = (gate.clone(), Arc::new(Mutex::new(String::new())));
+        let named = own.clone();
+        let (mut room, _) = Room::new(move |body| {
+            if !body.contains("Learn the lanterns") {
+                return Says::Words("Good evening.");
+            }
+            let done = body.matches("\"role\":\"tool\"").count();
+            if done == 0 {
+                opens.waits();
+            }
+            let own = named.lock().expect("held").clone();
+            CALLS.get(done).map_or(Says::Words("Done for now."), |(name, input)| {
+                Says::Calls(name, String::leak(input.replace("ITSELF", &own)))
+            })
+        });
+        room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
+        let mine = deck(&mut room);
+        own.lock().expect("held").clone_from(&mine);
+        let talk = begins(&mut room, run_profile::preset(FREE_HAND, "allow", None, None));
+        room.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+        hands::new_chat(&mut room.host.app);
+        if other {
+            room.host.app.builder.deck_id = None;
+            room.host.app.builder.name = "Glass Bells".into();
+            library::save_builder(&mut room.host.app).expect("the other deck is kept");
+        }
+        let open = room.host.app.builder.deck_id.clone();
+        room.host.app.go(PageId::Shootout, None);
+        room.ticks(100);
+        gate.0.store(true, Ordering::SeqCst);
+        room.until("over", |room| room.runs.crews().budgeted(&talk).is_none().then_some(()));
+        let text = room.root.read(&format!("ai/sessions/{talk}.json")).expect("the talk");
+        let kept: AiSession = neue_core::kotlinx::decode(&String::from_utf8_lossy(&text), &SESSION_JSON).expect("read");
+        let said: Vec<String> = kept.turns.iter().flat_map(|t| t.tool_results()).map(|r| r.content.clone()).collect();
+        assert_eq!(said.len(), CALLS.len(), "{said:?}");
+        let app = &room.host.app;
+        assert_eq!((app.page(), &app.builder.deck_id), (PageId::Shootout, &open), "{other}: {said:?}");
+        let library: Vec<String> = decks::all(app.library.as_deref().expect("a library"))
+            .expect("read")
+            .into_iter()
+            .map(|d| d.entry.name)
+            .collect();
+        for (n, name) in ["Lantern Variant", "Lantern Copy"].iter().enumerate() {
+            assert!(library.iter().any(|had| had == name), "{library:?} {said:?}");
+            assert!(said[n].contains("Name it, with its id, in your report."), "{}", said[n]);
+        }
+        assert!(said[2].contains("The person is asked, and no page of theirs was turned. Held as q-"), "{}", said[2]);
+        assert!(said[3].contains("That is the deck you are at work on"), "{}", said[3]);
+        let tray = room.root.read(&format!("ai/{}", tray::path(&mine))).expect("its own deck's tray");
+        let tray = tray::read(&String::from_utf8_lossy(&tray)).expect("read");
+        let waits = tray.open();
+        assert_eq!(waits.len(), 1);
+        assert!(
+            waits[0].claim.starts_with("Compare \u{201c}Paper Lanterns\u{201d} with itself after a change: out 2 ")
+        );
+        assert_eq!(waits[0].by.run, talk);
     }
 }
 

@@ -51,7 +51,8 @@ impl Group for Edits {
             "show_in_pool" => Ok(show_in_pool(desk.app, i)),
             "open_deck" => must("deck_id").and_then(|id| open_deck(desk.app, id)),
             "new_deck" => must("name").and_then(|name| {
-                new_deck(desk.app, &one_line::joined(name), &strings("main"), &strings("extra"), &strings("side"))
+                let cards = [strings("main"), strings("extra"), strings("side")];
+                new_deck(desk.app, &one_line::joined(name), &cards, desk.caller.beside)
             }),
             "edit_deck" => edit_deck(desk, &tool_spec::objects(i, "ops")),
             "set_groups" => {
@@ -79,8 +80,10 @@ impl Group for Edits {
                 let of = |name| tool_spec::bool(i, name) == Some(true);
                 Ok(undo(desk, steps, of("redo"), of("all")))
             }
-            "import_deck" => must("text")
-                .and_then(|text| import_deck(desk.app, text, string("name").map(one_line::joined).as_deref())),
+            "import_deck" => must("text").and_then(|text| {
+                let name = string("name").map(one_line::joined);
+                import_deck(desk.app, text, name.as_deref(), desk.caller.beside)
+            }),
             "export_deck" => must("format").map(|format| export_deck(desk.app, format)),
             "delete_deck" => must("deck_id").and_then(|id| delete_deck(desk, id)),
             "deck_propose" => deck_propose(desk, i),
@@ -223,7 +226,29 @@ fn sizes(deck: &Deck) -> String {
     format!("main {}, extra {}, side {}", deck.main.len(), deck.extra.len(), deck.side.len())
 }
 
-fn new_deck(app: &mut App, name: &str, main: &[String], extra: &[String], side: &[String]) -> Said {
+/// A new deck kept: on the builder, or `beside` what the person has open there. Its id.
+fn kept_new(
+    app: &mut App,
+    name: &str,
+    (deck, extended): (Deck, Option<Object>),
+    beside: bool,
+) -> Result<String, String> {
+    if !beside {
+        keep_open(app)?;
+        app.builder.adopt(deck, name, extended);
+        app.go(PageId::Builder, None);
+        return save(app);
+    }
+    let id = library::save_beside(app, name, deck, extended).map_err(|why| format!("The deck was not made: {why}."))?;
+    library::reread(app);
+    follow(app);
+    Ok(id)
+}
+
+/// What whoever made a deck beside the open one is told: the person saw nothing of it.
+const BESIDE: &str = " The person has another deck open, and it stays open: this one is among their decks and nowhere else. Name it, with its id, in your report.";
+
+fn new_deck(app: &mut App, name: &str, [main, extra, side]: &[Vec<String>; 3], beside: bool) -> Said {
     if app.builder.cards.size() == 0 {
         return Ok(Answer::fail("The card pool has not loaded yet."));
     }
@@ -232,10 +257,7 @@ fn new_deck(app: &mut App, name: &str, main: &[String], extra: &[String], side: 
     for (words, side) in [(main, false), (extra, false), (side, true)] {
         deck = fill(&app.builder, deck, words, side, &mut notes);
     }
-    keep_open(app)?;
-    app.builder.adopt(deck.clone(), name, None);
-    app.go(PageId::Builder, None);
-    let id = save(app)?;
+    let id = kept_new(app, name, (deck.clone(), None), beside)?;
     let state = &app.builder;
     let v = validation(state, &deck);
     let legal = if v.is_legal() {
@@ -243,7 +265,8 @@ fn new_deck(app: &mut App, name: &str, main: &[String], extra: &[String], side: 
     } else {
         format!("not legal yet: {}.", errors(&v).join("; "))
     };
-    let content = format!("Made \u{201c}{name}\u{201d} (id {id}): {}; {legal}{}", sizes(&deck), noted(&notes));
+    let apart = if beside { BESIDE } else { "" };
+    let content = format!("Made \u{201c}{name}\u{201d} (id {id}): {}; {legal}{apart}{}", sizes(&deck), noted(&notes));
     let counts = format!("{}/{}/{}", deck.main.len(), deck.extra.len(), deck.side.len());
     Ok(Answer::ok(content, format!("Built \u{201c}{name}\u{201d} \u{2014} {counts}")))
 }
@@ -988,7 +1011,7 @@ fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool, all: bool) -> Answer {
     Answer::ok(format!("{did} {own} step{}{said}{left}", if own == 1 { "" } else { "s" }), format!("{did} {own}"))
 }
 
-fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {
+fn import_deck(app: &mut App, text: &str, name: Option<&str>, beside: bool) -> Said {
     let mut notes = Vec::new();
     let (deck, extended, title) = if let Some(read) = deck_exports::read_codes(text, &Miniz) {
         let document = read.parsed.document;
@@ -1006,13 +1029,11 @@ fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {
     if let Some(why) = deck.too_many() {
         return Ok(Answer::fail(why));
     }
-    keep_open(app)?;
     let name = title.unwrap_or_else(|| "Imported deck".into());
-    app.builder.adopt(deck.clone(), &name, extended);
-    app.go(PageId::Builder, None);
-    let id = save(app)?;
+    let id = kept_new(app, &name, (deck.clone(), extended), beside)?;
+    let apart = if beside { BESIDE } else { "" };
     let said = format!("Imported \u{201c}{name}\u{201d}");
-    Ok(Answer::ok(format!("{said} (id {id}): {}.{}", sizes(&deck), noted(&notes)), said))
+    Ok(Answer::ok(format!("{said} (id {id}): {}.{apart}{}", sizes(&deck), noted(&notes)), said))
 }
 
 fn export_deck(app: &mut App, format: &str) -> Answer {

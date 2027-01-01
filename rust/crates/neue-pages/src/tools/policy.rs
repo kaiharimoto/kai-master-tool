@@ -321,6 +321,8 @@ impl Host {
         if let Some((deck, _)) = on.as_ref().filter(|_| !DECK_OF_ITS_OWN.contains(&spec.name.as_str())) {
             given_deck(spec, &mut j.input, deck);
         }
+        j.caller.beside = on.is_some()
+            || j.caller.study.is_none() && (j.caller.agent.is_some() || j.caller.of.is_some() && self.is_aside());
         j.caller.about = on;
     }
 
@@ -1012,7 +1014,7 @@ fn given_deck(spec: &ToolSpec, input: &mut Object, deck: &str) {
 
 /// The tools whose deck, where none is named, is another than the open one: the event's, a seat's at the table, a new show's, the one
 /// another is measured against.
-const DECK_OF_ITS_OWN: &[&str] = &[
+pub(super) const DECK_OF_ITS_OWN: &[&str] = &[
     "set_event",
     "log_game",
     "matchup_matrix",
@@ -1025,7 +1027,7 @@ const DECK_OF_ITS_OWN: &[&str] = &[
 ];
 
 /// The tools that work on the deck open in the builder and can be given no other.
-const OPEN_ALONE: &[&str] = &[
+pub(super) const OPEN_ALONE: &[&str] = &[
     "edit_deck",
     "set_groups",
     "rename_deck",
@@ -1037,7 +1039,6 @@ const OPEN_ALONE: &[&str] = &[
     "mapper_stress",
     "deck_ratios",
     "mapper_preset",
-    "match_request",
     "train_tune",
     "train_pause",
 ];

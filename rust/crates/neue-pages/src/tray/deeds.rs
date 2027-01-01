@@ -47,6 +47,7 @@ const KINDS: &[Kind] = &[
     super::siding::ROW,
     super::ruling::ROW,
     taught::ROW,
+    super::series_asked::ROW,
 ];
 
 /// Their names, for the test that holds every row.

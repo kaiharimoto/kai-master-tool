@@ -658,6 +658,26 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
     Ok(())
 }
 
+/// A deck made as a new one in the library, with its version, and the one on the builder left where it is. Its id.
+///
+/// # Errors
+///
+/// The library cannot be written, said in words, or a backup is being put back.
+pub(crate) fn save_beside(app: &mut App, name: &str, deck: Deck, extended: Option<Object>) -> Result<String, String> {
+    if backups::restoring(app) {
+        return Err("A backup is being put back. A deck can be made once that is done".into());
+    }
+    let Some(library) = &app.library else { return Err("there is no library to save it in".into()) };
+    let cards = Arc::clone(&app.builder.cards);
+    let (id, name) = (new_id(), named(name).to_string());
+    let standing = Standing { id, landed: None, name, deck, extended, owes: Vec::new(), cards };
+    standing.write(library)?;
+    if let Some(root) = &app.folder {
+        standing.keep_version(root, &app.every.hurries);
+    }
+    Ok(standing.id)
+}
+
 /// What is said once the person's own save is done.
 pub fn saved_words(app: &App) -> String {
     format!("Saved \"{}\".", named(&app.builder.name))

@@ -19,6 +19,7 @@ use neue_core::ai::questions::taught;
 
 use super::deeds::Kind;
 use super::*;
+use crate::mapper::series::Asked;
 use crate::operator::{AtDesk, View};
 
 thread_local! {
@@ -333,6 +334,11 @@ fn every() -> Vec<(&'static str, Reading, usize)> {
         (super::ruling::KIND, super::ruling::reads(FORGED), 1),
         (siding::KIND, super::siding::both(&CardIndex::default(), &plan(), &plan()), 2),
         (taught::KIND, writes::whole(&forged_play()), 1),
+        (
+            series_asked::KIND,
+            series_asked::reads(&CardIndex::default(), FORGED, &Asked::Deck("d".into()), Some(FORGED)),
+            1,
+        ),
     ]
 }
 
