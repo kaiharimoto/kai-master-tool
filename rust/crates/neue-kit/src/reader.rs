@@ -67,6 +67,9 @@ pub struct Is {
     pub level: Option<u8>,
     /// Whether it can be brought into view where it stands in its list, by what it is known as: words nobody presses.
     pub stands: bool,
+    /// Whether what it holds is told only where it shows it, though it is a list: one of a thousand words, which a reader would walk
+    /// from end to end before it said the first.
+    pub in_view: bool,
 }
 
 impl Is {
@@ -113,6 +116,12 @@ impl Is {
     #[must_use]
     pub fn stands(self, name: &str) -> Self {
         Is { stands: true, ..self.known(name) }
+    }
+
+    /// The same list, told of only what it shows.
+    #[must_use]
+    pub fn in_view(self) -> Self {
+        Is { in_view: true, ..self }
     }
 
     /// The same, a heading `level` deep.
@@ -188,6 +197,27 @@ pub struct Said {
 }
 
 impl Said {
+    /// What a dialog says as it opens: the words on it in their order, without its title, which is its name already, and without what
+    /// a list with a name of its own holds, which is come to by that.
+    pub fn words(&self) -> String {
+        fn within<'a>(said: &'a Said, title: &str, out: &mut Vec<&'a str>) {
+            for inner in &said.inside {
+                match inner.what {
+                    What::Words | What::Heading if inner.name != title && !inner.name.is_empty() => {
+                        out.push(&inner.name);
+                    }
+                    What::List if !inner.name.is_empty() => {}
+                    _ => within(inner, title, out),
+                }
+            }
+        }
+        let mut out = Vec::new();
+        within(self, &self.name, &mut out);
+        let ends = |words: &str| words.ends_with(['.', '?', '!', ':', ';', ',']);
+        let stopped = out.iter().map(|words| if ends(words) { (*words).to_string() } else { format!("{words}.") });
+        stopped.collect::<Vec<_>>().join(" ")
+    }
+
     /// It and everything in it, in the order it is read.
     pub fn all(&self) -> Vec<&Said> {
         let mut out = vec![self];
@@ -195,6 +225,17 @@ impl Said {
             out.extend(inner.all());
         }
         out
+    }
+
+    /// The number of what the keys are on in it, by the name of its press or what the page's own hands know it by; else the newest thing
+    /// open over the page, which is where the reader is until the keys stand somewhere in it.
+    pub fn focused(&self, name: Option<&str>) -> Option<u64> {
+        let all = self.all();
+        let on = name.and_then(|name| {
+            all.iter().find(|said| matches!(&said.does, Does::Press(own) | Does::Hands(own) if own == name))
+        });
+        let open = || all.iter().rfind(|said| matches!(said.what, What::Dialog | What::Menu));
+        on.or_else(open).map(|said| said.id)
     }
 
     /// The thing numbered `id`, in it.
@@ -266,6 +307,8 @@ struct Way<'a> {
     name: Option<&'a str>,
     parent: u64,
     listed: bool,
+    /// Whether a list in it is told only where it shows its things ([`Is::in_view`]).
+    in_view: bool,
     taps: Option<&'a str>,
     /// What the control it stands in was told to be: said once, by the control.
     told: Option<&'a Is>,
@@ -273,7 +316,16 @@ struct Way<'a> {
 
 impl Default for Way<'_> {
     fn default() -> Self {
-        Way { clip: None, drawn: Drawn::AS_LAID, name: None, parent: PAGE, listed: false, taps: None, told: None }
+        Way {
+            clip: None,
+            drawn: Drawn::AS_LAID,
+            name: None,
+            parent: PAGE,
+            listed: false,
+            in_view: false,
+            taps: None,
+            told: None,
+        }
     }
 }
 
@@ -344,7 +396,11 @@ impl Placed {
             }
             return;
         }
-        if let Some(press) = self.press.as_ref().filter(|press| !press.holds() && !press.hands && !away) {
+        if let Some(press) = self
+            .press
+            .as_ref()
+            .filter(|press| !press.holds() && !press.hands && (press.menu || !press.dragged) && !away)
+        {
             let told = Told::of(self, way.taps);
             // The veil under a dialog, and what only holds other things to press, are nothing themselves.
             let only_holds = told.holds && told.words.is_empty() && press.label.is_none() && press.called.is_none();
@@ -373,7 +429,8 @@ impl Placed {
         if let (Some((by, most)), Some(name)) = (self.scrolled.filter(|(_, most)| *most > 0 && !away), way.name) {
             let id = number(0, &format!("list {name}"));
             let mut inside = Vec::new();
-            let within = Way { clip: None, parent: id, listed: true, ..way };
+            let clip = way.in_view.then_some(shown);
+            let within = Way { clip, parent: id, listed: !way.in_view, ..way };
             self.children.iter().for_each(|child| child.say(&within, &mut inside));
             let does = Does::Scrolls(name.to_string());
             let scrolled = Some((by, most));
@@ -475,9 +532,10 @@ impl Placed {
         let id = key.map_or_else(|| number(way.parent, &format!("{:?} {index}", is.what)), |key| number(0, key));
         let mut inside = Vec::new();
         if holds {
-            let list = is.what == What::List;
+            let in_view = way.in_view || is.in_view;
+            let list = is.what == What::List && !in_view;
             let clip = if list { None } else { way.clip };
-            let within = Way { clip, parent: id, listed: way.listed || list, ..*way };
+            let within = Way { clip, parent: id, listed: way.listed || list, in_view, ..*way };
             self.children.iter().for_each(|child| child.say(&within, &mut inside));
             // One picked out is painted last, over its neighbours, and is still where it was among them.
             inside.sort_by_key(|said| said.place.map_or(usize::MAX, |(at, _)| at));

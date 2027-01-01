@@ -205,7 +205,10 @@ fn a_group_is_drawn_up_by_clicking_the_deck_s_cards() {
     w.click(drafting::NEW);
     assert!(w.says("New group") && w.says("0 cards"));
     w.hands.app.builder.selection = None;
-    assert!(w.says("Click cards in the deck \u{2014} main, extra or side \u{2014} to add or remove them"));
+    // Kotlin has no key for it, and says the click alone (B1611).
+    let key = if cfg!(target_os = "macos") { "\u{21e7}Space" } else { "Shift Space" };
+    let how = "Click cards in the deck \u{2014} main, extra or side \u{2014} to add or remove them";
+    assert!(w.says(&format!("{how}, or {key} on the card picked")), "{:?}", w.said());
     // A click is a vote for every copy of the card, a second takes it back; nothing else edits the deck.
     let (one, other) = ("card:main:0", "card:side:0");
     press(&mut w, one, Button::Primary);

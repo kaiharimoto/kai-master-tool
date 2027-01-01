@@ -6,6 +6,7 @@
 use neue_core::input::back_chain::Unwind;
 use neue_kit::layout::Placed;
 use neue_kit::press::Press;
+use neue_kit::text::Caret;
 
 use super::app::App;
 use super::page::Drawn;
@@ -30,6 +31,9 @@ pub(super) struct Focus {
     came: bool,
     /// Where they go once the window is laid out again: a dialog that they pressed says where they go on.
     next: Option<String>,
+    /// Whether an arrow has moved what the page's own keys stand on since they were put here: that has them then, and this is only
+    /// where Tab goes on from (B1505).
+    aside: bool,
 }
 
 /// The most that is remembered under what is open: more than ever stands one over another.
@@ -43,6 +47,8 @@ struct Under {
     led: bool,
     /// The field that had the caret then. One that has it as they come back has not taken them.
     caret: Option<String>,
+    /// Whether the page's own keys had them.
+    aside: bool,
 }
 
 impl Focus {
@@ -56,13 +62,21 @@ impl Focus {
     fn put(&mut self, placed: &Placed, name: &str, led: bool) {
         let stops = stops(placed);
         let there = |name: &str| stops.iter().any(|press| press.name == name);
-        let (led_there, caret) = (self.led, self.caret.take());
-        let on = self.on.take().map(|name| Under { name, led: led_there, caret });
+        let (led_there, caret, aside) = (self.led, self.caret.take(), self.aside);
+        let on = self.on.take().map(|name| Under { name, led: led_there, caret, aside });
         let mut under = std::mem::take(&mut self.under);
         under.extend(on);
         under.retain(|under| !there(&under.name));
         under.drain(..under.len().saturating_sub(DEEP));
-        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false, next: None };
+        *self = Focus {
+            on: Some(name.to_string()),
+            led,
+            under,
+            caret: placed.caret_name(),
+            came: false,
+            next: None,
+            aside: false,
+        };
     }
 
     /// A screen reader pressed `name`: it is there, and Enter, which it did not ask for, presses nothing.
@@ -96,8 +110,8 @@ impl Focus {
         {
             let mut under = std::mem::take(&mut self.under);
             under.truncate(at + 1);
-            if let Some(Under { name, led, caret }) = under.pop() {
-                *self = Focus { on: Some(name), led, under, caret, came: false, next: None };
+            if let Some(Under { name, led, caret, aside }) = under.pop() {
+                *self = Focus { on: Some(name), led, under, caret, came: false, next: None, aside };
             }
             return;
         }
@@ -105,7 +119,8 @@ impl Focus {
             Some(field) => {
                 // One beside what they were on, not over it, gives them back too as it goes: Ai's box, its panel closed.
                 let beside = self.on.clone().filter(|name| stops(placed).iter().any(|press| press.name == *name));
-                let beside = beside.map(|name| Under { name, led: self.led, caret: self.caret.clone() });
+                let (led, caret, aside) = (self.led, self.caret.clone(), self.aside);
+                let beside = beside.map(|name| Under { name, led, caret, aside });
                 self.put(placed, &field, false);
                 self.came = true;
                 self.under.extend(beside);
@@ -144,6 +159,11 @@ impl Focus {
         there
     }
 
+    /// Whether the page's own keys have them: an arrow moved those last.
+    fn aside(&self, placed: &Placed) -> bool {
+        self.back(placed).map_or(self.aside, |under| under.aside)
+    }
+
     /// The keys on nothing.
     pub(super) fn leave(&mut self) {
         *self = Focus::default();
@@ -166,7 +186,7 @@ pub(crate) fn stops(placed: &Placed) -> Vec<&Press> {
     let from = presses.iter().rposition(over).map_or(0, |at| at + 1);
     let mut out: Vec<&Press> = Vec::new();
     for (press, _) in &presses[from..] {
-        let stop = !press.holds() && !press.off;
+        let stop = !press.holds() && !press.off && !press.dragged;
         if stop && !out.iter().any(|own| own.name == press.name) {
             out.push(press);
         }
@@ -177,7 +197,7 @@ pub(crate) fn stops(placed: &Placed) -> Vec<&Press> {
 impl Shell {
     /// Where the control the keys are on is drawn, while they led last: never a field, whose own mark is its caret.
     pub fn focus_mark(&self, placed: &Placed) -> Option<[f32; 4]> {
-        let led = self.focus.back(placed).map_or(self.focus.led, |under| under.led);
+        let led = self.focus.back(placed).map_or(self.focus.led, |under| under.led) && !self.focus.aside(placed);
         let name = self.focus.stands(placed).filter(|_| led)?;
         stops(placed).into_iter().find(|press| press.name == *name && !press.text)?;
         placed.press_at(&name).filter(|r| r[2] > r[0])
@@ -191,27 +211,79 @@ impl Shell {
     /// What a screen reader is told the keys are on: the control, the builder's search, or what the page's own keys stand on.
     /// Nothing as a dialog opens, though its field has them already: the dialog itself is told of first.
     pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
+        if let Some((own, ..)) = self.written_by_hand(app) {
+            return Some(own);
+        }
         let search = app.builder.search_focused.then_some(SEARCH);
         // A field the keys were walked to and that has let them go has them no more.
         let left = |name: &String| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == *name);
         let opened = app.overlaid() && self.focus.came(placed);
+        // A field that has the keys is written in, wherever the arrows had come to: the command box over the table.
+        let of_the_page = || self.shown().stands(app).filter(|_| !app.overlaid() && self.field(app).is_none());
+        if let Some(own) = of_the_page().filter(|_| self.focus.aside(placed)) {
+            return Some(own);
+        }
         let on = self.focus.stands(placed).filter(|name| !opened && !left(name));
         let on = on.or_else(|| search.map(str::to_string));
-        on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
+        on.or_else(of_the_page)
+    }
+
+    /// What the page's own hands write in while it has the keys: nothing is open over it, and Ai's box has them not.
+    pub(super) fn written_by_hand(&self, app: &App) -> Option<(String, String, Caret)> {
+        let free = !app.overlaid() && crate::ai::hands::field(app).is_none();
+        self.shown().written(app).filter(|_| free)
     }
 
     /// What Enter in the field that has the keys would take, of a list the arrows walk while it is written in: the pool's
     /// results, the commands.
+    ///
+    /// Only once an arrow has walked it for what is written now: a reader goes to the row it is told of, and NVDA says none of the
+    /// letters that are typed from then on (B1509). Till then the first is said as it is found ([`Shell::tells_found`]).
     pub fn reads_among(&self, app: &App) -> Option<String> {
+        self.walked.as_ref().filter(|(palette, _)| *palette == app.palette.is_some())?;
         if let Some(open) = &app.palette {
             return Some(format!("{}{}", palette::ROW, open.at));
         }
         self.shown().among(app).filter(|_| !app.overlaid())
     }
 
+    /// After `key` has done what it does: an arrow the page took moves what its own keys stand on, and has the keys with that, as Tab
+    /// has them with what it comes to. The control they were on is pressed no more, and Tab goes on from it.
+    ///
+    /// One with Ctrl or Alt is another thing's key: Alt and an arrow is the web's next deck, and moves nothing that is stood on.
+    pub(super) fn arrowed(&mut self, app: &App, key: &str, handled: bool) {
+        // The brackets walk what stands on a slide as the arrows walk the cards (B1614).
+        let arrow = ["up", "down", "left", "right", "bracketleft", "bracketright"].contains(&key) && handled;
+        if arrow && !app.covered() && self.field(app).is_none() && self.shown().stands(app).is_some() {
+            self.focus.aside = true;
+        }
+    }
+
+    /// After every input: what the page's own keys stood on let go of, the control Tab was at has the keys again, as a reader is told;
+    /// and a list whose field says something else now is walked no more.
+    pub(super) fn stands_still(&mut self, app: &App) {
+        // While its words are written in it is there still.
+        let gone = self.shown().stands(app).is_none() && self.shown().raised_for(app).is_none();
+        if self.focus.aside && !app.overlaid() && gone {
+            self.focus.aside = false;
+        }
+        // Under something opened over it, it is as it was.
+        let over = app.dialog_open() || app.palette.is_some();
+        let other = self.walked.as_ref().is_some_and(|(palette, said)| {
+            if *palette {
+                app.palette.is_none() || self.field(app) != Some(said)
+            } else {
+                !over && self.field(app) != Some(said)
+            }
+        });
+        if other {
+            self.walked = None;
+        }
+    }
+
     /// Whether the keys were walked to what they are on, and no pointer has pressed anything since.
     pub(super) fn led(&self) -> bool {
-        self.focus.led
+        self.focus.led && !self.focus.aside
     }
 
     /// The control before the one the keys are on when `back`, else the one after; the first or the last from nowhere.

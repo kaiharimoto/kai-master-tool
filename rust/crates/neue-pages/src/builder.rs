@@ -828,6 +828,11 @@ impl BuilderState {
         heard
     }
 
+    /// Whether what was found is of what is asked of the pool now, and not of the question before.
+    pub(crate) fn has_found(&self) -> bool {
+        self.away.is_none() || self.found.borrow().answers(&self.question())
+    }
+
     /// What is asked of the pool now answered now, for a key that acts on what was found: Enter adds the first card of what
     /// is typed, however fast it was typed. Whether the answer is new.
     pub(crate) fn catch_up(&mut self) -> bool {
@@ -2124,7 +2129,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
 }
 
 /// A pool card's name to a screen reader, with how many copies of it the deck holds, which a chip says on it.
-fn copies_said(name: &str, copies: usize) -> String {
+pub(crate) fn copies_said(name: &str, copies: usize) -> String {
     if copies == 0 { name.to_string() } else { format!("{name}, {copies} in the deck") }
 }
 

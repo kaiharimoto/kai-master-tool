@@ -5,11 +5,14 @@
 
 use neue_core::deck::deck_groups::DeckGroup;
 use neue_core::deck::group_drafts::GroupDraft;
+use neue_core::input::desk_shortcuts::kbd;
 use neue_core::input::desk_words;
+use neue_core::input::key_chord::KeyChord;
 use neue_core::model::deck::DeckSection;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -160,7 +163,9 @@ fn colours(
     let palette = markers::palette(&state.prefs.group_palette);
     let one = |at: i32| {
         let press = Press::new(name(at)).caption(caption);
-        markers::swatch_of(kit, markers::hue(palette, at), size, at == chosen).pressing(press)
+        let colour = markers::said(markers::hue(palette, at));
+        let is = Is::a(What::Choice).called(format!("{colour}, colour {} of 6", at + 1)).on(at == chosen);
+        markers::swatch_of(kit, markers::hue(palette, at), size, at == chosen).pressing(press).is(is)
     };
     (0..6).map(one).collect()
 }
@@ -179,6 +184,18 @@ struct Line<'a> {
 }
 
 impl Line<'_> {
+    /// The line in words: whose it is, its colour, its cards and its chances, which stand in columns of their own.
+    fn aloud(&self, cards: usize, colour: &str) -> String {
+        let [first, second] = &self.odds;
+        let opens = if first.is_empty() && second.is_empty() {
+            String::new()
+        } else {
+            format!(", opens {first}% going first, {second}% going second")
+        };
+        let cards = drafting::counted(cards);
+        format!("{}, {}, {cards}{opens}", self.group.name, neue_core::kotlin::lowercase(colour))
+    }
+
     fn draw(&self, kit: &Kit, state: &BuilderState) -> Node {
         let unit = tokens().grid.unit as f32;
         let (group, id, touch) = (self.group, &self.group.id, state.form.touch());
@@ -187,10 +204,10 @@ impl Line<'_> {
         // A finger's square.
         let size = if touch { 32.0 } else { SQUARE };
         let palette = markers::palette(&state.prefs.group_palette);
-        let square = markers::swatch(kit, markers::hue(palette, group.color), size)
-            .pressing(
-                Press::new(named(drafting::SQUARE)).caption(if alone { "Show all" } else { "Isolate" }).with_menu(),
-            )
+        let hue = markers::hue(palette, group.color);
+        let press = Press::new(named(drafting::SQUARE)).caption(if alone { "Show all" } else { "Isolate" }).with_menu();
+        let square = markers::swatch(kit, hue, size)
+            .pressing(press.told(self.aloud(state.held_by(id), markers::said(hue))))
             .outside(vec![Modifier::Named(named(COLOURS))]);
         let role = if alone { Role::TextMedium } else { Role::Text };
         let line = Node::row(
@@ -250,6 +267,16 @@ impl Line<'_> {
     }
 }
 
+/// How a card is put in the group being drawn up, by the hand and by the keys where there are any.
+fn chosen_by(kit: &Kit) -> String {
+    let click = "Click cards in the deck \u{2014} main, extra or side \u{2014} to add or remove them";
+    if kit.touch || !kit.has_keys() {
+        return click.to_string();
+    }
+    let chord = KeyChord { key: "space", ctrl: false, shift: true, alt: false };
+    format!("{click}, or {} on the card picked", kbd(&chord, cfg!(target_os = "macos")))
+}
+
 /// The group being drawn up, in the panel's place: its name, its colour, how many cards it has, and Save.
 fn drawn_up(kit: &Kit, state: &BuilderState, draft: &GroupDraft) -> Vec<Node> {
     let hue = |at| format!("{}{at}", drafting::DRAFT_HUE);
@@ -270,7 +297,7 @@ fn drawn_up(kit: &Kit, state: &BuilderState, draft: &GroupDraft) -> Vec<Node> {
         field(kit, state, drafting::DRAFT_NAME, &draft.name).with(Modifier::FillMaxWidth),
         Node::row(kit.px(4.0), Bias::START, hues),
         kit.words(&drafting::counted(draft.selection.len()), false, false),
-        kit.words("Click cards in the deck \u{2014} main, extra or side \u{2014} to add or remove them", false, true),
+        kit.words(&chosen_by(kit), false, true),
         Node::row(kit.px(tokens().grid.gutter as f32), Bias::CENTER, last).with(Modifier::FillMaxWidth),
     ]
 }

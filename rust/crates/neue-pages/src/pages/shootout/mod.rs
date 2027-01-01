@@ -6,6 +6,7 @@
 //! While a session runs the page's head gives its room to the cards: the deck, Results, Trust and Stop stand in the window's
 //! bar, or in a row of their own on a phone.
 
+mod aloud;
 mod axis;
 mod charts;
 mod hands;
@@ -72,6 +73,8 @@ pub(super) struct Shootout {
     on: Option<((View, Phase), u32)>,
     /// It came back to its setup, and has not asked since whether its deck is still the one read (B1080).
     asks: bool,
+    /// How far whoever listens has been told.
+    told: aloud::Told,
 }
 
 /// A finger on a hand to rate (`swipeToAnswer`).
@@ -206,8 +209,11 @@ impl Page for Shootout {
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        self.follows(app) | self.hover(app, drawn)
+        let changed = self.follows(app) | self.hover(app, drawn);
+        aloud::follow(app, &mut self.told);
+        changed
     }
+
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
         match input {
             Input::Moved(x, y) => {

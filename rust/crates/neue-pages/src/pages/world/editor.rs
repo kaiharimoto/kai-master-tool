@@ -12,6 +12,7 @@ use neue_core::world::world_codec::lang;
 use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::view::View;
@@ -205,6 +206,7 @@ impl View<'_> {
         let words = kit.typed_part(&text[part], first, caret).outside(vec![
             Modifier::WidthIn((width - gutter - self.px(8.0)).max(least), neue_kit::layout::INFINITY),
             Modifier::HeightIn(self.px(LINE), neue_kit::layout::INFINITY),
+            Modifier::Is(Box::new(Is::a(What::Field).called("The code"))),
             Modifier::Named(CODE.into()),
             Modifier::Press(press),
             Modifier::Padding(0, shown.over, self.px(16.0), shown.under),

@@ -60,10 +60,10 @@ impl Shell {
     /// The same with its words, for a screen reader. None of one that hides them.
     pub fn written(&mut self, app: &mut App) -> Option<(String, Caret)> {
         let mut written = None;
-        self.edits(app, &mut |field| {
+        let had = self.edits(app, &mut |field| {
             written = (!field.hides()).then(|| (field.text().to_string(), field.caret()));
         });
-        written
+        written.or_else(|| self.written_by_hand(app).filter(|_| !had).map(|(_, words, caret)| (words, caret)))
     }
 
     /// What stands in the field that has the keys and where its caret is, as one number: another as soon as either is. Of a password

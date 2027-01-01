@@ -30,6 +30,7 @@ use neue_core::model::deck::Deck;
 use neue_core::ydk::deck_exports;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
+use neue_kit::reader::What;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -66,6 +67,8 @@ struct Browser {
     /// A line that is dead and not known to be, as a phone's is that slept: what the page says goes nowhere, or what comes for it.
     says_nothing: bool,
     hears_nothing: bool,
+    /// A line where a socket is asked for and nothing ever comes of it, as a browser waits for minutes on one that carries nothing.
+    hangs: bool,
     /// What the door had it keep, which no script reads.
     cookie: Option<String>,
 }
@@ -92,6 +95,7 @@ impl Browser {
             reaches: true,
             says_nothing: false,
             hears_nothing: false,
+            hangs: false,
             cookie: None,
         }
     }
@@ -139,6 +143,7 @@ impl Browser {
                 self.told(Answer::Entered(status, words.into()));
             }
             Asks::Cards => self.told(Answer::Cards(Some(self.door.house().cards().1.to_vec()))),
+            Asks::Open if self.hangs => self.socket = None,
             Asks::Open if self.reaches => {
                 // No two browsers' connections are one.
                 static SOCKETS: AtomicU64 = AtomicU64::new(100);
@@ -498,6 +503,14 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     b.click("lounge:say");
     b.runs(&mut t);
     assert_eq!(b.sent("into nowhere"), 0);
+    // It is said so, by its button and by Enter, and the words are still there.
+    let not_sent = "Not connected to the host's computer just now: nothing was sent";
+    assert!(b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
+    b.click("lounge:ok");
+    assert!(!b.says(not_sent));
+    b.click("lounge:line");
+    b.enters();
+    assert!(b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
     b.click("guest:screen:2");
     assert!(b.says("your seat is kept for you"), "{:?}", b.said());
     b.reaches = false;
@@ -512,6 +525,16 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     b.runs(&mut t);
     assert!(!b.says("your seat is kept"), "{:?}", b.said());
     assert!(b.duels().in_room() && b.duels().my_seat() == 1 && b.screen() == Screen::Table);
+    // And said once it is back, by whoever wrote them.
+    b.click("guest:screen:0");
+    assert!(!b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
+    b.click("lounge:say");
+    b.runs(&mut t);
+    assert_eq!(
+        (b.sent("into nowhere"), b.client().said.last().map(|said| said.text.as_str())),
+        (1, Some("into nowhere"))
+    );
+    b.click("guest:screen:2");
     // Its moves count again.
     let was = b.duels().state().unwrap().seats[1].hand.len();
     b.hands.dispatch(Input::Key("d", false, false, false));
@@ -784,6 +807,268 @@ fn a_line_that_died_without_a_word_is_found_out_and_another_opened() {
     b.told(Answer::Time);
     b.runs(&mut t);
     assert!(b.duels().my_seat() == 1 && b.screen() == Screen::Table && !b.says("Reconnecting"), "{:?}", b.said());
+}
+
+/// Between two lines nothing answers for a while, and a browser says so only after minutes: what is asked for then is given up in time,
+/// and asked for again. One that is slow is waited for: the silence of the line before it is no silence of its own.
+#[test]
+fn a_socket_that_never_opens_is_given_up_and_a_slow_one_is_waited_for() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let looks = |b: &mut Browser| {
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.hands.lay_out();
+    };
+    let asked = |b: &Browser, what: &Asks| b.asked.iter().filter(|a| *a == what).count();
+    for _ in 0..3 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    (b.says_nothing, b.hears_nothing) = (true, true);
+    while !b.says("Reconnecting") {
+        looks(&mut b);
+    }
+    // Nothing comes of the next one, and nobody says so.
+    b.hangs = true;
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    let (opened, shut) = (asked(&b, &Asks::Open), asked(&b, &Asks::Shut));
+    for _ in 0..6 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    assert_eq!(asked(&b, &Asks::Shut), shut + 1, "given up once within half a minute");
+    b.told(Answer::Time);
+    assert!(b.says("Reconnecting"), "{:?}", b.said());
+    // The next one opens, and its first words take ten seconds.
+    (b.hangs, b.says_nothing) = (false, false);
+    b.runs(&mut t);
+    assert_eq!(asked(&b, &Asks::Open), opened + 1);
+    let shut = asked(&b, &Asks::Shut);
+    for _ in 0..2 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    assert_eq!(asked(&b, &Asks::Shut), shut, "a slow one is waited for");
+    // One that took fifteen seconds to open has as long again for its first word.
+    b.hangs = true;
+    b.told(Answer::Closed(0));
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    let shut = asked(&b, &Asks::Shut);
+    for opens in [true, false] {
+        for _ in 0..4 {
+            looks(&mut b);
+        }
+        if opens {
+            b.told(Answer::Opened);
+        }
+    }
+    b.runs(&mut t);
+    assert_eq!(asked(&b, &Asks::Shut), shut, "nor is one given up that opened late");
+    b.hangs = false;
+    b.hears_nothing = false;
+    b.told(Answer::Closed(0));
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !b.says("Reconnecting"), "{:?}", b.said());
+}
+
+/// Several rooms, seats and decks each have the same word to press: whoever only hears it is told which it is of, and what each part of
+/// the page is about is a heading to go by.
+#[test]
+fn what_is_pressed_in_the_lounge_says_what_it_is_of() {
+    let (mut t, _door, mut b, _ash) = seated(DESK, 1);
+    let named = |b: &Browser, what: What| -> Vec<String> {
+        let page = b.hands.page.said();
+        page.all().into_iter().filter(|said| said.what == what).map(|said| said.name.clone()).collect()
+    };
+    let (room, deck) = (b.client().room().unwrap().name.clone(), b.client().decks[0].name.clone());
+    assert!(named(&b, What::Button).contains(&format!("Use, {deck}")), "{:?}", named(&b, What::Button));
+    let heads = named(&b, What::Heading);
+    assert!(
+        ["When the other player moves", "Here"].iter().all(|head| heads.iter().any(|said| said == head)),
+        "{heads:?}"
+    );
+    b.click("lounge:stand");
+    b.runs(&mut t);
+    assert!(named(&b, What::Button).contains(&"Sit, seat 2".to_string()), "{:?}", named(&b, What::Button));
+    b.click("lounge:back");
+    b.runs(&mut t);
+    let going = named(&b, What::Button);
+    assert!(going.iter().any(|said| *said == format!("Go in, {room}")), "{going:?}");
+    b.click("guest:screen:1");
+    for of in ["Edit", "Save as file", "Delete"] {
+        assert!(named(&b, What::Button).contains(&format!("{of}, {deck}")), "{:?}", named(&b, What::Button));
+    }
+}
+
+/// Whoever only hears the page is told what comes by itself: each step of the way in, who sits down, who is ready, what is said, a deck
+/// kept and what was refused. What stood there as they came in is no news, nor is it said twice.
+#[test]
+fn what_comes_by_itself_in_the_lounge_is_said_once() {
+    let (mut t, door, mut b, ash) = seated(DESK, 1);
+    b.hands.app.listened = true;
+    let news = |b: &mut Browser| -> Vec<String> {
+        let said = b.hands.app.aloud.said().into_iter().map(|said| said.name).collect();
+        // They stand a while, and are gone. What was said in one go is one of them (B1513).
+        b.hands.wait(5_000);
+        b.hands.wait(5_000);
+        said
+    };
+    let _ = news(&mut b);
+    let (room, deck) = (b.client().room().unwrap().name.clone(), b.client().decks[0].name.clone());
+    b.cut(true);
+    assert_eq!(news(&mut b), ["Reconnecting to the host's computer"]);
+    b.click("lounge:stand");
+    assert_eq!(
+        news(&mut b),
+        ["Not connected to the host's computer just now: nothing was sent. Press it again once it is back."]
+    );
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    // Where no duel is on, a seat is free as soon as its line goes.
+    assert_eq!(news(&mut b), ["You are in the Lounge Seat 2 is free"]);
+    ash.says(&LoungeWire::Say(lounge_wire::Say { text: "Good luck".into() }));
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["Ash: Good luck"]);
+    b.click("lounge:sit:1");
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["You have seat 2"]);
+    ash.says(&LoungeWire::Stand);
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["Seat 1 is free"]);
+    ash.says(&LoungeWire::Sit(lounge_wire::Sit { seat: 0, room: None }));
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["Ash has seat 1"]);
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["You are ready"]);
+    // Their own words are not said back to them, nor what was said before they came.
+    b.click("lounge:line");
+    b.types("Thank you");
+    b.click("lounge:say");
+    b.click("lounge:back");
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["You are in the lobby"]);
+    b.click("lounge:go:0");
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), [format!("You are in {room}")]);
+    let text = self::deck(&b);
+    b.told(Answer::File("Another.ydk".into(), text));
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["Another is in your decks"]);
+    b.click("guest:screen:1");
+    let at = b.client().decks.iter().position(|d| d.name == deck).unwrap();
+    b.click(&format!("decks:delete:{at}"));
+    b.click(&format!("decks:delete:{at}"));
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), [format!("{deck} is no longer in your decks")]);
+    drop(door);
+}
+
+/// At the table the log says what is said in the room, and the page does not say it a second time.
+#[test]
+fn what_is_said_in_the_room_is_heard_once_at_the_table() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hands.app.listened = true;
+    b.hands.wait(5_000);
+    ash.says(&LoungeWire::Say(lounge_wire::Say { text: "one moment".into() }));
+    b.runs(&mut t);
+    let said: Vec<String> = b.hands.app.aloud.said().into_iter().map(|said| said.name).collect();
+    assert_eq!(said.iter().filter(|said| said.contains("one moment")).count(), 1, "{said:?}");
+}
+
+/// Who watches has no seat to say anything from but the room's: words said while the line is gone are told as lost.
+#[test]
+fn a_watchers_words_that_went_nowhere_are_told() {
+    let (mut t, _door, mut b, _ash) = dealt(DESK);
+    b.cut(true);
+    b.hands
+        .app
+        .with(|client: &mut Client, _| client.ask(LoungeWire::Say(lounge_wire::Say { text: "well played".into() })));
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+    assert!(b.says("well played") && b.says("was not said"), "{:?}", b.said());
+    b.runs(&mut t);
+}
+
+/// The line went before the page knew who is there: it was left with a button alone, and nobody told that the line was back.
+#[test]
+fn a_page_that_was_never_told_who_it_is_goes_on_asking() {
+    let (mut t, door) = opened();
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
+    assert_eq!(guest::asks(&mut b.hands.app), [Asks::Me]);
+    b.told(Answer::Me(0));
+    assert!(b.says("did not answer") && b.says("This page keeps trying"), "{:?}", b.said());
+    let asks = guest::asks(&mut b.hands.app);
+    assert!(matches!(asks[..], [Asks::Wait(_)]), "{asks:?}");
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
+    // It knocks no more, and another tab's coming in takes no field away.
+    b.told(Answer::Elsewhere);
+    assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
+    // And with the passcode given: the cards come before anything is joined.
+    b.types("made-up");
+    b.click("guest:enter");
+    b.told(Answer::Me(502));
+    let _ = guest::asks(&mut b.hands.app);
+    b.let_in = true;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.says("Your name here"), "{:?}", b.said());
+    assert!(b.hands.app.builder.cards.size() > 0);
+}
+
+/// A tab left behind that still tried took the Lounge from the one a friend had opened meanwhile, once the line was back: the host
+/// keeps whichever came last.
+#[test]
+fn a_tab_that_still_tries_stops_once_another_of_the_same_browser_is_in() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    // One that is in hears it from the host, and not from here.
+    b.told(Answer::Elsewhere);
+    assert_eq!(b.screen(), Screen::Table);
+    assert!(!b.says("You joined again elsewhere"), "{:?}", b.said());
+    b.cut(true);
+    assert!(b.says("Reconnecting"), "{:?}", b.said());
+    let opened = |b: &Browser| b.asked.iter().filter(|a| **a == Asks::Open).count();
+    let was = opened(&b);
+    b.told(Answer::Elsewhere);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!(opened(&b), was, "it tries no more");
+    assert!(b.says("You joined again elsewhere") && b.says("Join again"), "{:?}", b.said());
+    b.click("guest:again");
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !b.says("Join again"), "{:?}", b.said());
+}
+
+/// Whoever joins over a line that dies in that very moment is told so in half a minute, and the page goes on by itself.
+#[test]
+fn joining_over_a_line_that_died_is_no_wait_without_an_end() {
+    let (mut t, door) = opened();
+    let kept = come_in(&mut t, &door, DESK).kept;
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
+    b.hangs = true;
+    b.runs(&mut t);
+    assert!(b.says("Joining the Lounge"), "{:?}", b.said());
+    for _ in 0..6 {
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.runs(&mut t);
+    }
+    assert!(b.says("This page keeps trying"), "{:?}", b.said());
+    b.hangs = false;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!((b.screen(), b.client().member().is_some()), (Screen::Lobby, true), "{:?}", b.said());
 }
 
 /// A phone's tab left alone for five minutes: nothing in it ran meanwhile, so it only finds out once it is looked at.
@@ -2302,7 +2587,12 @@ fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
     roll(&mut t, &mut b, &ash);
     mine(&mut b, DuelAction::EndTurn);
     b.runs(&mut t);
-    let theirs = ash.update().view.seats[0].hand[0].reference;
+    // One whose attack comes to anything, whatever they drew.
+    let hits = |code: Option<i32>| {
+        code.and_then(|code| b.hands.app.builder.cards.by_id(CardId(code))?.atk).is_some_and(|atk| atk > 0)
+    };
+    let hand = ash.update().view.seats[0].hand.clone();
+    let theirs = hand.iter().find(|card| hits(card.code)).expect("a card with ATK").reference;
     let to = Place::zone(0, ZoneKind::Monster, 3);
     let pos = Some(CardPosition::FaceUpAtk);
     intent(&ash, DuelAction::Move(Move { uid: theirs, to, pos, how: None, over: false }));
@@ -2454,4 +2744,141 @@ fn a_duel_that_begins_takes_the_keys_from_the_rooms_line() {
     assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), 6);
     b.click("guest:screen:0");
     assert_eq!(b.hands.shell.field(&b.hands.app), Some("Good lu"));
+}
+
+/// What a reader is told the keys are on, by its name.
+fn on(b: &Browser) -> Option<String> {
+    let page = b.hands.page.said();
+    let on = b.hands.shell.reads_on(&b.hands.app, &b.hands.page).or_else(|| b.hands.page.caret_name());
+    page.focused(on.as_deref()).and_then(|id| page.find(id)).map(|said| said.name.clone())
+}
+
+/// Whoever plays by ear at a friend's table goes to a card by the arrows and from there into the command box, and hears where they are;
+/// they came to their seat by Tab, past the page's own buttons.
+#[test]
+fn the_table_is_walked_and_written_to_by_ear() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 1);
+    b.hands.app.listened = true;
+    for _ in 0..40 {
+        if on(&b).is_some_and(|on| on.starts_with("Use, ")) {
+            break;
+        }
+        key(&mut b, "tab");
+    }
+    assert!(on(&b).is_some_and(|on| on.starts_with("Use, ")), "{:?}", on(&b));
+    key(&mut b, "enter");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    roll(&mut t, &mut b, &ash);
+    key(&mut b, "down");
+    let card = on(&b).expect("a card");
+    assert!(card.ends_with(", in hand, 1 of 5"), "{card}");
+    key(&mut b, "slash");
+    assert_eq!(on(&b).as_deref(), Some("Type a move, or ask"));
+    key(&mut b, "escape");
+    assert_eq!(on(&b), Some(card));
+}
+
+/// What a reader is told of the page, every word of it.
+fn told(b: &Browser) -> Vec<String> {
+    let page = b.hands.page.said();
+    let words = |said: &neue_kit::reader::Said| {
+        [Some(said.name.clone()), said.more.clone(), said.value.clone(), said.also.clone()].into_iter().flatten()
+    };
+    page.all().into_iter().flat_map(words).chain(b.hands.app.aloud.said().into_iter().map(|said| said.name)).collect()
+}
+
+/// A reader hears what the seat may see and no more: the names of the other hand, of a card they have Set and of their deck are in
+/// nothing it is told, and neither player's in what a watcher is told in a room whose hands stay the players' own.
+#[test]
+fn no_card_is_named_to_a_reader_that_the_seat_may_not_see() {
+    let (mut t, door, mut b, ash) = seated(DESK, 1);
+    // No card of the one deck is in the other, so that a name says whose it is.
+    let all = monsters(&b);
+    let (own, theirs) = all.split_at(all.len() / 2);
+    let forty = |ids: &[i32]| ids.iter().copied().cycle().take(40).collect::<Vec<_>>();
+    ash.deck(&forty(theirs));
+    let lines: Vec<String> = forty(own).iter().map(i32::to_string).collect();
+    b.told(Answer::File("Own.ydk".into(), format!("#main\n{}\n#extra\n!side\n", lines.join("\n"))));
+    b.runs(&mut t);
+    let mut kept = ash.told().0.into_iter().filter_map(|w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
+    ash.says(&LoungeWire::Ready(Ready { deck: kept.next_back().unwrap() }));
+    let room = b.client().lounge.rooms[0].id.clone();
+    let set = RoomSet { room, ai: None, public_only: Some(true), best_of: None, legal_only: None, ai_strength: None };
+    // The host's alone to set.
+    t.window.hands.app.with(|host: &mut Client, _| host.ask(LoungeWire::RoomSet(set)));
+    b.runs(&mut t);
+    assert!(b.client().lounge.rooms[0].public_only);
+    let mine = b.client().decks.iter().position(|deck| deck.name == "Own").unwrap();
+    b.click(&format!("lounge:ready:{mine}"));
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    w.click("lounge:go:0");
+    for page in [&mut b, &mut w] {
+        page.hands.app.listened = true;
+        page.runs(&mut t);
+    }
+    assert_eq!((b.screen(), w.screen()), (Screen::Table, Screen::Table));
+    roll(&mut t, &mut b, &ash);
+    let pool: HashMap<i32, String> =
+        b.hands.app.builder.cards.cards().iter().map(|card| (card.id.0, card.name.clone())).collect();
+    let named = |ids: &[i32]| ids.iter().map(|id| pool[id].clone()).collect::<Vec<_>>();
+    let (own, theirs) = (named(own), named(theirs));
+    let hears = |page: &Browser, names: &[String]| {
+        let told = told(page);
+        names.iter().filter(|name| told.iter().any(|words| words.contains(*name))).cloned().collect::<Vec<_>>()
+    };
+    let nobody = |page: &Browser, names: &[String]| assert_eq!(hears(page, names), Vec::<String>::new());
+    // Everything there is to stand on is stood on, so that the card read beside the table is each of them in turn.
+    let mut walks = |t: &mut Table| {
+        for page in [&mut b, &mut w] {
+            page.runs(t);
+            for way in ["up", "up", "up", "right", "right", "down", "down", "left", "down", "down", "right", "down"] {
+                key(page, way);
+                nobody(page, &theirs);
+            }
+        }
+        nobody(&w, &own);
+        assert!(!hears(&b, &own).is_empty(), "one's own hand is heard");
+    };
+    walks(&mut t);
+    let uid = ash.update().view.seats[0].hand[0].reference;
+    let to = Place::zone(0, ZoneKind::Monster, 2);
+    let down = Some(CardPosition::FaceDownDef);
+    intent(&ash, DuelAction::Move(Move { uid, to, pos: down, how: None, over: false }));
+    walks(&mut t);
+    for page in [&b, &w] {
+        let set = |words: &String| {
+            ["A hidden card, face-down, ", "a card never shown, Set, "].iter().any(|one| words.starts_with(one))
+        };
+        assert!(told(page).iter().any(set), "{:?}", told(page));
+    }
+}
+
+/// By keys alone from the decks to the table, past a field on the way: the table's keys are the table's.
+#[test]
+fn a_field_passed_on_the_way_does_not_keep_the_tables_keys() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 1);
+    b.hands.app.listened = true;
+    let goes = |b: &mut Browser, name: &str| {
+        for _ in 0..60 {
+            key(b, "tab");
+            if on(b).is_some_and(|on| on.starts_with(name)) {
+                return;
+            }
+        }
+        panic!("Tab never comes to {name}");
+    };
+    goes(&mut b, "Decks");
+    key(&mut b, "enter");
+    goes(&mut b, "Paste");
+    goes(&mut b, "Lobby");
+    key(&mut b, "enter");
+    goes(&mut b, "Use, ");
+    key(&mut b, "enter");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    roll(&mut t, &mut b, &ash);
+    key(&mut b, "d");
+    b.runs(&mut t);
+    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), 6, "{:?}", on(&b));
 }

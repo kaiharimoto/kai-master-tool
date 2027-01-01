@@ -11,6 +11,7 @@ use neue_core::present::edit::present_edits;
 use neue_core::present::present_model::{Element, Para, Presentation, RunStyle, Slide};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
+use neue_kit::reader::What;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
@@ -1164,4 +1165,300 @@ fn red() -> skia_safe::Image {
     let mut surface = skia_safe::surfaces::raster_n32_premul((421, 614)).expect("a surface");
     surface.canvas().clear(skia_safe::Color::RED);
     surface.image_snapshot()
+}
+
+/// Whoever hears the page is told which slide is in view, in the list, as one is turned to and while the show plays.
+#[test]
+fn a_slide_is_known_by_ear() {
+    let mut window = desk();
+    window.click("present:new");
+    window.click("presentnew:make");
+    waited(&mut window);
+    window.hands.app.listened = true;
+    window.settled();
+    let heard = |w: &mut Window, name: &str| {
+        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+        w.key(name);
+        w.settled();
+        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+    };
+    let p = opened(&window);
+    let named = |at: usize| format!("Slide {} of {}, {}", at + 1, p.slides.len(), p.slides[at].title);
+    let in_view = |w: &Window| -> Vec<String> {
+        let page = w.hands.page.said();
+        page.all().iter().filter(|said| said.more.as_deref() == Some("In view")).map(|said| said.name.clone()).collect()
+    };
+    assert_eq!(in_view(&window), [named(0)]);
+    assert_eq!(heard(&mut window, "down"), format!("{}.", named(1)));
+    assert_eq!(in_view(&window), [named(1)]);
+    assert_eq!(heard(&mut window, "f5"), format!("{}.", named(0)));
+    assert_eq!(heard(&mut window, "b"), "The screen is black.");
+    assert_eq!(heard(&mut window, "b"), "The slide is shown again.");
+    let on = heard(&mut window, "right");
+    assert!(on == format!("{}.", named(1)) || on.starts_with("Click 2 of "), "{on}");
+}
+
+/// What stands on a slide is worked by the keys alone (B1614): the brackets select one thing after another, Enter writes in its words,
+/// Escape lets go, and each is said, with where an arrow has moved it and what Delete took.
+#[test]
+fn what_stands_on_a_slide_is_worked_by_the_keys() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.key("down");
+    w.hands.app.listened = true;
+    w.settled();
+    let heard = |w: &mut Window, name: &str| {
+        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+        w.key(name);
+        w.settled();
+        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+    };
+    let slide = |w: &Window| present(w).slide().expect("a slide").clone();
+    let was = slide(&w);
+    let all = was.elements.len();
+    assert!(all > 1, "{all} things");
+    // Round, each once, and back to the first.
+    let mut met = Vec::new();
+    for _ in 0..all {
+        assert_eq!(heard(&mut w, "bracketright"), "", "the keys are on it, and a reader says it for that, once");
+        assert_eq!(present(&w).selection.len(), 1);
+        met.push(present(&w).selection[0].clone());
+        let on = w.hands.shell.reads_on(&w.hands.app, &w.hands.page).expect("the keys on it");
+        assert_eq!(on, format!("present:item:{}", met[met.len() - 1]));
+        let page = w.hands.page.said();
+        let picked: Vec<String> = page.all().iter().filter(|s| s.on == Some(true)).map(|s| s.name.clone()).collect();
+        assert!(picked.iter().any(|name| name.contains(&format!(", {} of {all}", met.len()))), "{picked:?}");
+    }
+    assert_eq!(met, was.elements.iter().map(|e| e.id.clone()).collect::<Vec<_>>());
+    heard(&mut w, "bracketright");
+    assert_eq!(present(&w).selection, [met[0].clone()]);
+    heard(&mut w, "bracketleft");
+    assert_eq!(present(&w).selection, [met[all - 1].clone()]);
+    // Words are written in by Enter, and Escape gives the brackets back.
+    let worded = was.elements.iter().position(|e| e.kind == Element::TEXT).expect("words");
+    while present(&w).selection != [met[worded].clone()] {
+        w.key("bracketright");
+    }
+    w.key("enter");
+    assert_eq!(present(&w).writing.as_ref(), Some(&met[worded]));
+    w.settled();
+    // A reader has come to a field, another thing than the one that was picked, with its words and the caret in them.
+    let on = |w: &Window| {
+        let on = w.hands.shell.reads_on(&w.hands.app, &w.hands.page).expect("the keys on it");
+        assert_eq!(on, format!("present:item:{}", met[worded]));
+        let page = w.hands.page.said();
+        page.find(page.focused(Some(&on)).expect("told")).expect("it").clone()
+    };
+    let field = on(&w);
+    let words = was.elements[worded].paras.iter().flat_map(|p| &p.runs).map(|r| r.text.as_str()).collect::<String>();
+    assert_eq!((field.what, field.value.as_deref()), (What::Field, Some(words.as_str())));
+    assert_eq!(field.name, format!("Text, {} of {all}", worded + 1));
+    w.hands.dispatch(Input::Typed("Zoë 🂡 b"));
+    w.settled();
+    w.key("left");
+    let (says, caret) = w.hands.shell.written(&mut w.hands.app).expect("its words");
+    assert_eq!((says.as_str(), &says[caret.at..], caret.from), ("Zoë 🂡 b", "b", caret.at));
+    assert_eq!(on(&w).value.as_deref(), Some("Zoë 🂡 b"));
+    w.key("bracketright");
+    assert_eq!(present(&w).selection, [met[worded].clone()], "a bracket is a letter there");
+    w.key("escape");
+    w.settled();
+    assert!(present(&w).writing.is_none());
+    let item = on(&w);
+    assert!(item.what == What::Item && item.id != field.id, "{item:?}");
+    let moved = heard(&mut w, "right");
+    assert!(moved.contains(" from the left, ") && moved.ends_with(" from the top."), "{moved}");
+    assert_eq!(heard(&mut w, "delete"), "Deleted.");
+    assert_eq!(slide(&w).elements.len(), all - 1);
+    w.key("bracketright");
+    assert_eq!(heard(&mut w, "escape"), "Nothing selected.");
+    w.hands.dispatch(Input::Key("a", true, false, false));
+    w.settled();
+    let last = w.hands.app.aloud.said().last().expect("said").name.clone();
+    assert_eq!(last, format!("{} things selected.", all - 1));
+}
+
+/// None of the keys Kotlin's app has not is a chord its table has where they are live, and the help says each.
+#[test]
+fn the_app_s_own_keys_take_nobody_s() {
+    use neue_core::input::desk_shortcuts::{ALL, OURS};
+    for own in OURS {
+        assert!(!ALL.iter().any(|row| row.scope == own.scope && row.chord == own.chord), "{own:?}");
+    }
+    let mut w = desk();
+    w.key("f1");
+    // Only what is in view is told of it, so it is gone through.
+    let mut left: Vec<&str> = OURS.iter().map(|own| own.description).collect();
+    for _ in 0..40 {
+        left.retain(|words| !w.mentions(words));
+        w.key("pagedown");
+        w.settled();
+    }
+    assert!(left.is_empty(), "the help never says {left:?}");
+}
+
+/// Enter after a bracket is the slide's and not the button's that Tab was at, which has it again once the thing is let go of.
+#[test]
+fn enter_after_a_bracket_is_not_the_buttons() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.key("down");
+    w.key("tab");
+    let on = |w: &Window| w.hands.shell.reads_on(&w.hands.app, &w.hands.page).expect("the keys on something");
+    let (button, page) = (on(&w), w.hands.shell.on());
+    let words =
+        present(&w).slide().expect("a slide").elements.iter().position(|e| e.kind == Element::TEXT).expect("words");
+    for _ in 0..=words {
+        w.key("bracketright");
+    }
+    w.key("enter");
+    assert!(present(&w).writing.is_some() && w.hands.shell.on() == page && !w.hands.app.dialog_open());
+    w.key("escape");
+    w.key("escape");
+    assert!(present(&w).selection.is_empty());
+    assert_eq!(on(&w), button);
+}
+
+/// Every key of the app's own does what its line of the help says, pressed where that line is headed; one added here with nothing done by
+/// it falls.
+#[test]
+fn every_key_of_our_own_does_what_the_help_says() {
+    use neue_core::input::desk_shortcuts::{DeskScope, OURS};
+    for own in OURS {
+        let chord = own.chord;
+        let press = |w: &mut Window| {
+            w.hands.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt));
+            w.settled();
+        };
+        match own.scope {
+            DeskScope::Builder => {
+                let mut w = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Builder);
+                w.key("n");
+                let held = |w: &Window| w.hands.app.builder.draft.as_ref().expect("a group drawn up").selection.len();
+                if chord.key == "down" {
+                    press(&mut w);
+                    assert!(
+                        w.hands.app.builder.selection.is_some() && w.hands.shell.field(&w.hands.app).is_none(),
+                        "{own:?}"
+                    );
+                } else {
+                    w.key("down");
+                    press(&mut w);
+                    assert_eq!(held(&w), 1, "put in: {own:?}");
+                    press(&mut w);
+                    assert_eq!(held(&w), 0, "taken out: {own:?}");
+                }
+            }
+            DeskScope::PresentEdit => {
+                let mut w = desk();
+                w.click("present:new");
+                w.click("presentnew:make");
+                waited(&mut w);
+                w.key("down");
+                let all: Vec<String> =
+                    present(&w).slide().expect("a slide").elements.iter().map(|e| e.id.clone()).collect();
+                w.hands.app.with(|p: &mut Presentations, _| p.selection = vec![all[1].clone()]);
+                press(&mut w);
+                let p = present(&w);
+                match chord.key {
+                    "bracketright" => assert_eq!(p.selection, [all[2 % all.len()].clone()], "{own:?}"),
+                    "bracketleft" => assert_eq!(p.selection, [all[0].clone()], "{own:?}"),
+                    "enter" => assert_eq!(p.writing.as_ref(), Some(&all[1]), "{own:?}"),
+                    _ => panic!("nothing here presses {own:?}"),
+                }
+            }
+            _ => panic!("nothing here presses {own:?}"),
+        }
+    }
+}
+
+/// In a field of the page the keys that step from thing to thing are letters, on a German keyboard an \u{fc} and a plus: nobody takes them, so
+/// the window types them, and nothing on the slide is selected.
+#[test]
+fn the_brackets_are_letters_in_a_field() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.settled();
+    let presses = w.hands.page.presses();
+    let fields: Vec<String> = presses.iter().filter(|(p, _)| p.text).map(|(p, _)| p.name.clone()).collect();
+    assert!(fields.len() > 2, "{fields:?}");
+    for name in fields {
+        w.click(&name);
+        w.settled();
+        let was = w.hands.shell.field(&w.hands.app).expect("it has the keys").to_string();
+        for (key, letter) in [("bracketleft", "\u{fc}"), ("bracketright", "+")] {
+            assert!(!w.hands.dispatch(Input::Key(key, false, false, false)).handled, "{name}: {key}");
+            w.typed(letter);
+        }
+        assert_eq!(w.hands.shell.field(&w.hands.app), Some(&*format!("{was}\u{fc}+")), "{name}");
+        assert!(present(&w).selection.is_empty(), "{name}");
+        w.key("escape");
+        w.settled();
+    }
+}
+
+/// Enter writes in the words a bracket came to though Tab had been on a button, once more after they are let go of too; Tab goes on from
+/// the button, and there Enter is its press.
+#[test]
+fn enter_is_the_words_after_a_bracket_and_the_buttons_after_tab() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.settled();
+    w.key("tab");
+    w.key("tab");
+    let elements = present(&w).slide().expect("a slide").elements.clone();
+    let words = elements.iter().find(|e| e.kind == Element::TEXT).expect("words").id.clone();
+    while present(&w).selection != [words.clone()] {
+        w.key("bracketright");
+        w.settled();
+    }
+    for _ in 0..2 {
+        w.key("enter");
+        w.settled();
+        assert_eq!(present(&w).writing.as_ref(), Some(&words));
+        w.key("escape");
+        w.settled();
+        assert!(present(&w).writing.is_none());
+    }
+    w.key("tab");
+    w.key("enter");
+    w.settled();
+    assert!(present(&w).writing.is_none());
+}
+
+/// A slide turned to while words are written on another: they are let go of, and no reader is told of a field that is not there.
+#[test]
+fn words_are_let_go_of_with_their_slide() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.key("down");
+    w.hands.app.listened = true;
+    w.settled();
+    let words = present(&w).slide().expect("a slide").elements.iter().find(|e| e.kind == Element::TEXT).cloned();
+    while present(&w).selection != [words.as_ref().expect("words").id.clone()] {
+        w.key("bracketright");
+    }
+    w.key("enter");
+    w.hands.dispatch(Input::Typed("Written"));
+    w.settled();
+    assert!(w.hands.shell.written(&mut w.hands.app).is_some());
+    let was = present(&w).slide_index();
+    w.hands.dispatch(Input::Key("m", true, false, false));
+    w.settled();
+    assert_eq!(present(&w).slide_index(), was + 1, "a new slide");
+    assert_eq!(present(&w).writing, None);
+    assert_eq!(w.hands.shell.written(&mut w.hands.app), None);
+    assert_eq!(w.hands.shell.reads_on(&w.hands.app, &w.hands.page), None);
 }

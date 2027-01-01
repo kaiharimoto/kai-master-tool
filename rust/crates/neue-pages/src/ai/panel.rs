@@ -18,6 +18,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -598,7 +599,9 @@ impl Panel<'_> {
             Modifier::Silent,
             Modifier::VerticalScrolled(0, down),
         ]));
-        Node::stack((Bias::START, Bias::START), inside).outside(vec![
+        // It keeps its name once a message is begun.
+        let is = Is::a(What::Field).called(format!("Ask {}", self.name()));
+        Node::stack((Bias::START, Bias::START), inside).is(is).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::HeightIn(self.px(tokens().grid.line), most),
             Modifier::Press(Press::field(BOX)),
