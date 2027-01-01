@@ -90,13 +90,16 @@ fn its_web_is_asked_about_at_every_round() {
 
 #[test]
 fn a_plans_app_is_ended_where_it_reaches_for_the_web_and_not_before() {
-    let events = [text("a"), seen("TodoWrite"), text("b"), seen("WebSearch"), whole()];
-    let lost = BackendEvent::Lost { usage: None, whole: false };
-    let (out, web) = told(true, &events, 1, false);
-    assert_eq!(out[..6], [&events[..4], &[lost, failed(held::WEB_CLOSED)]].concat());
-    // The next is begun without it, and what it says it ran is no reach of its own.
-    assert_eq!((web, out.len()), (vec![true, false], 6 + events.len()));
-    assert_eq!(told(true, &events, 9, false).0.len(), 2 * events.len());
+    // Its own, or one of another server's in its list.
+    for web in ["WebSearch", "theirs/web_search"] {
+        let events = [text("a"), seen("TodoWrite"), text("b"), seen(web), whole()];
+        let lost = BackendEvent::Lost { usage: None, whole: false };
+        let (out, web) = told(true, &events, 1, false);
+        assert_eq!(out[..6], [&events[..4], &[lost, failed(held::WEB_CLOSED)]].concat());
+        // The next is begun without it, and what it says it ran is no reach of its own.
+        assert_eq!((web, out.len()), (vec![true, false], 6 + events.len()));
+        assert_eq!(told(true, &events, 9, false).0.len(), 2 * events.len());
+    }
 }
 
 /// One that holds its web is ended by what was tightened alone; what else takes the web does so from its next request.

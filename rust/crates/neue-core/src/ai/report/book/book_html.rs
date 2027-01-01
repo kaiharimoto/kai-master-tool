@@ -288,8 +288,10 @@ impl Scrolling<'_, '_> {
         self.open(at);
         let d = &p.drawing;
         let refs: Vec<_> = d.tags().into_iter().filter_map(|(t, a)| Some((t.strip_prefix("link:")?, a))).collect();
+        let web: Vec<_> =
+            d.tags().into_iter().filter_map(|(t, a)| Some((t.strip_prefix(book_flow::WEB)?, a))).collect();
         let svg = self.svg.svg(d, None, true);
-        if refs.is_empty() {
+        if refs.is_empty() && web.is_empty() {
             self.out.push_str(&svg);
         } else {
             // A reference in the words is a link to where it goes, laid over its words by share of the drawing.
@@ -299,6 +301,18 @@ impl Scrolling<'_, '_> {
                 let _ = write!(
                     self.out,
                     r##"<a href="#{to}" style="top:{};height:{};left:{};width:{};right:auto"></a>"##,
+                    share(a.top, d.height),
+                    share(a.h, d.height),
+                    share(a.x, d.width),
+                    share(a.w, d.width)
+                );
+            }
+            for (to, a) in web {
+                let (to, words) = to.split_once(' ').unwrap_or((to, to));
+                let (to, words) = (attr(to), attr(words));
+                let _ = write!(
+                    self.out,
+                    r#"<a href="{to}" target="_blank" rel="noopener noreferrer" aria-label="{words}" style="top:{};height:{};left:{};width:{};right:auto"></a>"#,
                     share(a.top, d.height),
                     share(a.h, d.height),
                     share(a.x, d.width),

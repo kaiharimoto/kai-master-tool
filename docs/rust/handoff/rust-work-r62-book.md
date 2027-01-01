@@ -1,3 +1,47 @@
+# rust-work/r62-book: my read commits laid on the joined tree (1 January)
+
+On `8a6c809e28`, in their order. The tree had the two of B1639 already, and what stands there is mine, line for line.
+
+- **One clash**, of `e7fe18c241` with the tree's own list of stores: both tests of `backup/paths.rs` stand, the rows of `ai/chapters/` and `ai/better/device.json` are
+  one row now, `ai/brain/*/chapters.json`, and the switch lies under `ai/run/`. `docs/release/updates-plan.md` still names the two old places as a fault to come:
+  with this it is mended, and release-prep/installs may say so there.
+- **Waits for the answers and pictures, which are made once at the end**, and falls until then: lanes `ai-words`, `pdf`, `guide-drawings`, `sheet-pages`,
+  `guide-export`, `guide-flow` and `guide-ink`; `neue-pages --test tools` (two conversations, the chapters' new place) and `--test reader_shots` (eighteen, the headings on
+  the cover). `guide-export` also wants **three new questions** first: its last three cases in `git show 0ab84eaba5:fixtures/parity/guide-export.json` ("links as …"), each with
+  `"expect":null`, then `--write --lane guide-export` before the others. That is why it says 41 and wants 44.
+- **Asked**: format, clippy over the workspace, neue-core, neue-ai, neue-store and neue-runs whole, neue-pages whole (4,404 pass, those three fall), the kit's law and the five
+  of neue-lanes. No test is gone but `a_book_whose_blocks_share_their_ids_is_read_to_its_end`, which the wider `a_guide_is_read_to_its_end_and_back_…` holds too.
+
+# rust-work/r62-book: a guide's three forms, held against each other (from 31 December, NEXT.md)
+
+Laid on the joined tree with the switch on it, `cbe68c121d`. One made-up book with every kind of block, chart and hard letter
+(`fixtures/guide-forms/book.json`), all of whose 370 phrases are asked of the reader on a desk and a phone, of the page in three browsers at three widths,
+and of the print and the slides in three readers of prints.
+
+- **Mended, a commit each**: a hollow bar under 1.5 high, which a browser refused; a word longer than its line, which ran off the page or over the next
+  column wherever names are marked; a letter and its accent written apart, printed as two; letters a print's font lacks, all copied as the first one.
+- **Done, and to be shown to kai before they join**, each also so in the Kotlin app, with before and after in `rust-work-r62-book/`:
+  B1618 `links-under-a-block.png`, a block's own links, which no file had; B1619 `headings-in-the-contents.png`, the headings over groups of chapters,
+  missing from the contents on a phone's page and in the prints; B1620 `gap-before-a-bold-word.png`, a gap up to twice a space, since a browser set its
+  letters closer than they were measured. What is not wanted is taken out by its one commit and the kept answers written again.
+- **B1639, mended**: three blocks of one id anywhere in a guide, as "b1" in each chapter, and the reader was thrown back from the third to the
+  second at every turn of the wheel. Each row of a block has a name of its own now (`rows.rs`), and of rows that still share one
+  the reader keeps the nearest to where it stood (`page.rs`). It takes both: reviewer A found that a chapter called "Cover" or "Glossary", or two terms told
+  apart by a mark only, threw the reader back with the first alone. Held by a wheel down and back at a desk and on a phone (`neue-pages/tests/reader.rs`). Tried on the week's commit `9212221541` with guides of 20, 40 and 64 different
+  chapters: the wheel in small and large steps and back, flings, the contents, and a guide rewritten while it is read all hold; two alike chapters too.
+  For after the switch: B1642, Page Up, Page Down, Home and End do nothing in the reader; B1643, it goes to the beginning if the chapter being read is taken out.
+- **What goes by a block's id over the whole book**, by reading alone (as in Kotlin, no hurry; a row for `BUGS.md` once it has a number). Where two blocks have one
+  id: a note, a highlight and ticks are kept once and stand at both; an open suggestion is shown at both, though it is applied to the right one, which it finds by
+  chapter and section; a reference to a figure goes to the first in the reader and on a page, and to the last in a print. Right already: the contents (chapters and
+  sections are made to differ), the person's own writing in the reader, and Ai's `replace_block`, which asks for the chapter and refuses two in one.
+  *Where I was* goes by the row's name: with ids of their own it stays as a chapter is put in above; of several alike, it may come back to another of them. The root
+  would be a writer that gives a repeated id a new one (`GuideBook::with_ids` leaves it), but the notes and suggestions kept by the old one would need to follow.
+- **The headings of B1619 stand on the reader's own cover too**, whose eighteen pictures moved with them: the contents are one.
+- **Left, alike in every form**: Japanese and emoji are boxes in a print, whose fonts have none; a deck list's captions go unsaid where the builder's
+  groups have other names than the guide's roles; a letter with two accents stays as it came.
+- **Green at the end**: neue-pages whole (4,365), neue-core whole, clippy, parity 407 lanes, coverage and stale; `rest_law` fell on a wait of `neue-store/src/ends.rs` that came with the tip.
+- **How to ask again**: `tools/rust/guide_forms.py` says how at its top. Its Firefox and WebKit are not in the image; what is missing it says.
+
 # rust-work/r62-book: one device switched and the other not (R8)
 
 - **What it is.** `tools/rewrite/fortnight.sh` (`fortnight.py`, `rename_cut.c`), Kotlin's `FortnightDevice` and `neue-pages/src/sync/tests/fortnight.rs`.
@@ -378,8 +422,9 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 
 # rust-work/r62-book: the referee's and the players' mends, for the day after the switch
 
-- **Handed over as patches** in [referee/](referee/README.md), twenty-two, with the order of the day. Nothing of them is in a crate here.
-- They were made on a local branch (not pushed) on `15657aa4e` of this one; the patches are all there is of it.
+- **In crates here since 30 December**, the first twenty-two commits after the last *Begin again from the lead's line*, and as patches on that line in
+  [referee/](referee/README.md) with the order of the day. What they change is what they changed before; only one lint moved, from patch 19 to 14, so
+  that each commit is clean by itself.
 
 # rust-work/r62-book: a Field Spell over one's own (B1192), in both apps
 
@@ -479,4 +524,113 @@ What is left of Rust's own half-written files in `sync/` (`state.json.writing-*.
 - **No scene plays Undo or *Forget everything*.**
 - **Not covered, by reading**: a file copied back by hand with its old time before the app is opened again after the cut looks like one not
   deleted yet, and goes.
-- **Next**: nothing is under way and nothing is uncommitted.
+
+# rust-work/r62-book: Heavy Swarm on the plan, the decisions and the guide (entry 128), built before the switch
+
+In the Rust app alone, the nine commits after the referee's twenty-two, and the kept answers in one of their own after them. No new field anywhere, a
+guide's book among them. The red team's points it answers are B4, B6 and B8.
+
+**What it is.** All in `neue-core/src/ai/swarm/` but the last.
+
+- **What a part is worth** (`rate/worth.rs`): how often it comes up, by the matchup's share, by what a mistake there costs. The last is the misplay
+  finder's points, drawn toward an ordinary mistake's 10 as if that many more had been counted, and never under half or over twice.
+  What nobody counted weighs nothing either way.
+- **What a rating rests on** (`rate/proved.rs`): what a run or the person's own word proves, whole; a named source by half where no run could prove
+  it, and all of a plan's sources together never past half of it; nothing otherwise, nor for what a run spoke against. The same line written twice is one. A principle counts by the proven entries it names, each once. Forty of any content rate 0 now, where four rated 100 %.
+- **What was counted** (`rate/counted.rs`): the Mapper's openings, the person's decisions judged, their games. Nothing of an exam.
+- **What a worker is told** (`brief.rs`): the part, the planner's target and reason, the person's marks and words, what the app counted, what was refused.
+  A reason is one line, said to be the planner's, a model's and not the owner's, and gives no permission.
+- **A chapter** (`keep/chapter.rs`): an ordinary draft over `guide:<deck>`, one chapter whole. It names the proven entries it teaches, with a print of
+  their words; one that changed or fell refuses it, and so does a card that is neither in the deck nor in one of them. The
+  campaign writes over its own chapters as it left them (`ai/swarm/gates-<deck>/taught.json`: backed up, deleted with the deck, never synced). A chapter the person or
+  another writer made or changed waits for the person, whatever an advisor says; so does one with their open suggestion, note, highlight or tick on it, asked again as it
+  lands, and one whose state beforehand does not read. Kept over their own by the person, it is theirs still (`Taught::theirs`). Taken back, what was only planned stands planned again.
+- **The units** (`neue-ai/src/swarm/`): seven kinds run, with `study-plan`, `decisions` and `chapter` new. A unit's decisions and rulings are measured by
+  `playbook_check` where the person played them, and again at a Keep (`Home::prove`); without a proof they are refused or taken back.
+- **The tool** (`neue-pages/src/tools/guide.rs`): under a campaign `reader_guide` reads as before and writes one chapter, into the draft. A worker on chapters
+  has it and no playbook writes (`agent_role::chapter_writer`).
+
+**The goal** (127, on its stored form of 3331fb28a0): `brief::aim` tells a unit the deck's goal it serves, by its words, why it matters and what proves it, each
+said to be whose. **It is told, and nothing else**: it starts no unit, chooses no part and weighs nothing. Only a goal in the person's words, or Claude's for them, that was
+asked for on this device in the words it has now (`Look.asked`'s rule: what came by a sync sets nothing going); the app's own are the parts, which a unit is told already.
+How far it is, is `judge::has` alone, so by a measure of a model's own nothing counts that was proven before that was said. A campaign writes nothing into the goal
+record: what its units prove is found there by the next night's look.
+
+**Checked.** `swarm_studies.rs` (27), `neue-ai`'s swarm, crews and law tests, `neue-pages`' `ai_swarm`, `tools_learn`, `tools_crews` and laws, the backup's, coverage, clippy.
+The lanes `swarm-rate`, `swarm-campaign` and `ai-words` answer otherwise on purpose and were written by the Rust app. No test that reads Kotlin's source
+moved. In `coverage.rs` the new names stand as Rust's own.
+
+**Reviewer A's yes**, 30 December, to 896beb4180 up to f7c38e5f14 with abe443e7e5 over them; they want to see the commit that puts the goal in. Their first reading had eleven points, all mended, and the nine faults no test saw have one each. A deck is rare by its share alone,
+never by what a mistake there costs; a chapter the person took out of the guide teaches nobody, and is not written again.
+
+**Left out, knowingly.** Rulings have no part of their own, for nothing says how often one comes up. `teach-back`, `series` and `map` units still
+do not run. A decision is measured at the person's own replays only: with none kept, the unit has nothing to measure at and is not chosen.
+
+**For the lead's documents when it joins.** `docs/phases/X.md` and `start/areas/crews.md`: a rating counts proofs, never entries; a chapter of the guide is a
+draft like any other, and the person's own chapters are theirs; the planner's reason is a model's word and lifts no gate.
+
+**Two mends of one fault.** `cargo xtask parity --write` could not find a case whose name Kotlin wrote with an escaped letter (seventeen lanes). It is
+mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop mine.
+
+# rust-work/r62-book: how the two pieces join after the week (30 December)
+
+**In this order**, on the lead's line; laid here on f3272875cc:
+
+1. 93dc3f81c8 to ba33966a33, the referee's twenty-two, in a row. Then steps 2 to 7 of [referee/](referee/README.md).
+2. 896beb4180, 302a2a27dd, f6e7485b9d, 6b2606a9ed, 3ad9879b3d, 4a9e053a77, b27c0adbfc, f7c38e5f14, then abe443e7e5: entry 128.
+3. Not e0f6d06643 (take `hunt/ai`'s fbcb3bd25e) and not 99dd4e83ea: the answers of `swarm-rate`, `swarm-campaign` and `ai-words` are made anew at the join, as step 3 of referee/ does its own.
+   `ai-words` is moved by the goals' branch too: once, after both are in.
+
+**What others touch too**, by their pushed branches that day:
+
+| File | Who else | What to look at |
+| --- | --- | --- |
+| `neue-ai/src/swarm/{campaigns,scheduler,tick}.rs`, `neue-ai/tests/swarm.rs` | r68a, hunt/pages (r67c in the test) | r68a's steering, the parts' weights and the briefs lie side by side in these |
+| `neue-ai/src/swarm/{mod,study}.rs`; `review.rs` | hunt/pages; r68a | `Home` has two more methods here: `prove` and `counted` |
+| `neue-core/src/ai/{deck_learning.rs, crew/agent_role.rs}`, `neue-store/src/backup.rs` | hunt/ai, r67c, r68a | rows at the end of lists |
+| `neue-core/src/ai/swarm/rests.rs`, `neue-lanes/src/mutants/swarm.rs` | r68a | |
+| `neue-pages/src/tools/{policy,crews}.rs`, `brain_work.rs` | hunt/ai, r67c, r68a | `DRAFTED` and the one-store rule of a unit in `policy.rs` |
+| `neue-core/src/duel/matches/ai_match.rs`, `neue-core/tests/ai_vs_ai.rs` | hunt/duel | the referee's mends come first |
+| `neue-lanes/tests/coverage.rs` | everybody | rows alone |
+
+**The owner's goal**, 3a80bebb70 and 23e3f2327a, after 127 is in; reviewer A's yes on 30 December. The commit before it, "Take the goal record of another branch", is `hunt/ai`'s work laid here to build on: **leave it out**.
+
+# rust-work/r62-book: where it stands, in ten lines (31 December)
+
+1. **Done, reviewer A's yes** (at d0e8ac7123): the referee's patches, 128 (Heavy Swarm's units), the owner's goal in a unit's brief; IMPROVEMENTS 17, 23, 8, 19 and 22.
+2. **After that yes, small**: the sort they asked for in `hand/further.rs`, one word more for a share, and the studio's measures of two answers in a file of their own
+   (`neue-pages/tests/answers/`), since a picture written anew keeps whole pixels.
+3. **Kept answers**: d0e8ac7123, alone. Words, names, sums and one figure moved in them, no result: `ai-catalogue`, `ai-skills`, `ai-words`, `guide-writer`, `lab-book`,
+   `lab/played.json`, three conversations of `fixtures/tools`, and 22 pictures of Ai's panel, each looked at beside the old one.
+4. **Why the pictures**: every conversation carries the tools' words, and the made-up ones stood just under 41.5k tokens; two tools now say more, so the panel says ≈42k for ≈41k.
+   Whoever adds words to a tool of Ai's moves them too: make them anew once, on the joined tree.
+5. **Checked**: whole parity, 407 lanes and none differing; the 87 wrong ports of `guide-writer` and `goal-count` all caught; clippy; the crates touched, the pages whole.
+6. **Tests a midnight fell into**, tests alone, no fault of the app's: f43266bf83, e5e4243e76, c6c71ec48c, 63b5877ac5 (reviewer A's yes, in the base); 6f2169cad4 (study), 98c569873b (ai_swarm) and
+   612670db45 (Prep asked on purpose as days turn) have reviewer A's yes too. The commit before them, "as 999cf408a9 has them", is for this branch alone.
+   **Open**: the lead's sweep saw `shootout` never end, once; not seen here in 75 whole runs, 74 of them with a midnight in them. The lead runs it on the computer that met it.
+7. **After the join**: a night on goals (127) is not read back as 8 asks yet: one line in `Crews`, once both are in.
+8. **Only kai can settle**: nothing found.
+9. **Could hurt the switch**: nothing found in this work. It adds one file a deck, `ai/brain/<deck>/chapters.json`, which the Kotlin app does not know and leaves alone.
+10. **To join**: the commits in their order, d0e8ac7123 left out and made anew on the joined tree.
+
+# rust-work/r62-book: IMPROVEMENTS 17, 23, 8, 22 and 19 in the Rust app (31 December)
+
+Laid on the line of 31 December (`a8a117d94b`). Each still held in the Rust app, some of them in part.
+
+- **17, a chapter written again.** *Held already*: a chapter is read in whole blocks with paging, a rewrite names the base its last page gave, one block is replaced and a section added
+  alone. *Did not*: the base can come at the end of a read cut in its middle, or be kept while the first pages were cleared from the context. Now what a rewrite would
+  take out is asked of what is written (`book_writer::left_out`): each block that is gone is named, and goes only where `drops` names it. And there is a way back: `chapter_past.rs` keeps
+  five versions of a chapter Ai wrote over, `ai/brain/<deck>/chapters.json`, and `restore_chapter` lists them and puts one back.
+- **23, a refused number.** *Held already*: what the chapter had passes, and an operator's write is judged by its own calls. *Now*: the refusal says where each number was looked for and
+  what was found there (`looked_for`), and `facts` lists the web's shares. A share stands behind a line that names its deck, and behind nothing else.
+- **8, chapters read back.** `read_back.rs`, by code alone: a sentence or a chapter said before, the same table in two chapters, a chapter of the outline with nothing in it. A swarm that wrote chapters
+  and calls its plan done is told it once (`Crews::reads_back`), wrapped as material; it is over with its answer, whatever that is. *Left out*: "minor cards" and
+  "lines longer than two cards" are taste, and belong to 132's rules; and a night on goals (127) ends by its goals and is not read back yet: one line there, once both are in.
+- **19, names with commas.** Held, in `hand_odds` and in the instruments. `goals::listed`: the longest name first; what is quoted is a name by itself; a passcode is its card.
+- **22, a draw and an excavation.** Held. `hand/further.rs`: `draw(X)`, `seen(X)` and `look(X)` in a condition, with `draws` and `look` for how many cards, in one exact count. Held to every deal one by one.
+
+**Found on the way**: `fixtures/lab/played.json` could be written by Kotlin alone, so whoever changed a skill of Ai's after the switch would have had a test red for good. The lab's test writes
+it now (0fceac1b97).
+
+**To join**: the commits in their order. 05f8f63417 changes the *questions* of `guide-writer` (sixteen rewrites name what they drop) and is not a kept answer. The last commit is answers alone, to be made anew.
+`brain_work::web_of` is word for word `hunt/ai`'s. `DeckLearning.FORGOTTEN` is one longer here and one longer there.

@@ -6,7 +6,6 @@
   pages.py show                              each one that got through
 
 MISTAKES_CRATE=neue-ai does the same to another crate, against its own tests.
-MISTAKES_TESTS=study,lab before `build` has these tests alone built and asked: the pages' tests all together take some 15 GB.
 """
 import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys, threading
 
@@ -88,7 +87,9 @@ def also(crate):
     reach(programs(r.stdout), 'a')
 
 
-def build(paths, since):
+def build(paths, since, only=''):
+    # The whole crate's programs take 20 GB or more: a small disk has room for some of them.
+    asked = ['--lib', *(a for name in only.split(',') for a in ('--test', name))] if only else ['--tests']
     files = wanted(paths, since)
     if not files:
         sys.exit('no such lines')
@@ -119,8 +120,7 @@ def build(paths, since):
         open(src + 'lib.rs', 'w').write(root + SWITCH.replace('SIZE', str(n + 1)))
         if turn == 0:
             print(f'{n} mistakes in {len(files)} files', flush=True)
-        those = [a for t in filter(None, os.environ.get('MISTAKES_TESTS', '').split(',')) for a in ('--test', t)] or ['--tests']
-        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', *those]), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
+        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', *asked]), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
         if r.returncode == 0 and not checking:
             open(OUT + '/tests', 'w').write('\n'.join(programs(r.stdout)))
             print(f"built: {len(open(OUT + '/skip').read().split())} of them do not compile and are left out")
@@ -216,6 +216,7 @@ sub = p.add_subparsers(dest='what', required=True)
 b = sub.add_parser('build')
 b.add_argument('paths', nargs='+')
 b.add_argument('--from', dest='since')
+b.add_argument('--tests', default='', help='only these files of tests, a comma between, and the unit tests: where the disk is small')
 t = sub.add_parser('try')
 t.add_argument('--of', type=int, default=200)
 t.add_argument('--seed', type=int, default=1)
@@ -225,7 +226,7 @@ sub.add_parser('show')
 sub.add_parser('also', help="another crate's tests asked too, of the same build").add_argument('crate')
 a = p.parse_args()
 if a.what == 'build':
-    build(a.paths, a.since)
+    build(a.paths, a.since, a.tests)
 elif a.what == 'also':
     also(a.crate)
 elif a.what == 'try':

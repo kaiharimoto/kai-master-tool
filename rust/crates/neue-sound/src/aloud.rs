@@ -299,6 +299,21 @@ mod tests {
         assert!(!Aloud::by(None).can_speak() && Aloud::by(Some(Reader::Say)).can_speak());
     }
 
+    /// A folder by a voice's name, or a file nobody may run, is no voice.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_is_a_file_that_may_be_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().expect("a folder");
+        let at = |name: &str| folder.path().join(name);
+        std::fs::create_dir(at("espeak")).expect("made");
+        for (name, mode) in [("read", 0o644), ("run", 0o755)] {
+            std::fs::write(at(name), "x").expect("written");
+            std::fs::set_permissions(at(name), std::fs::Permissions::from_mode(mode)).expect("allowed");
+        }
+        assert_eq!(["espeak", "read", "run", "none"].map(|name| runs(&at(name))), [false, false, true, false]);
+    }
+
     #[test]
     fn the_words_are_never_an_option_nor_a_piece_of_a_script() {
         let words = "--version'); \"$(x)\" `y`\n\u{e9}\u{2026}";

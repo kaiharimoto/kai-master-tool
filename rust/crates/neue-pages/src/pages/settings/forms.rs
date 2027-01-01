@@ -55,6 +55,11 @@ impl Forms {
         self.said.get(line.name).map_or_else(|| (line.kept)(app), String::as_str)
     }
 
+    /// Whether the person wrote in `line` since it last said what is kept.
+    pub fn wrote(&self, line: &Line) -> bool {
+        self.said.contains_key(line.name)
+    }
+
     /// `line` made to say `words`, the caret after them where it has the keys.
     pub fn say(&mut self, line: &'static Line, words: &str) {
         self.said.insert(line.name, words.to_string());

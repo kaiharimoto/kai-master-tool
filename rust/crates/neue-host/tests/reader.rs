@@ -1,6 +1,7 @@
 //! The page as the system's own accessibility is handed it, and what a screen reader asks through it.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Role, Toggled, TreeId, TreeUpdate};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -58,6 +59,29 @@ fn a_page_is_told_when_it_changes_and_only_to_a_reader_that_listens() {
     host.listens(false);
     host.dispatch(Input::Key("tab", false, false, false));
     assert!(host.telling().is_none(), "the reader left");
+}
+
+/// A dialog that stands there as a reader begins has the keys once the reader has looked at the window, and no sooner (B1507); a key
+/// that goes to something is told of at once.
+#[test]
+fn a_dialog_that_was_there_first_is_gone_to_once_the_reader_has_settled() {
+    let mut host = scene();
+    host.dispatch(Input::Key("f1", false, false, false));
+    let settled = Instant::now() + Duration::from_millis(300);
+    host.listens_from(true, settled);
+    let page = host.telling().expect("the page");
+    let (dialog, _) = found(&page, Role::Dialog, "Keyboard and mouse");
+    assert_eq!(page.focus, page.tree.as_ref().expect("a tree").root, "not gone to yet");
+    assert!(host.telling().is_none(), "told once");
+    assert!(host.tick().is_some_and(|at| at <= settled), "the window wakes for it");
+    std::thread::sleep(settled.saturating_duration_since(Instant::now()));
+    assert_eq!(host.telling().expect("told again").focus, dialog);
+    assert!(host.telling().is_none(), "and no more");
+    host.listens_from(true, Instant::now() + Duration::from_mins(1));
+    host.dispatch(Input::Key("escape", false, false, false));
+    host.dispatch(Input::Key("tab", false, false, false));
+    let after = host.telling().expect("the keys moved");
+    assert_ne!(after.focus, after.tree.as_ref().expect("a tree").root);
 }
 
 /// On Android a keeper of passwords asks for the page as a screen reader does: it is told, and whoever has one goes on by eye, with zen
@@ -256,10 +280,21 @@ fn the_result_the_arrows_are_at_is_followed_from_the_search() {
         let row = field.active_descendant().expect("a result");
         page.nodes.iter().find(|(id, _)| *id == row).and_then(|(_, node)| node.label().map(str::to_string))
     };
+    // Followed from the first arrow on, and never while letters are typed, which NVDA would say none of (B1509).
+    let typing = host.tell();
+    let (_, field) = typing.nodes.iter().find(|(id, _)| *id == typing.focus).expect("the keys");
+    assert_eq!(field.active_descendant(), None);
+    host.dispatch(Input::Key("down", false, false, false));
+    host.lay_out();
     let first = at(&host);
     host.dispatch(Input::Key("down", false, false, false));
     host.lay_out();
     assert!(first.is_some() && at(&host).is_some() && at(&host) != first, "{first:?}");
+    host.dispatch(Input::Typed("h"));
+    host.lay_out();
+    let typing = host.tell();
+    let (_, field) = typing.nodes.iter().find(|(id, _)| *id == typing.focus).expect("the keys");
+    assert_eq!(field.active_descendant(), None);
 }
 
 #[test]
@@ -317,4 +352,66 @@ fn a_dialogs_buttons_are_told_though_its_field_shows_its_caret() {
     assert_eq!(role(&host.telling().expect("the dialog")), Some(Role::TextInput));
     host.dispatch(Input::Key("tab", false, false, false));
     assert_eq!(role(&host.telling().expect("its first button")), Some(Role::Button));
+}
+
+/// What is picked out says so, and what is not says nothing of it (B1512): NVDA says "not selected" of each card that is told as one
+/// that could be and is not.
+#[test]
+fn what_is_not_picked_out_says_nothing_of_it() {
+    let mut host = scene();
+    host.listens(true);
+    host.dispatch(Input::Key("right", false, false, false));
+    let page = host.telling().expect("a card picked");
+    let cards: Vec<Option<bool>> = page
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::ListBoxOption)
+        .map(|(_, node)| node.is_selected())
+        .collect();
+    assert!(cards.len() > 40 && cards.iter().filter(|on| **on == Some(true)).count() == 1, "{cards:?}");
+    assert!(cards.iter().all(|on| *on != Some(false)), "{cards:?}");
+}
+
+/// A dialog says its own words as it opens, and its title once (B1515): without a description NVDA puts one together of all the
+/// words it finds, the title among them.
+#[test]
+fn a_dialog_describes_itself_without_its_title() {
+    let mut host = scene();
+    host.listens(true);
+    host.dispatch(Input::Chosen(DeskAction::Help));
+    let page = host.telling().expect("the help");
+    let (_, dialog) = found(&page, Role::Dialog, "Keyboard and mouse");
+    // On Windows alone: Orca puts the words together by itself, without the title, and would say them twice.
+    if cfg!(windows) {
+        let says = dialog.description().expect("its words");
+        assert!(
+            says.starts_with("Every shortcut in Neue Master Tool") && !says.contains("Keyboard and mouse"),
+            "{says}"
+        );
+    } else {
+        assert_eq!(dialog.description(), None);
+    }
+}
+
+/// A note is said whole, its words first (B1513): the action in it was live words of its own, and which of the two came first was
+/// chance, for what is new in a tree is told in no order.
+#[test]
+fn a_note_is_said_whole_and_its_words_first() {
+    let mut host = scene();
+    host.listens(true);
+    host.app.notes.say(neue_pages::shell::Note::new("A game was logged").with("Undo", |_| {}));
+    host.dispatch(Input::Tick);
+    let page = host.telling().expect("the note");
+    let (_, note) = found(&page, Role::Status, "A game was logged");
+    assert_eq!((note.label(), note.live()), (Some("A game was logged. Undo"), Some(Live::Polite)));
+    let undo = note.children().first().expect("its action");
+    let action = &page.nodes.iter().find(|(own, _)| own == undo).expect("told too").1;
+    assert_eq!((action.label(), action.role()), (Some("Undo"), Role::Button));
+    assert_eq!(action.live(), Some(Live::Off), "it can be pressed, and says nothing by itself");
+    // What is said in one go is one thing, in its order.
+    host.app.says("One.");
+    host.app.says("Two.");
+    host.dispatch(Input::Tick);
+    let page = host.telling().expect("told");
+    assert_eq!(found(&page, Role::Status, "One.").1.label(), Some("One. Two."));
 }

@@ -18,6 +18,8 @@ mod brains;
 mod checks_tests;
 #[cfg(test)]
 mod claude_tests;
+#[cfg(test)]
+mod crew_checks_tests;
 mod crew_tools;
 pub mod crews;
 #[cfg(test)]

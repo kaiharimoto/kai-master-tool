@@ -692,6 +692,7 @@ fn node(kit: &Kit, model: &Model, faces: &Faces, at: At, item: &Item) -> Option<
                     frame: marks.frame * k,
                     role: &role,
                     alone: None,
+                    seen: 1.0,
                 },
             )?)
         }

@@ -35,7 +35,8 @@ const APP_CONTROL: &str = r#"# Driving the app
 - A web is the field at one event. `create_web`, then `add_deck_to_web` for each deck (from the library, or
   from a decklist), with `share` in percent and `mine: true` for the person's own deck.
 - A siding plan: `set_siding_plan` for one deck against one web deck, per turn (first / second), cards out
-  of main or extra, cards in from the side deck, and why. Out and in should balance (40 stays 40).
+  of main or extra, cards in from the side deck, and why. As many in as out, only what the deck holds: one that could not be played is not saved.
+  Where a plan stands for that turn the person is asked before it changes.
 
 ## Settings and everything else
 - `get_settings` lists every setting with what it means; `set_setting` changes one.
@@ -108,7 +109,7 @@ const YGOPRODECK_TOURNAMENTS: &str = r#"# YGOPRODeck tournament decks
   Both take any deck number, including the one at the end of a ygoprodeck.com/deck/… address.
 - **By player**: YGOPRODeck's deck lists cannot be filtered by player, so `ygopro_player` reads the site's
   player pages: every top a player has, newest first, with the list's deck number where one is published.
-  Asked for someone's list ("Matthew Cane's Maliss"), use `ygopro_player` first, then `ygopro_deck` on the
+  Asked for someone's list ("Rowan Hale's Lanterns"), use `ygopro_player` first, then `ygopro_deck` on the
   number; a top without a number has no published list — say so. `player` on `ygopro_tournament_decks`
   only filters the recent pages.
 - Always say where results come from ("YGOPRODeck, regionals and up, last 30 days") and how many decks the claim
@@ -165,11 +166,12 @@ const SIDING: &str = r#"# Siding plans
 - Take out, in order: cards that are dead in the matchup (a hand trap that has no target, a floodgate that does
   not touch them), then your weakest non-engine, then — rarely — a copy of an engine piece. Never cut starters
   to fit side cards unless the deck is overloaded.
-- Bring in only what the side deck holds. Keep the count even (in = out) so the deck stays at its size.
+- Bring in only what the side deck holds. As many in as out, or the plan is not saved.
 - Know their choke points and your own: side what beats their key card, and cut what their deck blanks.
 - Write the why in one sentence the person will remember at the table ("Their turn one is all Special Summons:
   Droll does nothing, Veiler stops Diabellstar").
-- `get_siding` shows what is there; `set_siding_plan` replaces one turn's plan."#;
+- `get_siding` shows what is there; `set_siding_plan` writes one turn's plan. Where one stands already it asks the person,
+  who sees both, and nothing changes until their yes."#;
 
 /// A phase, a name, a description and a body.
 type Shipped = (i32, &'static str, &'static str, String);

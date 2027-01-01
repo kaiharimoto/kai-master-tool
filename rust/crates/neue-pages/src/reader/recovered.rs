@@ -99,9 +99,8 @@ impl Dialog for Recovered {
                 if pages.len() > 1 {
                     let at_an_end = |end: bool| ActionStyle { disabled: end, ..plain };
                     let back = act(kit, "Previous", BACK.into(), at_an_end(at == 0));
-                    column.push(Node::row(
+                    column.push(kit.across(
                         0,
-                        Bias::CENTER,
                         vec![
                             back.outside(vec![kit.flush_start()]),
                             kit.label(&format!("{} / {}", at + 1, pages.len()), false),

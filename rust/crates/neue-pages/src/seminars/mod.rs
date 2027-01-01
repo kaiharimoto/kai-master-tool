@@ -60,7 +60,7 @@ const NOT_HERE: &str = "A seminar cannot be recorded here yet.";
 const HEARS_NOTHING: &str = "The microphone hears nothing: is it muted, or the wrong one? Present\u{2019}s \
                              \u{201c}Camera and microphone\u{2026}\u{201d} chooses it, for the next recording";
 const DEAF: &str =
-    "To write a seminar out, download the voice model first (Settings \u{203a} Assistant \u{203a} Voice & teaching)";
+    "To write a seminar out, download the speech model first (Settings \u{203a} Assistant \u{203a} Voice & teaching)";
 
 /// What the person has before them, as it was last looked at.
 struct Seen {

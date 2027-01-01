@@ -168,7 +168,36 @@ pub fn cut_at(turns: &[ChatTurn], keep_tokens: i32, from: usize) -> Option<usize
 /// `transcript(turns, maxChars)`: the turns a summary is written from, as plain lines.
 #[must_use]
 pub fn transcript(turns: &[ChatTurn], max_chars: usize) -> String {
-    cut(&lines(turns).join("\n"), max_chars)
+    let all = lines(turns).join("\n");
+    let length = kotlin::length(&all);
+    if length <= max_chars {
+        return all;
+    }
+    // As [`cut`], but that what is left of a line cut in two is marked as the rest of one.
+    let tail = max_chars / 4;
+    let (start, end) = (take(&all, max_chars - tail), take_last(&all, tail));
+    let mark = if all.ends_with(&format!("\n{end}")) { "" } else { MARK };
+    format!("{start}\n[\u{2026} {} characters cut to fit \u{2026}]\n{mark}{end}", length - max_chars)
+}
+
+/// What each line after the first of one thing said begins with in a transcript, so that it reads as a line of that and of nothing else.
+const MARK: &str = "  | ";
+
+/// `text`, each line after its first marked, whatever ends them.
+fn marked(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' if chars.peek() == Some(&'\n') => {}
+            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => {
+                out.push('\n');
+                out.push_str(MARK);
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// `chunks(turns, maxChars)`: the turns in pieces whose transcripts each fit, a turn longer than a piece a piece of its
@@ -203,7 +232,7 @@ fn lines(turns: &[ChatTurn]) -> Vec<String> {
                     .iter()
                     .map(|r| {
                         let said = if kotlin::is_blank(&r.content) { &r.summary } else { &r.content };
-                        format!("  ({}: {})", r.name, cut(said, TRANSCRIPT_RESULT))
+                        format!("  ({}: {})", marked(&r.name), marked(&cut(said, TRANSCRIPT_RESULT)))
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
@@ -220,16 +249,16 @@ fn lines(turns: &[ChatTurn]) -> Vec<String> {
                     cue::BY => "The duel table",
                     _ => "Its starter",
                 };
-                format!("{who}: {}", t.text())
+                format!("{who}: {}", marked(&t.text()))
             } else if t.role == Role::User {
                 format!("Person: {}", t.person_text())
             } else {
-                let mut out = format!("Assistant: {}", t.text());
+                let mut out = format!("Assistant: {}", marked(&t.text()));
                 for u in t.tool_uses() {
                     out.push_str("\n  \u{2192} ");
-                    out.push_str(&u.name);
+                    out.push_str(&marked(&u.name));
                     out.push(' ');
-                    out.push_str(&cut(&json::to_text(&Element::Object(u.input.clone())), 200));
+                    out.push_str(&marked(&cut(&json::to_text(&Element::Object(u.input.clone())), 200)));
                 }
                 out
             };

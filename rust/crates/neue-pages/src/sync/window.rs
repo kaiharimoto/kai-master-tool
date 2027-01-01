@@ -92,9 +92,9 @@ pub(super) fn deck_text(d: &StoredDeck) -> Result<String, SyncError> {
 fn whole(app: &App, key: &str, what: &str) -> Result<(), SyncError> {
     let Some(library) = &app.library else { return Err(fault("there is none")) };
     match prefs::get(library, key).map_err(fault)? {
-        Some(text) if prefs::kept_as_it_is(key, &text).is_some_and(|why| why == "it does not read") => Err(
-            SyncError::Said(format!("{what} on this device cannot be read, so nothing is synced over the others'.")),
-        ),
+        Some(text) if prefs::does_not_read(key, &text) => Err(SyncError::Said(format!(
+            "{what} on this device cannot be read, so nothing is synced over the others'."
+        ))),
         _ => Ok(()),
     }
 }

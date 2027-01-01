@@ -19,6 +19,10 @@ const MAKE: &str = "settings:site:make";
 const UPDATE: &str = "settings:site:update";
 const DOWN: &str = "settings:site:down";
 const OPEN: &str = "settings:site:open";
+/// What becomes of the guide at the old place, once another was named.
+const TAKE: &str = "settings:site:move-down";
+const LEAVE: &str = "settings:site:move-leave";
+const STAY: &str = "settings:site:move-stay";
 
 static REPO: Line = Line {
     name: "settings:site:repo",
@@ -41,11 +45,16 @@ static TOKEN: Line =
 
 /// The repository and the branch as they are typed, kept; what was typed is said again as it was understood.
 fn keep(app: &mut App, forms: &mut Forms) {
+    if !forms.wrote(&REPO) && !forms.wrote(&BRANCH) {
+        return;
+    }
     let [repo, branch] = [&REPO, &BRANCH].map(|line| forms.says(app, line).to_string());
     let was = site::shown(app).map(|site| (site.state.repo.clone(), site.state.branch.clone()));
     site::set_repo(app, &repo, &branch);
     let now = site::shown(app).map(|site| (site.state.repo.clone(), site.state.branch.clone()));
-    if was != now {
+    // One that waits is asked about beside the field, which says the place that is used.
+    let waits = |app: &App| site::shown(app).is_some_and(|site| site.moves.is_some());
+    if was != now || waits(app) {
         forms.forget(app, &REPO);
         forms.forget(app, &BRANCH);
     }
@@ -70,7 +79,9 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, name: &str) -> Option<Outc
         REMOVE => _ = site::set_token(app, ""),
         MAKE => app.asked.push(Ask::Browse(site_publish::TOKEN_PAGE.to_string())),
         UPDATE => site::update(app),
-        DOWN => site::take_down(app),
+        DOWN | TAKE => site::take_down(app),
+        LEAVE => site::leaves_it(app),
+        STAY => site::stays(app),
         OPEN => {
             let address = site::shown(app).map(|site| site.state.address.clone());
             app.asked.extend(address.filter(|to| !kotlin::is_blank(to)).map(Ask::Browse));
@@ -81,6 +92,56 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, name: &str) -> Option<Outc
 }
 
 impl Sheet<'_> {
+    /// What is asked where another place was named while a guide is up at the one before.
+    fn moves(&self, site: &site::Shown<'_>, moves: &site::Moves) -> Vec<Node> {
+        let (kit, state) = (self.kit, site.state);
+        let to = if moves.repo == state.repo { format!("the branch {}", moves.branch) } else { moves.repo.clone() };
+        let at = site_publish::shown_at(state);
+        let asks = format!(
+            "\u{201c}{}\u{201d} is still public at {at}. Before {to} is used, say what becomes of it.",
+            state.title
+        );
+        let quiet = "Left there, it stays public and Neue no longer knows of it: only GitHub can take it down then.";
+        let off = site.working;
+        let does = vec![
+            self.action(TAKE, "Take it down", PLAIN, site.problem.or(off)),
+            self.action(LEAVE, "Leave it there", PLAIN, off),
+            self.action(STAY, "Cancel", PLAIN, None),
+        ];
+        let does = Node::flow_across(self.px(8.0), Bias::CENTER, self.px(4.0), does).outside(vec![kit.flush_start()]);
+        vec![kit.words(&asks, true, false), kit.words(quiet, false, true), does]
+    }
+
+    fn field(&self, line: &Line, called: &str, placeholder: &str, (least, most): (f32, f32)) -> Node {
+        let wide = Modifier::WidthIn(self.kit.px(least), self.kit.px(most));
+        crate::parts::called(self.forms.draw(self.kit, self.app, line, placeholder, true).outside(vec![wide]), called)
+    }
+
+    /// Where it goes up.
+    fn repository(&mut self, site: &site::Shown<'_>) {
+        let (kit, app, forms, state) = (self.kit, self.app, self.forms, site.state);
+        let repo = self.field(&REPO, "Repository, owner and name", "owner/name", (180.0, 280.0));
+        let fields = vec![repo, self.field(&BRANCH, "Branch", "main", (72.0, 120.0))];
+        let mut said = vec![Node::row(self.px(8.0), Bias::CENTER, fields)];
+        let (repo, branch) = (forms.says(app, &REPO), forms.says(app, &BRANCH));
+        if !kotlin::is_blank(repo) {
+            let wrong = site_publish::repo_problem(site_publish::repo_of(repo))
+                .or_else(|| site_publish::branch_problem(kotlin::trim(branch)));
+            said.extend(wrong.map(|words| kit.words(words, true, false)));
+        }
+        if let Some(moves) = site.moves.filter(|_| !kotlin::is_blank(&state.deck)) {
+            said.extend(self.moves(site, moves));
+        }
+        let said = Node::column(self.px(4.0), Bias::START, said);
+        self.row(
+            "Repository",
+            "The GitHub repository your host builds the site from, as owner/name, and its branch. The app writes one file \
+             there, index.html; the rest of the repository is yours.",
+            None,
+            said,
+        );
+    }
+
     /// `SiteSection`.
     pub(super) fn site(&mut self) {
         let (kit, app, forms) = (self.kit, self.app, self.forms);
@@ -106,32 +167,12 @@ impl Sheet<'_> {
             up,
         );
 
-        let field = |line: &Line, called: &str, placeholder: &str, (least, most): (f32, f32)| {
-            let wide = Modifier::WidthIn(kit.px(least), kit.px(most));
-            crate::parts::called(forms.draw(kit, app, line, placeholder, true).outside(vec![wide]), called)
-        };
-        let repo = field(&REPO, "Repository, owner and name", "owner/name", (180.0, 280.0));
-        let fields = vec![repo, field(&BRANCH, "Branch", "main", (72.0, 120.0))];
-        let mut said = vec![Node::row(self.px(8.0), Bias::CENTER, fields)];
-        let (repo, branch) = (forms.says(app, &REPO), forms.says(app, &BRANCH));
-        if !kotlin::is_blank(repo) {
-            let wrong = site_publish::repo_problem(site_publish::repo_of(repo))
-                .or_else(|| site_publish::branch_problem(kotlin::trim(branch)));
-            said.extend(wrong.map(|words| kit.words(words, true, false)));
-        }
-        let said = Node::column(self.px(4.0), Bias::START, said);
-        self.row(
-            "Repository",
-            "The GitHub repository your host builds the site from, as owner/name, and its branch. The app writes one file \
-             there, index.html; the rest of the repository is yours.",
-            None,
-            said,
-        );
+        self.repository(&site);
 
         let empty = forms.says(app, &TOKEN).is_empty();
         let placeholder = if site.has_token { "Saved \u{b7} type to change" } else { "None yet" };
         let mut token = vec![
-            field(&TOKEN, "Token", placeholder, (160.0, 240.0)),
+            self.field(&TOKEN, "Token", placeholder, (160.0, 240.0)),
             self.action(SAVE, "Save", PLAIN, empty.then_some("Type a token first")),
         ];
         if site.has_token && empty {

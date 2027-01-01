@@ -1,4 +1,4 @@
-//! Gameplay Mapper over the ladder's made-up cards, a few of them written, its deck saved in the test's own library; and the
+//! Mapper over the ladder's made-up cards, a few of them written, its deck saved in the test's own library; and the
 //! studio's demo of it over the builder's (`MapperStudio.kt`, `Mappers.demo`).
 
 use std::path::PathBuf;

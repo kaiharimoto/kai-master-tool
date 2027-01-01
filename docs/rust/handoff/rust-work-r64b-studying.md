@@ -584,7 +584,7 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
   a step adds to them are held now, two of the four tests by critic A.
 - The pages' tool is ten times as quick where `settle` in the copy's `tests/study.rs` gives up after 12 seconds: a mistake that hangs waits out its two minutes otherwise.
 - **One fault found by it** (b4b3dc998b): captions that roll were cut by letters, so "So" and then "Some lamps" was kept as "me lamps". In Kotlin too.
-- `MISTAKES_TESTS=study,ai_course` before `pages.py build` builds those tests alone: all of them together do not fit this machine's disk.
+- `pages.py build --tests study,ai_course` builds those tests alone: all of them together do not fit this machine's disk.
 - Known and left: an address like `/add2cart` (a digit between small letters) is not known as one that buys. The study opens only links of the course's own site.
 
 # The app ended in the middle of a course and of a seminar, 1 January

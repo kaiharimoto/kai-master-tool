@@ -60,7 +60,7 @@ use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
 use super::spotlight::{LINES, Spot, read_lines};
-use super::store::{CURRENT, Kept, Store};
+use super::store::{CURRENT, Kept, Opens, Store};
 use super::voice::Voice;
 use super::with_ai::WithAi;
 use crate::free_id;
@@ -231,6 +231,10 @@ pub struct Duels {
     pub drawer: Option<Drawer>,
     /// Where the log is a tab of the card's rail, whether it is the one shown.
     pub log_tab: bool,
+    /// The table was turned to the other person, who has not yet said that they are the one looking: nothing of it is shown.
+    pub covered: bool,
+    /// What the person said of the cover, where they did: that there is to be none.
+    pub(super) uncovered: Option<bool>,
     /// The verbs beside the card read are shown.
     verb_strip: bool,
     /// How many menus beside a card have been opened: each scrolls by itself.
@@ -297,6 +301,8 @@ pub struct Duels {
     known: RefCell<(Pooled, Known)>,
     /// Where a what-if branched from: carried from the file to the file.
     pub(super) origin: Option<(String, i32)>,
+    /// The test hands before the one on the table, the latest last, and those after it, the next last. Not Kotlin's.
+    pub(super) hands: (Vec<DuelGame>, Vec<DuelGame>),
     pub(super) store: Store,
     /// The duel in play on its way to its file.
     saves: Saves,
@@ -330,12 +336,14 @@ impl Held for Duels {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
         duels.saves = Saves::new(app.builder.away.clone());
         duels.effects = Effects::new(app.folder.clone());
-        match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
+        duels.read_cover();
+        let files = Opens::of(app);
+        match files.read(&duels.store, house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
             Kept::Unread => duels.leave(house_rulings::PATH, "The table's house rulings"),
         }
-        match duels.store.read(LINES, |text| Some(read_lines(text))) {
+        match files.read(&duels.store, LINES, |text| Some(read_lines(text))) {
             Kept::Read(lines) => duels.spot = Spot::of(lines),
             Kept::None => {}
             Kept::Unread => duels.leave(LINES, "The lines made before"),
@@ -344,7 +352,7 @@ impl Held for Duels {
             let record = DuelCodec::decode(text)?;
             Some((DuelGame::of(&record).ok()?, record))
         };
-        let (left, aside) = duels.store.read_or_aside(CURRENT, read);
+        let (left, aside) = files.read_or_aside(&duels.store, CURRENT, read);
         if aside {
             duels.unsaid.push(SET_ASIDE.into());
         }
@@ -363,6 +371,9 @@ impl Held for Duels {
         duels
     }
 }
+
+/// How many test hands are kept to go back to.
+const HANDS_KEPT: usize = 50;
 
 /// The log and the card's words, wherever the table has them.
 impl Duels {
@@ -477,6 +488,8 @@ impl Duels {
             chat: String::new(),
             drawer: None,
             log_tab: false,
+            covered: false,
+            uncovered: None,
             verb_strip: false,
             menus: 0,
             verb_cursor: None,
@@ -511,6 +524,7 @@ impl Duels {
             tally: RefCell::default(),
             known: RefCell::default(),
             origin: None,
+            hands: (Vec::new(), Vec::new()),
             store,
             saves: Saves::default(),
             unread: Vec::new(),
@@ -659,11 +673,21 @@ impl Duels {
         self.new_topic();
         self.changed(game);
         self.origin = None;
-        self.dealt();
+        self.cleared();
         // Across from Ai, where it deals for its own seat or plays there.
         let its = app.settings().duel.ai_seat;
         self.bottom = i32::from(by_ai && its == 0 && !header.solo);
         self.sits_across(app);
+        self.warn_unkept();
+        self.save();
+        // Turn 1 opens by itself too.
+        self.begin_turn(app);
+    }
+
+    /// Nothing of the last table's in hand, chosen or laid open: another stands there.
+    fn cleared(&mut self) {
+        self.dealt();
+        self.covered = false;
         self.close_spotlight();
         self.close_choice();
         self.choice.resolve_strip = false;
@@ -678,10 +702,47 @@ impl Duels {
         self.inspected = None;
         self.log_pick = Vec::new();
         self.insert_after = None;
-        self.warn_unkept();
-        self.save();
-        // Turn 1 opens by itself too.
-        self.begin_turn(app);
+    }
+
+    /// Another test hand from `header`, the one on the table and those round it kept as they were left, until another duel is
+    /// begun or the app closes.
+    pub(super) fn next_hand(&mut self, app: &App, header: &DuelHeader) {
+        if DuelGame::start(header, self.now()).is_err() {
+            // Refused, and said why: the hand on the table is not kept beside itself.
+            return self.start(app, header);
+        }
+        let (mut before, after) = std::mem::take(&mut self.hands);
+        before.extend(self.game.clone());
+        before.extend(after.into_iter().rev());
+        let over = before.len().saturating_sub(HANDS_KEPT);
+        before.drain(..over);
+        self.start(app, header);
+        self.hands = (before, Vec::new());
+    }
+
+    /// Whether there is a hand before the one on the table, and one after it.
+    pub fn other_hands(&self) -> (bool, bool) {
+        (!self.hands.0.is_empty(), !self.hands.1.is_empty())
+    }
+
+    /// "Hand 2 of 3", once there is more than one.
+    pub(super) fn which_hand(&self) -> Option<String> {
+        let (before, after) = (self.hands.0.len(), self.hands.1.len());
+        (before + after > 0).then(|| format!("Hand {} of {}", before + 1, before + after + 1))
+    }
+
+    /// The hand before the one on the table, or the one after it, as it was left.
+    pub(super) fn turn_to_hand(&mut self, back: bool) {
+        let mut hands = std::mem::take(&mut self.hands);
+        let (from, to) = if back { (&mut hands.0, &mut hands.1) } else { (&mut hands.1, &mut hands.0) };
+        if let Some(game) = from.pop() {
+            to.extend(self.game.take());
+            self.other_duel(false);
+            self.changed(game);
+            self.cleared();
+            self.save();
+        }
+        self.hands = hands;
     }
 
     /// The duel put on the table is not kept, where the file holds one that cannot be read: that is said.
@@ -1214,6 +1275,12 @@ impl Duels {
         self.save();
     }
 
+    /// Whether the other seat is the person's to sit at too: a duel of two seats at this screen, neither of them Ai's.
+    pub fn sits_at_either(&self, app: &App) -> bool {
+        let two = self.game.as_ref().is_some_and(|g| !g.state.solo);
+        two && !self.networked() && !self.looks_on() && self.ai_engaged(app).is_none()
+    }
+
     /// `swap()`: sit at the other seat.
     pub fn swap(&mut self, app: &App) {
         if self.between_two() || self.spectating() || self.game.as_ref().is_none_or(|g| g.state.solo) {
@@ -1228,6 +1295,33 @@ impl Duels {
         self.close_spotlight();
         self.bottom = 1 - self.bottom;
         self.strip = None;
+        self.cover(app);
+    }
+
+    /// Whether one screen shows this table through one seat's eyes at a time, for two people who take turns at it.
+    pub fn takes_turns(&self, app: &App) -> bool {
+        let alone =
+            !self.between_two() && !self.spectating() && self.replay.is_none() && self.ai_engaged(app).is_none();
+        let duel = &app.settings().duel;
+        alone && duel.knowledge == KNOW_SEAT && self.game.as_ref().is_some_and(|g| !g.state.solo)
+    }
+
+    /// The table just turned covered until its next player takes the cover off, and what the last one had open put away.
+    fn cover(&mut self, app: &App) {
+        if !self.covers() || !self.takes_turns(app) {
+            return;
+        }
+        self.covered = true;
+        app.says(&super::around::cover_words(self, app.builder.form.touch()).join(" "));
+        self.drawer = None;
+        self.hovered = None;
+        self.inspected = None;
+        self.picked = None;
+        self.lp_pad = None;
+        self.chain_menu = None;
+        self.log_pick = Vec::new();
+        self.clear_selection();
+        self.show_verbs(false);
     }
 
     /// `openPile(seat, kind)`: a pile laid open, or shut when it was.
@@ -1486,6 +1580,10 @@ impl Duels {
         let seat = if self.networked() { self.my_seat() } else { active };
         if !solo && seat != active {
             return self.act(app, &[DuelAction::Propose(action::Propose { seat, phase, end })], Some(seat));
+        }
+        if let Some(why) = self.not_theirs_to_end(app).filter(|_| end) {
+            self.refuse(why);
+            return false;
         }
         match phase {
             _ if end => self.act(app, &[DuelAction::EndTurn], Some(seat)),

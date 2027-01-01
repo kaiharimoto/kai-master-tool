@@ -75,3 +75,22 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
    closed, by the lead's word.
 6. **Held by** `prep.rs`, `phone_room.rs`, `neue-host/tests/{killed,companion}.rs`. Whose yes: hunt/pages, for 38db567d80 and
    4c76970d8e (31 December, 06:44 UTC). The tests it asked for, and a desk that says the end once it is looked at, are the commit after. No real phone was tried.
+
+## Every page on every Android, and what it cut (31 December, the evening)
+
+1. **The walk:** `versions.py` looks at all eleven pages, upright and lying, at 100 and 200 %. Run 53005370780 (6def8816b2): six of eight green, Android 8 but for
+   the Kotlin app's network, and Android 16's tablet at a fault of the app, B1581. Both mended at df28ea43d8, not walked yet. 10, 12 and 14 would show nothing new.
+2. **B1581, for kai's week:** with the caret in a field and no soft keyboard, a page sprang back to it as it was read on. `r78a/B1581.patch`, for the line's
+   a44bde71bb; in the joined tree 53477ad18d. hunt/pages has it to read; the lead lands it.
+3. **Built, a commit a thing:** B1539 and B1542 (a replay and a watched match beside their table), B1540 (Ai's conversation lying down), B1541 (*Only* and *Up*),
+   B1543 (figures and presses side by side), B1544 (Prep's lines), B1545 (the World's tables), B1567 (a tablet at 200 %). Rows in `BUGS.md`.
+4. **None of the eight in kai's week**, by the lead's word. What kai would see anew: `r78a/lying-down.png` and `upright.png`. The kept pictures: d5421f02e2, alone.
+5. **Held by** `neue-pages/tests/phone_words.rs`, `lying_room.rs` and `follows.rs`; `Placed::cut_words` of the kit says which words end before they are said.
+6. **Checked:** clippy, neue-kit, neue-host and neue-pages whole, stale and rest_law. **Whose yes:** hunt/pages, for B1581 (31 December, 18:57 UTC); and for the rest by reading (19:25 UTC); its two small notes are answered by 66297acb25, which it has not read. The pictures are kai's.
+7. **The walk on the line** (run 53053445703, 37cb325914): both tablets green; the six phones fell in the walk alone, at Settings in the index lying down, which scrolls there. Mended at 13a4517ff2. B1581, GIF, HEIC and AVIF went through on all it asks them of.
+8. **B1589, for kai's week** (`r78a/B1589.patch`, on c0780e5e75): what a phone saves and Skia does not read is made a PNG or a JPEG by Android's own decoder where
+   a picture is pasted, dropped or chosen. r67b-apps says yes and compiled it against SDK 36 (19:49 UTC); no emulator yet. Its walk step is 08453dd558, which goes
+   on after 4be3440ee8, 6def8816b2 and df28ea43d8 and wants B1589 in the APK.
+9. **Left of it, for after the week:** try an upright HEIC on an emulator, for BitmapFactory may leave it on its side, as in today's app, and the JPEG made of it says
+   no more how it was held (`ExifInterface` from Android 9 on; the turning is in `MainActivity.kt`, `upright`). `PictureRead.of` lets a RuntimeException of the decoder's
+   through, which would close the app: it may answer the picture as it came. And B1592.

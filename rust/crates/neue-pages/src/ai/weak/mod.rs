@@ -1,7 +1,7 @@
 //! What is weak in how Ai works (improvement 133): counted by the app's own code from what it has recorded already, the largest loss first,
 //! each line with the files it was read from. No model is asked, and nothing here proposes, tries or changes anything: it shows.
 //!
-//! It is off until the person turns it on in Settings, in a file of this device's own ([`DEVICE`]) that neither a sync nor a backup takes:
+//! It is off until the person turns it on in Settings, in a file of this device's own ([`weak::PATH`]) that neither a sync nor a backup takes:
 //! a setting would have gone to every device. The rules of what is counted and how it is ranked are [`neue_core::ai::better::weak`]'s.
 
 mod read;
@@ -27,8 +27,6 @@ use crate::shell::{After, App, Dialog, Held};
 use crate::webs::Webs;
 use crate::work::{Came, Work};
 
-/// The person's yes to it, under Ai's folder: this device's alone.
-pub(crate) const DEVICE: &str = "better/device.json";
 const ON: &str = "{\"weak\":true}";
 const OFF: &str = "{\"weak\":false}";
 
@@ -54,7 +52,7 @@ impl Held for Allowed {
 
 /// What the file says. One that does not read says nothing, and nothing is off.
 fn kept(root: &DataRoot) -> bool {
-    let text = root.read(&place(DEVICE)).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+    let text = root.read(&place(weak::PATH)).ok().and_then(|bytes| String::from_utf8(bytes).ok());
     let said = text.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
     said.is_some_and(|said| said["weak"].as_bool() == Some(true))
 }
@@ -74,7 +72,7 @@ pub(crate) fn turn(app: &mut App, to: bool) {
     let Some(root) = app.folder.clone() else {
         return app.note("This window keeps nothing, so it cannot be turned on".to_string());
     };
-    match to_disk(&root, DEVICE, if to { ON } else { OFF }) {
+    match to_disk(&root, weak::PATH, if to { ON } else { OFF }) {
         Ok(()) => app.with(|allowed: &mut Allowed, _| allowed.0 = to),
         Err(why) => app.note(format!("That could not be kept: {why}")),
     }

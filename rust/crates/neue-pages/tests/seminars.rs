@@ -762,7 +762,7 @@ fn a_seminar_is_written_out_on_its_own_clock_and_goes_on_from_where_it_stopped()
     assert!(its(&w).listening().is_none(), "nothing here can");
     *desk.ear.lock().unwrap() = Ear::NeedsModel;
     writes_out(&mut w, "s1", false);
-    assert!(note(&mut w).contains("download the voice model first"));
+    assert!(note(&mut w).contains("download the speech model first"));
 
     *desk.ear.lock().unwrap() = Ear::Ready;
     // Whoever listens at the microphone goes first.

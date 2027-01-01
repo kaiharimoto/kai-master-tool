@@ -17,7 +17,8 @@ Search first (`playbook_search`, by the cards): when the entry exists, update it
 adding it twice. Every entry says where it came from (sources: "the person, <date>" with what they said, word for word, as
 its note, "first principles, <date>",
 "Yugipedia: <page>", "<event> list") and how sure it is (confidence: stated, shown or inferred — "verified" is the app's,
-given only when `playbook_check` has run a line). Write card names exactly as printed: the table finds a line by the cards in
+given only when a run has followed a line: `playbook_check`, or `run` as you write it). Write card names exactly as
+printed: the table finds a line by the cards in
 its needs, so a nickname or "any Level 4" there is a line that never comes up (the answer says which names were not
 cards; put a kind of card in the body, never in needs). Write each entry when you learn it, never at the end. The
 playbook keeps the detail, with no room limit; the guide keeps the plan and names the entries it rests on ("see line-3").
@@ -60,10 +61,14 @@ message gives it, so the table finds it when that deck sits across.
    going second; what they will likely side in against you, and how your lines change for it. Six swaps or fewer, so it
    is done in time and remembered — no notes are allowed at the table. Write each plan with `set_siding_plan` (deck_id
    this deck, against the opponent deck's name as the first message gives it, turn first and second, out and in one entry
-   per copy, why): that is the plan the Siding page shows and Prep's drills ask the person until they know it.
+   per copy, why): that is the plan the Siding page shows and Prep's drills ask the person until they know it. As many in
+   as out, only what the deck holds, or it is not saved. Where a plan stands already the person is asked before it changes:
+   go on meanwhile, by the one that stands.
 8. **One matchup entry** (`playbook_write`, kind matchup, against set): their plan in two lines, the three things that
-   decide the matchup, your plan first and second, and the siding, each naming the decisions it rests on ("see
-   decision-12"). Its body short; the detail is in the decisions.
+   decide the matchup, your plan first and second, each naming the decisions it rests on ("see decision-12"), and the
+   siding in lines of its own, each card with its count: “Going first, out: 2 Card Name, 1 Card Name”
+   and on the next line “Going first, in: 3 Card Name” (or Going second).
+   Its body short; the detail is in the decisions.
 9. **The guide:** a few entries labelled **Matchups** — "Matchups: vs <deck> — …" (the plan each way, the choke point that
    decides it, the siding) — and what you could not settle under **Open questions**.
 10. **Read it back.** Before the report, `ask_user` with heard set to the five decisions that matter most, one line each,
@@ -564,7 +569,7 @@ Start with `reader_guide` plan_upgrade: it finds the chapters by title and names
 - "line": line {name, note, steps [{card, action, phase ("Your Main Phase 1" / "Their Main Phase 1"), stoppedBy [cards], ifStopped}], endBoard [cards], endSet [cards]}, frames (true).
 - "lanes": line (as above), your turn and theirs.
 - "board": up [cards], down [cards], caption.
-- "ledger": side {matchup, sideIn [cards, one per copy], sideOut [...], theirChoke, plan, why}.
+- "ledger": side {matchup, sideIn [cards, one per copy], sideOut [...], theirChoke, plan, why}. As many in as out, only what the deck holds: a plan that could not be played is refused.
 - "hands": hands [{cards [5], verdict, answer}], or no hands for sample hands.
 - "checklist": items, title.
 - "table" has header [..] and rows [[..]]. With three or more columns, optional "mobileCards" maps exact first-cell text to an ordered array of 1–5 printed names without brackets. Illustrate specific pairs or odds on phones. Skip generic rows and never substitute cards for missing art.

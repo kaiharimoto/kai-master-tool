@@ -414,7 +414,7 @@ fn a_travel_copy_without_every_print_is_refused_in_words() {
     window.click("present:bar:export");
     window.click("menu:export:travel");
     waited(&mut window);
-    says(&window, "Some prints are missing. Attach all card pictures and export again.");
+    says(&window, "Some card pictures are missing. Attach them all and export again.");
     assert!(window.asked().is_empty());
 }
 

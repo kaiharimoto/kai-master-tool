@@ -5,7 +5,7 @@
 mod quick;
 
 use std::ops::ControlFlow;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use neue_ai::helping::{Places, Reaching, VIDEO_KEY};
@@ -17,6 +17,8 @@ use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::crew::crew_fold::TaskState;
+use neue_core::ai::crew::crew_log::{self, CrewEntry, ROOT};
+use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::helping::{Asker, Ending, Models, Plain, Question, Takes, Watched};
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
@@ -66,6 +68,7 @@ impl Room {
                 about: (Place::Model, Box::new(move |id| format!("{at}/about/{id}"))),
             },
             picked: Mutex::default(),
+            crews: OnceLock::new(),
         }
     }
 }
@@ -84,6 +87,7 @@ fn asker(connection: Option<&str>) -> Asker {
         soul: "Made up.".into(),
         tools: ["card_info", "edit_deck"].map(|n| ToolSpec::new(n, "", Object::default(), ToolGroup::App)).to_vec(),
         deck: None,
+        crew: None,
     }
 }
 
@@ -201,6 +205,22 @@ fn a_video_with_no_key_asks_nobody_and_a_failure_holds_none() {
     assert!(!why.contains(KEY) && !why.is_empty(), "{why}");
 }
 
+/// A key is told to its own provider and to nobody else: another connection's is never tried on Gemini.
+#[test]
+fn a_video_is_never_asked_for_with_another_providers_key() {
+    let room = Room::new();
+    let by = Asker {
+        prefs: kotlinx::decode(
+            r#"{"connections":[{"id":"o-1","provider":"openai","model":"m"},{"id":"g-1","provider":"gemini","model":"m"}]}"#,
+            &SESSION_JSON,
+        )
+        .expect("settings"),
+        ..asker(None)
+    };
+    let another = room.reaching(Vec::new(), "http://127.0.0.1:9", &[("connection:o-1", "another-made-up-key")]);
+    assert_eq!(another.watch(&by, "abc", None, &Ending::default()), Some(Watched::NeedsKey));
+}
+
 /// A critic's round: one call of `tool` with `input`.
 fn verdict(tool: &'static str, input: &'static str) -> Round {
     scripted::says(move || {
@@ -244,6 +264,68 @@ fn only_a_critic_s_own_pass_lets_a_package_in() {
     for rounds in silent {
         let said = judged(&by, "m", rounds);
         assert!(!said.gate.ok && said.gate.words.contains("gave no verdict"), "{}", said.gate.words);
+    }
+}
+
+/// What a swarm's root or one of its agents has judged or watched is in its crew's log, and so in its budget; what a conversation without one
+/// asks is in no log, nor is a tool's call taken for one of the root's own (B1632).
+#[test]
+fn what_a_crew_asks_of_a_model_beside_its_talk_is_the_crews() {
+    let (room, desk) = (Room::new(), crew_room::Room::new());
+    let profile =
+        RunProfile { budget: RunBudget::of_minutes(30), ..run_profile::preset(run_profile::STUDY, "ask", None, None) };
+    desk.crews.begin("swarm", &profile).expect("begun");
+    desk.mind(|_, _, _| vec![crew_room::answers("Report")]);
+    assert!(!desk.tool("swarm", "agent_spawn", r#"{"role":"scout","brief":"one"}"#).is_error);
+    assert!(!desk.tool("swarm", "agent_wait", "{}").is_error);
+    let spent = |of: &str| {
+        let log = desk.crews.of(of).entries();
+        let own = |e: &&CrewEntry| e.kind == crew_log::SPENT && e.text == "asked beside its conversation";
+        log.iter().filter(own).map(|e| (e.from.clone(), e.input, e.output, e.cost_usd)).collect::<Vec<_>>()
+    };
+    assert!(spent("swarm").is_empty());
+    let gates = kotlinx::decode::<Admission>(r#"{"gates":[]}"#, &SESSION_JSON).expect("gates");
+    let pass = r#"{"verdict":"pass","why":"Nothing to fault."}"#;
+    let judges = |of: Option<(&str, &str)>| {
+        let reaching = room.reaching(vec![verdict("critic_verdict", pass), says("Done.")], "", &[]);
+        assert!(reaching.crews.set((*desk.crews).clone()).is_ok());
+        let by = Asker { crew: of.map(|(of, task)| (of.into(), task.into())), ..asker(Some("c-1")) };
+        assert!(reaching.critic(&by, (&package("m"), &gates), &Ending::default()).expect("not ended").gate.ok);
+    };
+    judges(Some(("swarm", ROOT)));
+    judges(Some(("swarm", "t1")));
+    judges(Some(("a talk", ROOT)));
+    judges(None);
+    let who = spent("swarm").into_iter().map(|(from, input, output, _)| (from, input, output)).collect::<Vec<_>>();
+    let of = |from: &str| (from.to_string(), 10, 2);
+    assert_eq!(who, [of(ROOT), of(ROOT), of("t1"), of("t1")], "both rounds of each");
+    assert!(spent("a talk").is_empty());
+
+    let models = r#"{"models":[{"name":"models/gemini-2.5-pro","supportedGenerationMethods":["generateContent"]}]}"#;
+    let watched = r#"{"candidates":[{"content":{"parts":[{"text":"A deck."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1000000,"candidatesTokenCount":100}}"#;
+    let (at, _heard) = server(vec![answer("200 OK", "{}"), answer("200 OK", models), answer("200 OK", watched)]);
+    let reaching = room.reaching(Vec::new(), &at, &[(VIDEO_KEY, KEY)]);
+    assert!(reaching.crews.set((*desk.crews).clone()).is_ok());
+    let by = Asker { crew: Some(("swarm".into(), ROOT.into())), ..asker(None) };
+    assert!(matches!(reaching.watch(&by, "abc", None, &Ending::default()), Some(Watched::Seen { .. })));
+    let (from, input, output, cost) = spent("swarm").pop().expect("counted");
+    assert_eq!((from.as_str(), input, output), (ROOT, 1_000_000, 100));
+    assert!(cost.is_some_and(|cost| cost > 1.0), "{cost:?}");
+    let all = desk.crews.of("swarm").snapshot().spent;
+    assert!(all.input > 1_000_000, "the budget reads it: {all:?}");
+    assert_eq!(desk.crews.cut_off("swarm"), None);
+
+    // By a model without a price: it costs nothing in a budget of dollars, and that is said.
+    for said in ["1 video was not priced.", "2 videos were not priced."] {
+        let models = models.replace("gemini-2.5-pro", "gemini-99-pro");
+        let (at, _heard) = server(vec![answer("200 OK", "{}"), answer("200 OK", &models), answer("200 OK", watched)]);
+        let reaching = room.reaching(Vec::new(), &at, &[(VIDEO_KEY, KEY)]);
+        assert!(reaching.crews.set((*desk.crews).clone()).is_ok());
+        assert!(matches!(reaching.watch(&by, "abc", None, &Ending::default()), Some(Watched::Seen { .. })));
+        let log = desk.crews.of("swarm").entries();
+        let last = log.iter().rfind(|e| e.kind == crew_log::SPENT).expect("counted");
+        assert_eq!((last.input, last.cost_usd), (1_000_000, Some(0.0)));
+        assert_eq!(desk.crews.cut_off("swarm").as_deref(), Some(said));
     }
 }
 

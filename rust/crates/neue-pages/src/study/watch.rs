@@ -249,7 +249,8 @@ impl Engine {
         let watching = format!("Watching chapter {n}: {}", chapter.title);
         self.line(&watching);
         let how = format!(
-            "Playing the video muted at {WATCH_RATE}\u{d7} \u{2014} its captions, or its sound for the voice model, and a picture at each new scene."
+            "Playing the video muted at {WATCH_RATE}\u{d7} \u{2014} its captions, or its sound for the speech model, and \
+             a picture at each new scene."
         );
         self.reads(&watching, &how, &spot);
         let mut said = between(|| self.watches(&stands), || self.captions())?;
@@ -350,7 +351,7 @@ impl Engine {
         let n = chapter.n;
         let title = format!("Listening to chapter {n}: {}", chapter.title);
         self.line(&title);
-        self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", spot);
+        self.reads(&title, "Writing out the video's sound on this computer\u{2026}", spot);
         let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
         self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
         if played.sound.len() > SOUND {

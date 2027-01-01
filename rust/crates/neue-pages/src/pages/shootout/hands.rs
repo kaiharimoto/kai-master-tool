@@ -387,6 +387,15 @@ impl Sheet<'_> {
         Node::column(self.px(2.0), Bias::START, vec![face, role]).with(Modifier::Width(self.px(width)))
     }
 
+    /// A card in words: its name, its group and its text.
+    fn card_aloud(&self, id: i32, roles: bool) -> String {
+        let card = self.app.builder.cards.by_id(CardId(id));
+        let (name, text) =
+            card.map_or_else(Default::default, |card| (&*card.name, card.description.replace('\n', " ")));
+        let role = self.s.role_of(id).filter(|_| roles).map(|role| format!(", {role}")).unwrap_or_default();
+        format!("{name}{role}. {text}")
+    }
+
     fn hand_face(&self, id: i32, width: f32, mark: Option<&str>, how: How, place: usize) -> Node {
         let (kit, decided) = (self.kit, how.deciding == Some(id));
         let size = (kit.px(width), kit.px(width / CARD_RATIO));
@@ -408,6 +417,8 @@ impl Sheet<'_> {
                 Tap::Marks => marks,
                 _ => Press { emphasis: true, ..Press::new(name).caption("Read") },
             };
+            // Whoever listens has no pointer to rest on it: what it is and does is said as the keys come to it.
+            let press = if self.app.listened { press.told(self.card_aloud(id, how.roles)) } else { press };
             // A finger held on it reads it; a hover does at a desk.
             on.push(face.pressing(Press { menu: self.touch, ..press }));
         } else {

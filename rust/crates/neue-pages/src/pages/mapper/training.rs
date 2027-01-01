@@ -265,7 +265,7 @@ impl Sheet<'_> {
         parts.extend([
             self.half(),
             self.label("This machine"),
-            self.words(&prefs.probe.as_ref().map_or_else(|| "Not probed yet.".to_string(), train_words::probe)),
+            self.words(&prefs.probe.as_ref().map_or_else(|| "Not looked for yet.".to_string(), train_words::probe)),
             self.flush(self.unless("Probe again", PLAIN, PROBE, off)),
             self.label("The plan"),
             self.words(&train_words::plan(&Training::plan(self.app))),

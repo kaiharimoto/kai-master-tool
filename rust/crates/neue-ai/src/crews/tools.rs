@@ -3,11 +3,9 @@
 
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
-use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskView};
-use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::crew::crew_fold::CrewSnapshot;
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile;
-use neue_core::ai::operator_words;
-use neue_core::ai::web::untrusted;
 use neue_core::ai::{crew_tools, tool_spec};
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -19,6 +17,11 @@ use super::running::Crews;
 
 /// `AgentRecipe.PREFIX`: a role that is an agent of the open deck's code library.
 const RECIPE: &str = "agent:";
+
+/// Why no agent is started in the conversation of a swarm that is over: the budget the person gave it is over too, and an agent begun there
+/// would have none (B1628).
+const RUN_OVER: &str = "This conversation's swarm is over, and the budget the person gave it with it. More agents are a new swarm: \
+                        profile_propose shows the person one, which they start. Or do it here yourself, with delegate for a long reading.";
 
 /// A tool's answer (`MetaAnswer`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,30 +73,6 @@ pub(super) fn ok(content: impl Into<String>, summary: impl Into<String>) -> Answ
 pub(super) fn fail(why: impl Into<String>) -> Answer {
     let why = why.into();
     Answer { content: why.clone(), summary: why, is_error: true }
-}
-
-/// One agent's end as its starter reads it: its words in an envelope, a report and never a checked fact.
-fn report(t: &TaskView) -> String {
-    let mut out = format!("{} ({}): {}", t.id, t.role, t.state.word());
-    if !kotlin::is_blank(&t.why) {
-        out += &format!(" \u{2014} {}", t.why);
-    }
-    if !kotlin::is_blank(&t.report) {
-        out += &format!("\n{}", untrusted::wrap(&format!("agent:{}", t.id), &t.report));
-    }
-    if !t.state.ended() && !kotlin::is_blank(&t.progress) {
-        out += &format!("\nLatest: {}", t.progress);
-    }
-    out
-}
-
-/// One message as it is read, its sender's words in an envelope.
-fn message(e: &CrewEntry) -> String {
-    if e.from == operator_words::BY {
-        return untrusted::wrap("Claude, at the person's desk", kotlin::trim(&e.text));
-    }
-    let words = format!("{} from {}: {}", e.kind, e.from, e.text);
-    untrusted::wrap(&format!("agent:{}", e.from), kotlin::trim(&words))
 }
 
 fn roles() -> String {
@@ -164,12 +143,11 @@ impl Crews {
             "agent_wait" => self.wait_tool(conversation, me, input, call.stop),
             "agent_send" => self.send_tool(conversation, me, input),
             "agent_inbox" => {
-                let got = self.of(conversation).inbox(me);
-                if got.is_empty() {
-                    ok("No new messages.", "No new messages")
-                } else {
-                    let said: Vec<String> = got.iter().map(message).collect();
-                    ok(said.join("\n\n"), format!("{} new messages", got.len()))
+                let crew = self.of(conversation);
+                let (new, now) = (crew.inbox(me), crew.snapshot());
+                match crew.handing(me, |handing| handing.read(&now.tasks, new)) {
+                    None => ok("No new messages.", "No new messages"),
+                    Some((said, many)) => ok(said, format!("{many} new messages")),
                 }
             }
             "agent_status" => status(&self.of(conversation).snapshot(), &tool_spec::strings(input, "ids")),
@@ -196,6 +174,9 @@ impl Crews {
         asks: &dyn Asks,
         input: &Object,
     ) -> Result<Answer, String> {
+        if self.run_is_over(conversation) {
+            return Err(RUN_OVER.to_string());
+        }
         let asked = kotlin::trim(tool_spec::string(input, "role").unwrap_or_default());
         // An agent Ai wrote for the deck: its recipe, admitted on this device, is the role.
         let role = if asked.starts_with(RECIPE) { Some(asks.recipe(asked)?) } else { agent_role::named(Some(asked)) };
@@ -228,28 +209,54 @@ impl Crews {
         }
     }
 
+    /// The reports of agents that `me` started, each handed over once and none left out without a word. Named ones are handed over again.
     fn wait_tool(&self, conversation: &str, me: &str, input: &Object, stop: &Stop) -> Answer {
         let crew = self.of(conversation);
-        let mine = started_by(&crew.snapshot(), me);
-        let mut ids = tool_spec::strings(input, "ids");
-        if ids.is_empty() {
-            ids.clone_from(&mine);
-        }
+        let now = crew.snapshot();
+        let mine = started_by(&now, me);
+        let named = tool_spec::strings(input, "ids");
+        let every = named.is_empty();
+        let mut ids = if every { mine.clone() } else { named };
         ids.retain(|id| mine.contains(id));
         if ids.is_empty() {
             return fail("You have no agents to wait for.");
         }
         let all = tool_spec::string(input, "until") != Some("any");
+        let new = |now: &CrewSnapshot| -> Vec<String> {
+            let has = |id: &String| now.task(id).is_some_and(|t| crew.handing(me, |handing| handing.has(t)));
+            ids.iter().filter(|id| !has(id)).cloned().collect()
+        };
+        // Those whose report is still owed, of the named ones too: the same ids named again hand over what there was no room for, and the
+        // first to end is the first since this was last asked. Where every named one was handed over, they begin again.
+        let owed = new(&now);
+        let had: Vec<String> =
+            ids.iter().filter(|id| !every && !owed.is_empty() && !owed.contains(id)).cloned().collect();
+        let waits = if owed.is_empty() && !every { ids.clone() } else { owed };
+        if waits.is_empty() {
+            let had = format!(
+                "You have the reports of all {} agents you started. agent_wait with ids hands one over again.",
+                ids.len()
+            );
+            let notes = crew.inbox(me);
+            let notes = crew.handing(me, |handing| handing.waited(&[], notes));
+            let said = if notes.is_empty() { had } else { format!("{had}\n\n{notes}") };
+            return ok(said, "No new reports");
+        }
         let seconds = tool_spec::int(input, "seconds").unwrap_or(600).clamp(5, 1800);
-        let Ok(got) = crew.wait(&ids, all, i64::from(seconds) * 1000, Some(me), stop) else {
+        let Ok(got) = crew.wait(&waits, all, i64::from(seconds) * 1000, Some(me), stop) else {
             return fail("The wait was stopped.");
         };
-        // What the reports say is in this answer: read. A note is in no report, so it is handed over beside them (B442).
-        let inbox = crew.inbox(me);
-        let notes = inbox.iter().filter(|e| e.kind == crew_log::NOTE).map(message);
         let ended = got.iter().filter(|t| t.state.ended()).count();
-        let said: Vec<String> = got.iter().map(report).chain(notes).collect();
-        ok(said.join("\n\n"), format!("{ended} of {} agents ended", got.len()))
+        // What the reports say is in this answer: read.
+        let inbox = crew.inbox(me);
+        let mut said = crew.handing(me, |handing| handing.waited(&got, inbox));
+        if !had.is_empty() {
+            let had = had.join(", ");
+            said += &format!(
+                "\n\n[You have the reports of {had} already: agent_wait with those ids alone hands them over again]"
+            );
+        }
+        ok(said, format!("{ended} of {} agents ended", got.len()))
     }
 
     fn send_tool(&self, conversation: &str, me: &str, input: &Object) -> Answer {

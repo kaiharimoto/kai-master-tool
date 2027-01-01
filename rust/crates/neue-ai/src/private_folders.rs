@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use neue_core::ai::better::skill_versions;
+use neue_core::ai::better::{skill_versions, weak};
 use neue_core::ai::crew::crew_awake;
 use neue_core::ai::crew::routes::SEEN_PATH;
 use neue_core::ai::crew::schedules::CONFIRMED_PATH;
@@ -31,9 +31,10 @@ pub const CLI_RUN: &str = "cli-run";
 /// `CliRun.OLD_FOLDER`: where they ran until 1.0.98, inside Ai's folder.
 pub const OLD_CLI_RUN: &str = "ai/run";
 /// What the app keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it, and what
-/// they last chose and saw, whether it is kept awake, what is half written to Ai, the lesson it is in, what their answers to its questions did here, how far
-/// its nights were told, which goals were set here, and which versions of the skills it wrote itself. Kotlin deletes these with the rest, and a schedule never runs again.
-pub const KEPT_IN_RUN: [&str; 13] = [
+/// they last chose and saw, whether it is kept awake, what is half written to Ai, the lesson it is in, what their answers to its
+/// questions did here, how far its nights were told, which goals were set here, which versions of the skills it wrote itself,
+/// and whether *What is weak* is on. Kotlin deletes these with the rest, and a schedule never runs again.
+pub const KEPT_IN_RUN: [&str; 14] = [
     DESK_FILE,
     CONFIRMED_PATH,
     LAST_MINUTES,
@@ -47,6 +48,7 @@ pub const KEPT_IN_RUN: [&str; 13] = [
     asked::PATH,
     skill_versions::HERE,
     skill_versions::UNREAD,
+    weak::PATH,
 ];
 
 /// `OwnerOnly.apply(f)`: `path` is its owner's alone to read and write, as far as the file system can say so. Never an

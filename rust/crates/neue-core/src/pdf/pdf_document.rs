@@ -35,6 +35,28 @@ struct PdfFont {
     metrics: Rc<TrueType>,
     /// Each glyph used, with the first character it stood for.
     used: BTreeMap<i32, i32>,
+    /// The letters the font lacks. Each is drawn as the one box it has for them all, but by a number of its own past its glyphs, or
+    /// every one of them would be copied and found as the first.
+    lacks: Vec<i32>,
+}
+
+impl PdfFont {
+    /// The number `cp` is drawn by, which the font lacks: 0 where there is none left.
+    fn boxed(&mut self, cp: i32) -> i32 {
+        let at = self.lacks.iter().position(|lacked| *lacked == cp).unwrap_or_else(|| {
+            self.lacks.push(cp);
+            self.lacks.len() - 1
+        });
+        let number = self.metrics.glyph_count.saturating_add(whole(at));
+        if number > 0xffff { 0 } else { number }
+    }
+
+    /// Which glyph each number is, two bytes each, where some are not a glyph's own.
+    fn map(&self) -> Vec<u8> {
+        let glyphs = u16::try_from(self.metrics.glyph_count).unwrap_or(u16::MAX);
+        let own = (0..glyphs).flat_map(u16::to_be_bytes);
+        own.chain(self.lacks.iter().flat_map(|_| [0, 0])).collect()
+    }
 }
 
 /// `font.width(text, size, tracking)`: with room after each character.
@@ -224,8 +246,14 @@ struct Link {
     top: f32,
     w: f32,
     h: f32,
-    target: PageId,
-    target_top: f32,
+    to: To,
+}
+
+/// Where a link goes: to a page of the print, so far down it, or out of it.
+#[derive(Debug, Clone, PartialEq)]
+enum To {
+    Page(PageId, f32),
+    Web(String),
 }
 
 #[derive(Debug, Clone)]
@@ -305,7 +333,12 @@ impl Page<'_> {
 
     /// `link(x, top, w, h, target, targetTop)`.
     pub fn link(&mut self, (x, top, w, h): (f32, f32, f32, f32), target: PageId, target_top: f32) {
-        self.page().links.push(Link { x, top, w, h, target, target_top });
+        self.page().links.push(Link { x, top, w, h, to: To::Page(target, target_top) });
+    }
+
+    /// A link out of the print, to an `https` address. Kotlin's prints have none (B1618).
+    pub fn web(&mut self, (x, top, w, h): (f32, f32, f32, f32), url: &str) {
+        self.page().links.push(Link { x, top, w, h, to: To::Web(url.to_string()) });
     }
 
     /// `fillRect(x, top, w, h, gray)`.
@@ -422,7 +455,10 @@ impl Page<'_> {
         let held = &mut self.doc.fonts[font.0];
         let mut hex = String::new();
         for cp in code_points(text) {
-            let glyph = held.metrics.glyph(cp);
+            let glyph = match held.metrics.glyph(cp) {
+                0 => held.boxed(cp),
+                glyph => glyph,
+            };
             held.used.entry(glyph).or_insert(cp);
             hex.push_str(&hex4(glyph));
         }
@@ -459,6 +495,20 @@ fn hex4(n: i32) -> String {
 fn pdf_string(s: &str) -> String {
     let units: Vec<String> = s.encode_utf16().map(|u| format!("{u:04x}")).collect();
     format!("<FEFF{}>", units.concat())
+}
+
+/// An address as a print has it: the letters an address may hold as they are, and every other byte by its number. So none closes the
+/// string it stands in.
+fn address(url: &str) -> String {
+    let mut out = String::new();
+    for b in url.bytes() {
+        if b.is_ascii_graphic() && !matches!(b, b'(' | b')' | b'\\') {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 fn utf16_hex(cp: i32) -> String {
@@ -550,7 +600,7 @@ impl PdfDocument {
 
     /// `font(metrics)`.
     pub fn font(&mut self, metrics: Rc<TrueType>) -> FontId {
-        self.fonts.push(PdfFont { metrics, used: BTreeMap::new() });
+        self.fonts.push(PdfFont { metrics, used: BTreeMap::new(), lacks: Vec::new() });
         FontId(self.fonts.len() - 1)
     }
 
@@ -599,6 +649,7 @@ impl PdfDocument {
         let link_ids: Vec<Vec<i32>> = self.pages.iter().map(|p| p.links.iter().map(|_| next()).collect()).collect();
         let marks = marked(&self.bookmarks, &mut next);
         let outlines = if marks.is_empty() { 0 } else { next() };
+        let map_ids: Vec<Option<i32>> = self.fonts.iter().map(|f| (!f.lacks.is_empty()).then(&mut next)).collect();
         let total = last + 1;
 
         let outline = if outlines > 0 { format!(" /Outlines {outlines} 0 R") } else { String::new() };
@@ -630,7 +681,7 @@ impl PdfDocument {
             out.stream(content, "", page.ops.as_bytes(), zlib);
         }
         for (i, font) in self.fonts.iter().enumerate() {
-            write_font(&mut out, i + 1, font, font_ids[i], zlib);
+            write_font(&mut out, i + 1, font, (font_ids[i], map_ids[i]), zlib);
         }
         for (image, id) in self.images.iter().zip(&image_ids) {
             let dict = format!(
@@ -650,8 +701,11 @@ impl PdfDocument {
             for (l, id) in page.links.iter().zip(ids) {
                 let foot = page.height - l.top - l.h;
                 let rect = [l.x, foot, l.x + l.w, foot + l.h].map(num).join(" ");
-                let to = dest(l.target, l.target_top);
-                out.obj(*id, &format!("<< /Type /Annot /Subtype /Link /Rect [{rect}] /Border [0 0 0] /Dest {to} >>"));
+                let to = match &l.to {
+                    To::Page(page, top) => format!("/Dest {}", dest(*page, *top)),
+                    To::Web(url) => format!("/A << /S /URI /URI ({}) >>", address(url)),
+                };
+                out.obj(*id, &format!("<< /Type /Annot /Subtype /Link /Rect [{rect}] /Border [0 0 0] {to} >>"));
             }
         }
         if let (Some(first), Some(end)) = (marks.first(), marks.last()) {
@@ -672,8 +726,8 @@ impl PdfDocument {
     }
 }
 
-fn write_font(out: &mut Out, key: usize, font: &PdfFont, ids: [i32; 5], zlib: Option<&dyn Zlib>) {
-    let [type0, cid, descriptor, file, unicode] = ids;
+fn write_font(out: &mut Out, key: usize, font: &PdfFont, ids: ([i32; 5], Option<i32>), zlib: Option<&dyn Zlib>) {
+    let ([type0, cid, descriptor, file, unicode], map) = ids;
     let m = &font.metrics;
     let name = format!("NMTF{key}+F{key}");
     out.obj(
@@ -682,11 +736,13 @@ fn write_font(out: &mut Out, key: usize, font: &PdfFont, ids: [i32; 5], zlib: Op
             "<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [{cid} 0 R] /ToUnicode {unicode} 0 R >>"
         ),
     );
-    let widths: Vec<String> = font.used.keys().map(|g| format!("{g} [{}]", m.advance1000(*g))).collect();
+    let widths: Vec<String> =
+        font.used.keys().map(|g| format!("{g} [{}]", m.advance1000(if *g < m.glyph_count { *g } else { 0 }))).collect();
+    let glyphs = map.map_or_else(|| "/Identity".to_string(), |id| format!("{id} 0 R"));
     out.obj(
         cid,
         &format!(
-            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {descriptor} 0 R /CIDToGIDMap /Identity /DW 500 /W [{}] >>",
+            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {descriptor} 0 R /CIDToGIDMap {glyphs} /DW 500 /W [{}] >>",
             widths.join(" ")
         ),
     );
@@ -706,6 +762,9 @@ fn write_font(out: &mut Out, key: usize, font: &PdfFont, ids: [i32; 5], zlib: Op
     );
     out.stream(file, &format!("/Length1 {}", m.bytes.len()), &m.bytes, zlib);
     out.stream(unicode, "", to_unicode(font).as_bytes(), zlib);
+    if let Some(id) = map {
+        out.stream(id, "", &font.map(), zlib);
+    }
 }
 
 fn write_marks(out: &mut Out, list: &[Marked], parent: i32, dest: &dyn Fn(PageId, f32) -> String) {

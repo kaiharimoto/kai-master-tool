@@ -12,7 +12,7 @@ use neue_kit::tokens::Look;
 use neue_pages::builder::{self, BuilderState};
 use neue_pages::cursor;
 use neue_pages::scene::Shot;
-use neue_pages::shell::{App, Shell};
+use neue_pages::shell::App;
 use neue_specimen::page;
 use neue_specimen::picture::Picture;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
@@ -24,7 +24,7 @@ fn drawn(app: &App) -> Picture {
 fn drawn_in(look: Look, app: &App) -> Picture {
     let kit = common::kit_in(look);
     let (width, height) = (common::WIDTH, common::HEIGHT);
-    let mut placed = Shell::new().lay_out(&kit, app, width, height);
+    let mut placed = common::laid_out_in(look, app);
     let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).expect("a surface");
     neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);
@@ -38,7 +38,7 @@ fn drawn_in(look: Look, app: &App) -> Picture {
 fn drawn_with_cursor(app: &App) -> Picture {
     let kit = common::kit_in(Look::Light);
     let (width, height) = (common::WIDTH, common::HEIGHT);
-    let mut placed = Shell::new().lay_out(&kit, app, width, height);
+    let mut placed = common::laid_out(app);
     let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).expect("a surface");
     neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);

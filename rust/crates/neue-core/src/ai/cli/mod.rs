@@ -149,6 +149,17 @@ pub fn answered(turns: &mut Vec<ChatTurn>, answer: ChatTurn) {
     turns.insert(turns.len() - waiting, answer);
 }
 
+/// The texts of a tool's answer as the programs print it: one, or blocks of which the text ones count.
+fn texts(content: Option<&Element>) -> String {
+    match content {
+        Some(Element::Array(blocks)) => {
+            let blocks = blocks.iter().filter_map(Element::as_object);
+            blocks.filter_map(|b| str(b, "text")).collect::<Vec<_>>().join("\n")
+        }
+        other => other.and_then(content_or_null).unwrap_or_default().to_string(),
+    }
+}
+
 /// `summarise(input)`: a tool call's input in a few words, for its line in the chat.
 #[must_use]
 pub fn summarise(input: Option<&Object>) -> String {
