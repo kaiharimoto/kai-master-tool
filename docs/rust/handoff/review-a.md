@@ -348,11 +348,9 @@ neue-app, neue-android, neue-net and neue-operator what starts, closes or writes
 - **Yes**: r67b-apps' five (B1752, B1751, B1776; nine mistakes planted, seven caught, two tests asked for) and 32a3a4e4ba (B1828); hunt/pages 6f8c413917 (B1855, with it B1794), ef8f4b0b42 (B1865),
   2db2c481aa (B1866, B1867), a5f5f85f8d, 06381ee3dd (B1825), 40c3a09342 (B1745); improve-a 2cfb499ecd (B1787); r78a 6053bba669 with d16cd79d27 (B1815), fcacd9fb69, 79fc44ba2d (B1759); hunt/platform's five small ones
   (B1760, B1761, B1763, 7830ec502b, f989ffff40); r713 80edaacaea with a05dd11b37 (B1750), by reading alone; r72a-decks' LATER 95.
-- **Waits for its builder**, each shown by a test but where it says otherwise:
-  - **B1810** (d485315f3d): an old "Let it go", pressed once another duel is dealt, lets go of that one. B1884 and B1885 are the three older roads, in 1.90.3 too.
-  - **B1856** (550af2fd4f): `duel.names` as the app writes it, and `ai.persona`, belong in `THE_APPS`.
-  - **B1851** (d18d742970): an offer that was answered comes back where a note that passes stood beside it.
-  - **B1853** (d87fd7826b): a speech model begins from nothing after half a minute of silence. By reading.
-- **Under way**: r78a 783f94974f (B1883), read; its own test runs.
-- **To come**: B1835, B1869, and the mends above.
+- **Yes once mended, and mended**: B1810 (eebf4601bc; for 1.90.3's base d485315f3d with 8eaca7e60e), B1884 428ca758bc, B1885 c3c3bbb49e; B1869 with B1815 (f0eed20de4, 3f1437a660, af7027a88c,
+  3a5a50b43c, which go together); B1851 (d18d742970, 03deca9eca, 4c9bffefb3); B1853 (d87fd7826b, aa8ba93827); 21f7ad10b5 (B1865's hole).
+- **Yes** too: r78a 783f94974f (B1883); hunt/ai 1b43f4957a (B1788), b289082bbf with 2ac375a303 (B1798), f7803fe9bf with bc25d9124a (B1817), d2f60442ee, 8c87c7facd, their lanes not run by me.
+- **Waits for its builder**: **B1856** (550af2fd4f): `duel.names` as the app writes it, and `ai.persona`, belong in `THE_APPS`; shown by a test.
+- **To come**: B1835.
 - Never run by me: the whole parity, Windows, a Mac, an Android device, a phone, a sync over WebDAV or Drive.
