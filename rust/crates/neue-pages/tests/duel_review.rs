@@ -14,6 +14,7 @@ use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::coach::decisions;
 use neue_core::duel::coach::review::{self, ReviewBook};
+use neue_core::duel::matches::match_table::PAIRING;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -144,8 +145,8 @@ fn the_search_in_use_is_the_newest_that_passed() {
 
 // ---- a review as it is read
 
-/// Two turns of a table whose cards nobody wrote, watched, with a review of it on the disk: `decisions` as JSON.
-fn reviewed(form: Form, size: (i32, i32), density: f32, decisions: &str, steps: i32) -> Table {
+/// Two turns of a table whose cards nobody wrote, with a review of it on the disk: `decisions` as JSON.
+fn kept(form: Form, size: (i32, i32), density: f32, decisions: &str, steps: i32) -> Table {
     let mut t = Table::bare(form, size, density);
     let mut header = common::table::header(&t.window);
     for (seat, (id, name)) in header.seats.iter_mut().zip([("a", "Paper Comet"), ("b", "Tin Harbour")]) {
@@ -164,6 +165,12 @@ fn reviewed(form: Form, size: (i32, i32), density: f32, decisions: &str, steps: 
     );
     std::fs::create_dir_all(book_file(&t).parent().expect("a folder")).expect("a folder");
     std::fs::write(book_file(&t), text).expect("written");
+    t
+}
+
+/// The same, watched.
+fn reviewed(form: Form, size: (i32, i32), density: f32, decisions: &str, steps: i32) -> Table {
+    let mut t = kept(form, size, density, decisions, steps);
     watched(&mut t);
     t
 }
@@ -300,6 +307,27 @@ fn the_library_charts_the_persons_misplays_by_month() {
     t.window.settled();
     for words in ["Your misplays by month", "25", "Jan 27", "2/8", "Reviewed: 4 ?? \u{b7} 2 ? in 12 decisions"] {
         assert!(t.window.says(words), "{words:?} in {:?}", t.window.said());
+    }
+}
+
+/// B1756: a review of before the search was mended judges otherwise than one made since. Where the chart counts both it says so,
+/// and the replay to review again says it too; while all it counts are of one kind there is nothing to say.
+#[test]
+fn a_chart_of_reviews_from_before_and_after_the_mends_says_they_do_not_compare() {
+    for (since, both) in [(2, false), (PAIRING, true)] {
+        let mut t = kept(Form::Desk, (1920, 1080), 1.0, &one(6, 0, "person", "BLUNDER", ""), 0);
+        let other = ReviewBook { replay: "another".into(), pairing: since, ..on_disk(&t) };
+        let file = book_file(&t).with_file_name("another.json");
+        std::fs::write(file, review::encode(&other).expect("written")).expect("written");
+        watched(&mut t);
+        t.window.hands.app.go(PageId::Duel, Some("replays".into()));
+        t.window.settled();
+        assert!(t.window.says("2/2"), "{:?}", t.window.said());
+        for words in
+            ["1 review is from before the app's search", "(from before the search was mended: review it again)"]
+        {
+            assert_eq!(t.window.mentions(words), both, "{words:?} in {:?}", t.window.said());
+        }
     }
 }
 
