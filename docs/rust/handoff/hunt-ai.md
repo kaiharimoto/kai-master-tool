@@ -698,7 +698,10 @@ Reckoned by hand from each maker's own page as it stood on 1 January 2027 (the p
 
 - **B1830**, `061e5a51e2` with `f79af7a280`: a swarm beside the panel named its note in a web after the deck the person had open, and was held to that deck's rules. So was the guide that `context_status` names and the deck an advisor is asked about. Nine tools
   more can only work on the open deck and were judged as the swarm's own: they are refused it now, with the reason (`OPEN_ALONE` in `tools/policy.rs`). In 1.90.3 a swarm keeps to no deck: whatever names none goes by the open one, its playbook and guide with it.
-  **Left** (LATER 99): a swarm's `new_deck` and `match_request` still turn the person's page.
+- **The rest of it**, `87075ad213` and the commit after LATER 99 (a unit, by reviewer B): a campaign's unit, a study, the World's scripts and instruments, a new world and a new presentation take their own deck for the open one too (`Caller::own_deck`, `Worlds::goes_by`, `WorldMount::keeps_to`).
+- **B1890**, `4b897d85cc`: a yes is to the deck it was asked about. Where another is open by the time it is given, the call is not done, and the person is told beside Ai (`Host::moved_on`).
+- **LATER 99**: whoever works beside the person (`Caller::beside`: an agent, a swarm with a deck of its own, a conversation outside the panel) turns no page of theirs. `new_deck` and `import_deck` keep the deck among the others (`library::save_beside`) and say to name
+  it in the report. `match_request` asks in its own deck's tray (`tray/series_asked.rs`), whichever deck is open; a yes opens that deck and the comparison, and plays nothing. In the panel's ordinary talk both do what they did.
 - **B1831**, `a6da975f76`: what one of the app's actions opens for Ai is done once Ai has its answer, and was taken for the person's. The window tells it now.
 - **B1788** and **B1793**'s first two, `1b43f4957a` and `0fc37d58b3`: a deck asked about plainly, a search's lines, a sweep over copies and `ygo.legal` go by the rules in force, a chosen day or Genesys, and say so.
 - **B1817**: what Test scores asks of the rules and of card truth stands in `neue-core/tests/rules_told.rs` with the words that answer it, or the tool and the words that send Ai to it. A new question needs its row.
