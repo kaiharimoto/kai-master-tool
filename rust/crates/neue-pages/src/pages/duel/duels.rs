@@ -959,18 +959,15 @@ impl Duels {
             self.insert_after = None;
             return self.insert_past(app, at, actions, seat);
         }
-        match self.net.role {
-            Some(role) => {
-                let made = match role {
-                    Role::Guest => self.ask_the_host(actions),
-                    Role::Host => self.host_acts(app, actions, seat.unwrap_or(self.bottom)),
-                };
-                if made {
-                    self.lowers_its_attack(actions);
-                }
-                return made;
+        if let Some(role) = self.net.role {
+            let made = match role {
+                Role::Guest => self.ask_the_host(actions),
+                Role::Host => self.host_acts(app, actions, seat.unwrap_or(self.bottom)),
+            };
+            if made {
+                self.lowers_its_attack(actions);
             }
-            None => {}
+            return made;
         }
         let Some(g) = &self.game else { return false };
         if actions.is_empty() {
