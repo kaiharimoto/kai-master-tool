@@ -80,6 +80,26 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, name: &str) -> Option<Outc
     Some(Outcome::done())
 }
 
+/// What the guide that is up waits for, or what may be done with it.
+fn help<'a>(site: &site::Shown<'a>) -> &'a str {
+    let state = site.state;
+    match (site.working, site.problem) {
+        (Some(busy), _) => busy,
+        (None, Some(_)) if kotlin::is_blank(&state.repo) => {
+            "First say which repository, and save a token, above. Then open a deck's guide and press Publish there."
+        }
+        // Here is where it is saved.
+        (None, Some(site::NO_TOKEN)) => "Save a token above first.",
+        (None, Some(problem)) => problem,
+        _ if kotlin::is_blank(&state.deck) => "Open a deck's guide in the reader and press Publish to put it up.",
+        _ if site.stands == Stands::Orphan => {
+            "Its deck is deleted, so it can no longer be updated. Take down puts the placeholder back."
+        }
+        _ if site.stands == Stands::Behind => "The guide has changed since it went up. Update puts it up as it is now.",
+        _ => site.said.unwrap_or("Up as it is in the reader."),
+    }
+}
+
 impl Sheet<'_> {
     /// `SiteSection`.
     pub(super) fn site(&mut self) {
@@ -151,23 +171,7 @@ impl Sheet<'_> {
         );
 
         let off = site.problem.or(site.working);
-        let help = match (site.working, site.problem) {
-            (Some(busy), _) => busy,
-            (None, Some(_)) if kotlin::is_blank(&state.repo) => {
-                "First say which repository, and save a token, above. Then open a deck's guide and press Publish there."
-            }
-            // Here is where it is saved.
-            (None, Some(site::NO_TOKEN)) => "Save a token above first.",
-            (None, Some(problem)) => problem,
-            _ if kotlin::is_blank(&state.deck) => "Open a deck's guide in the reader and press Publish to put it up.",
-            _ if site.stands == Stands::Orphan => {
-                "Its deck is deleted, so it can no longer be updated. Take down puts the placeholder back."
-            }
-            _ if site.stands == Stands::Behind => {
-                "The guide has changed since it went up. Update puts it up as it is now."
-            }
-            _ => site.said.unwrap_or("Up as it is in the reader."),
-        };
+        let help = help(&site);
         let mut does = Vec::new();
         if !kotlin::is_blank(&state.deck) {
             // Update is the one to press while the guide has changed since it went up.
