@@ -34,6 +34,7 @@ mod memory;
 mod meta;
 pub(crate) mod numbers;
 pub(crate) mod odds;
+mod opened;
 mod outside;
 mod past;
 mod policy;
@@ -367,6 +368,8 @@ pub struct Talk {
     pub spent: neue_core::ai::chat::Usage,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
+    /// What was open as Ai was last told of it, and the conversation it was told in ([`opened`]).
+    pub(crate) opened: Option<(String, opened::Opened)>,
     /// `consultsInRun`: how many advisors this answer asked for: none again as a run begins.
     pub consults: i32,
     /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
