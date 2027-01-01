@@ -120,7 +120,8 @@ pub fn take(
         }
         return Err(fault.to_string());
     }
-    fs::rename(&part, &whole).map_err(disk)
+    // A virus scanner looks at an installer as it is finished, and longer the larger it is.
+    neue_profile::once_let_go(|| fs::rename(&part, &whole)).map_err(disk)
 }
 
 /// The installers in the folder but `name`, its unfinished part and `keep` taken away. One that will not go is left.

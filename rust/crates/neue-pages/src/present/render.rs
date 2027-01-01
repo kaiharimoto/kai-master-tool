@@ -237,21 +237,28 @@ impl Stage {
 
 /// The whole video at `half` given the take's name; one a player has open keeps its own, and this is called "(2)" then.
 fn named(order: &Order, half: &std::path::Path, container: &str) -> Result<String, String> {
-    let mut why = String::new();
     // On the disk before it is given the name of a whole one. A disk that will not say so is no reason to lose the video.
     let _ = std::fs::OpenOptions::new().write(true).open(half).and_then(|file| neue_profile::settled(&file));
+    let whole = take_paths::file_name(&order.take.name, container);
+    let bare = whole.strip_suffix(&format!(".{container}")).unwrap_or(&whole);
+    let mut places = Vec::new();
     for n in 1..=9 {
         let numbered = if n == 1 { String::new() } else { format!(" ({n})") };
-        let whole = take_paths::file_name(&order.take.name, container);
-        let bare = whole.strip_suffix(&format!(".{container}")).unwrap_or(&whole);
         let name = format!("{bare}{numbered}.{container}");
-        let place = order.store.place(&order.take.presentation_id, &order.take.id, &name)?;
-        match std::fs::rename(half, place) {
-            Ok(()) => return Ok(name),
-            Err(refused) => why = refused.to_string(),
-        }
+        places.push((order.store.place(&order.take.presentation_id, &order.take.id, &name)?, name));
     }
-    Err(why)
+    // One that no name can be given is held itself, by a virus scanner, and is let go of in a moment.
+    let given = neue_profile::once_let_go(|| {
+        let mut why = None;
+        for (place, name) in &places {
+            match std::fs::rename(half, place) {
+                Ok(()) => return Ok(name.clone()),
+                Err(refused) => why = Some(refused),
+            }
+        }
+        Err(why.unwrap_or_else(|| std::io::ErrorKind::NotFound.into()))
+    });
+    given.map_err(|why| why.to_string())
 }
 
 /// The video of `order` drawn and written, and all that comes of it told. One begun before ends first: both write one half.
