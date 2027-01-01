@@ -207,6 +207,9 @@ pub(crate) fn behind(app: &App) -> bool {
 
 /// Whether the table's box says that the system's ordinary recogniser listens.
 pub(crate) fn table_says(app: &App, duels: &Duels) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     duels.voice.goes_out() && !behind(app) && !app.under_ai()
 }
 

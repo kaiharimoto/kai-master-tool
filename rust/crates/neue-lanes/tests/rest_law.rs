@@ -303,9 +303,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
     (
         "neue-profile/src/lib.rs",
-        4,
-        "for whoever holds a file to let it go as it is replaced: three times at most, and for what cost hours or money thirty, a \
-         second apart; and for Windows to name the file that is there now, ten times at most, two thousandths of a second apart",
+        5,
+        "for whoever holds a file to let it go as it is replaced: three times at most, for what cost hours or money thirty, a \
+         second apart, and for the long work of a start or an update ten seconds in all; and for Windows to name the file that is there now, ten times at most, two thousandths of a second apart",
     ),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-runs/src/awake.rs", 1, "five seconds, while a swarm works on a computer the person had kept awake for it"),
