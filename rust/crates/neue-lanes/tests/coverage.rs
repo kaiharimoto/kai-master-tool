@@ -1594,6 +1594,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("ai/providers/prices.rs", "SEARCH", "an answer of Anthropic's is counted with it, which prices_by_hand asks"),
     ("ai/providers/prices.rs", "of_many", "estimate and total reckon by it, which ai-providers asks"),
+    (
+        "ai/usage/spend.rs",
+        "others",
+        "what Ai has cost is said of a connection that is gone by it, which neue-ai's helping asks",
+    ),
+    ("ai/trace/run_trace.rs", "VIDEO", "run_words says it, which neue-ai's helping asks"),
     ("ai/providers/prices.rs", "with", "a conversation's own count adds each request by it, which prices_by_hand asks"),
     ("ai/check/fact_check.rs", "NOT_RUN", "fact_check::summary says it, which fact-check asks"),
     ("ai/playbook/playbook_edits.rs", "ACCOUNT", "playbook_edits::from_person says it, which ai-playbook asks"),
