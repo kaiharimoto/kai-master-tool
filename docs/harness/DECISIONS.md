@@ -2399,3 +2399,7 @@ hash has to be green whole.
 **A key is read by what is printed on it** (B1915), as the older app reads it: 1.90.3 and 2.0.0 read it by its place. kai is asked
 whether a keyboard of theirs is another than the American one; if none is, it goes into the first version after 2.0.0, and 2.0.0's
 notes say so in one line.
+
+**1 January, 18:01 UTC: two trees never share one build folder, in a workflow neither.** cargo names a package by its place within
+its workspace, so one tree's programs were taken for the other's (r710a-sync, asked again since). Each tree has its own, and where
+two are built side by side each is asked something only it says.
