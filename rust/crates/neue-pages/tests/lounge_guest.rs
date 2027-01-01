@@ -170,8 +170,6 @@ fn a_second_duels_log_does_not_say_that_the_first_is_over() {
     b.runs(&mut t);
     let theirs = b.client().room().unwrap().seats[0].deck.clone().expect("the deck Ash played");
     ash.says(&LoungeWire::Ready(Ready { deck: theirs }));
-    b.click("lounge:go:0");
-    b.runs(&mut t);
     b.click("lounge:ready:0");
     b.runs(&mut t);
     assert_eq!(b.screen(), Screen::Table, "{:?}", b.said());
