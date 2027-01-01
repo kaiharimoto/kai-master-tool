@@ -18,6 +18,7 @@ app's beside them where it is given. Everything in the app is made up, as day.py
 
 import argparse
 import base64
+import html
 import os
 import re
 import subprocess
@@ -29,6 +30,7 @@ import day
 from day import Gone
 
 ANSWERS = 40  # seconds the made-up model takes: long enough to answer Android's question and put the app away
+DRAFTS = "ai/run/drafts.json"
 NOTICES = "android.permission.POST_NOTIFICATIONS"
 PAGES = ("builder", "decks", "siding", "format", "prep", "present", "duel", "world", "shootout", "mapper", "settings")
 # Two halves of colour, made up and written by nobody's camera: a kind, the Android that reads it for certain, and its file.
@@ -133,13 +135,23 @@ class Device(day.Emulator):
 
     def read_aloud(self):
         """What a reader of the screen is told of this app's page: its words, one a thing."""
+        return [words for words, _ in self.told()]
+
+    def told(self):
+        """The same, each with its middle."""
         self.shell("rm -f /sdcard/versions.xml; uiautomator dump /sdcard/versions.xml > /dev/null 2>&1")
         said = self.shell("cat /sdcard/versions.xml 2> /dev/null")
         told = []
         for node in re.findall(r"<node [^>]*>", said):
-            if f'package="{self.pkg}"' in node:
-                told += [words for words in re.findall(r' (?:text|content-desc)="([^"]+)"', node)[:1]]
+            words = re.findall(r' (?:text|content-desc)="([^"]+)"', node)[:1]
+            at = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+            if f'package="{self.pkg}"' in node and words and at:
+                l, t, r, b = map(int, at.groups())
+                told.append((html.unescape(words[0]), ((l + r) // 2, (t + b) // 2)))
         return told
+
+    def unwritten(self, path):
+        self.shell(f"run-as {self.pkg} rm -f files/neue-rs-preview/{path}")
 
     def top(self):
         """The activity the person looks at. Android 10 and later call it by another word than those before."""
@@ -192,7 +204,7 @@ class Device(day.Emulator):
     def colours(self, name):
         """How many colours Android shows where `name` stands: a page of paper alone has one."""
         l, t, r, b = self.named(name)
-        raw = self.adb("exec-out", "screencap", text=False)
+        raw = self.screencap()
         wide, tall = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
         head = len(raw) - wide * tall * 4
         return len({raw[at:at + 3] for y in range(t, min(b, tall)) for at in range(head + (y * wide + l) * 4, head + (y * wide + r) * 4, 4)})
@@ -235,7 +247,7 @@ class Device(day.Emulator):
 
     def screen(self):
         """The display as it is turned now."""
-        raw = self.adb("exec-out", "screencap", text=False)
+        raw = self.screencap()
         return int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
 
     def bars(self, name):
@@ -286,6 +298,23 @@ class StandIn(day.StandIn):
     """The app on this computer, which has no soft keyboard, asked as a device is."""
 
     keyboard = 0
+
+    def told(self):
+        told = []
+        for node in self.does("words").split("\x1e"):
+            _, at, words = node.split("\x1f")
+            l, t, r, b = map(int, at.split(","))
+            told.append((words, ((l + r) // 2, (t + b) // 2)))
+        return told
+
+    def read_aloud(self):
+        return [words for words, _ in self.told()]
+
+    def unwritten(self, path):
+        try:
+            os.remove(os.path.join(self.folder, "data", path))
+        except FileNotFoundError:
+            pass
 
     def comes(self, asks, seconds):
         """Its clock is moved by the walk alone."""
@@ -1029,6 +1058,108 @@ class Versions(day.Day):
             read = phone.shell(f"su 0 content read --uri 'content://{phone.pkg}.data/document/data%2F{hidden}'")
             self.held("made up" not in read, f"{hidden} is not handed over" if "made up" not in read else f"{hidden} is handed over")
 
+    def presses(self, words, down=None):
+        """The thing whose words are or begin with `words`, which its page gives no name; drawn up to where a menu has it further `down`, at that
+        part of the page's width."""
+        phone, found = self.phone, []
+        left, top = (0, 0) if self.here else phone.at
+
+        def there():
+            found[:] = [at for said, at in phone.told() if said.startswith(words)]
+            return bool(found)
+
+        for _ in range(8 if down else 1):
+            if phone.comes(there, 3 if down else 15):
+                break
+            if down:
+                wide, tall = phone.page()["size"]
+                phone.swipe(int(wide * down), tall * 7 // 10, int(wide * down), tall * 4 // 10, 600)
+                phone.wait(1)
+        if not found:
+            raise Gone(f"nothing says {words!r} on the page: {'; '.join(said for said, _ in phone.told())[:400]}")
+        x, y = found[0]
+        phone.press(x - left, y - top)
+        phone.wait(2)
+
+    def half_written(self):
+        """Words in a dialog as the system ends the app behind it: they are there when the same thing is opened again (B1674)."""
+        phone = self.phone
+
+        def guide(*then):
+            phone.tap("action:guide", 3)
+            for name in then:
+                phone.tap(name, 2)
+
+        def style():
+            guide("reader:tools", "reader:style")
+
+        def note():
+            guide("reader:tag:cover/contents|chapter:start")
+
+        def scope():
+            guide("reader:tools", "reader:reviews")
+            self.presses("Scope and tools")
+
+        talk = []
+
+        def slides():
+            # A crew's start is the desk's alone; what the slides are to become is kept by the same way.
+            self.goes("present")
+            phone.wait(2)
+            there = lambda: [name for name in phone.page()["boxes"] if name.startswith("present:tile:")]
+            if talk:
+                phone.tap(talk[0], 3)
+            else:
+                before = there()
+                phone.tap("present:new", 2)
+                phone.tap("presentnew:blank", 3)
+                phone.tap("present:bar:back", 3)
+                talk.extend(name for name in there() if name not in before)
+                phone.tap(talk[0], 3)
+            # A tablet has Style on the bar, and a phone under More.
+            if not any(said.startswith("Style") for said in phone.read_aloud()):
+                phone.tap("present:bar:more", 2)
+            self.presses("Style", 0.65)
+            self.presses("Restyle", 0.65)
+
+        def memory():
+            phone.tap("ai:badge", 2)
+            phone.tap("ai:more", 2)
+            self.presses("Read Ai")
+            self.presses("Edit")
+
+        # What it is, how it is opened, its field, a word, and the file it is in meanwhile.
+        for what, opens, field, word, kept in (
+            ("a guide's style", style, lambda: phone.tap("scroll:dialog:editor:field:writingStyle", 1), "plainly", DRAFTS),
+            ("a note in a guide", note, lambda: phone.tap("reader:note:start/abstract", 1), "lantern", DRAFTS),
+            ("a review's scope", scope, lambda: self.presses("Region, format"), "spring", DRAFTS),
+            ("what the slides are to become", slides, lambda: self.presses("Describe the look"), "papery", DRAFTS),
+            ("a file of Ai's memory", memory, lambda: None, "Sundays", "ai/USER.md"),
+        ):
+            self.comes_home()
+            opens()
+            field()
+            phone.types(word)
+            phone.wait(2)
+            phone.home()
+            phone.wait(4)
+            written = (phone.file(kept) or b"").decode("utf-8", "replace")
+            self.held(word in written, f"{what}, half written, is " + ("in its file" if word in written else "in no file"))
+            ended = phone.ended()
+            phone.front()
+            phone.stands("card:main:0", 40)
+            opens()
+            there = phone.comes(lambda: any(word in said for said in phone.read_aloud()), 15)
+            phone.picture(f"15-{what.replace(' ', '-').replace(chr(39), '')}")
+            self.held(ended and there, f"{what}, half written as the system ended the app, " + ("stands there again" if there else "is gone"))
+            # Let go of by nobody: the next begins without it.
+            phone.home()
+            phone.wait(3)
+            phone.ended()
+            phone.unwritten(DRAFTS)
+            phone.front()
+            phone.stands("card:main:0", 40)
+
     def handed(self):
         """A deck opened with this app by Android's own ACTION_VIEW. The file is lent by the app itself: no other app's grant is tried."""
         phone = self.phone
@@ -1147,6 +1278,8 @@ class Versions(day.Day):
         # All of the walk's own keeping, for the phone's holds its last few megabytes alone.
         with open(os.path.join(self.out, "logcat-live.txt"), encoding="utf-8", errors="replace") as of:
             said = of.read().splitlines()
+        for words in phone.missed:
+            self.note(f"- the emulator's: {words}")
         self.held(len(said) > 1000, f"the phone's log was kept, {len(said)} lines of it")
         crashed = [line for line in said if re.search(r"(Process: |>>> )" + re.escape(phone.pkg) + r"\b", line)]
         self.held(not crashed, "nothing crashed of itself" if not crashed else f"it crashed: {crashed[0][:300]}")
@@ -1275,6 +1408,7 @@ class Versions(day.Day):
         self.step("swiped away as Ai answers", self.swiped_away)
         self.step("brought back", self.returns)
         self.step("ended and opened", self.ends_and_opens)
+        self.step("half written", self.half_written)
         self.step("a file handed over", self.handed)
         self.step("a phone's pictures", self.pictures)
         self.step("the data folder", self.lends)
