@@ -724,6 +724,26 @@ fn the_player_whose_turn_it_is_not_asks_to_move_on() {
     until(&mut [&mut host, &mut guest], "the phase", |two| two[1].state().phase == DuelPhase::Battle);
 }
 
+/// An attack armed and never made stood over the other player's whole turn: at this table only, for a local one let go of it.
+#[test]
+fn an_armed_attack_ends_with_its_phase() {
+    let (mut host, mut guest, _) = seated();
+    let mine = host.held(0, true, 0);
+    both(&mut host, &mut guest, "a monster", |host, _| host.put(mine, zone(0, ZoneKind::Monster, 2)));
+    let theirs = guests_monster(&guest);
+    both(&mut host, &mut guest, "another", |_, guest| guest.put(theirs, zone(1, ZoneKind::Monster, 2)));
+    both(&mut host, &mut guest, "the phase", |host, _| host.click("duel:phase:3"));
+    host.duels(|d, app| d.verb(app, mine, DuelVerb::Default, Aim::default()));
+    assert!(host.duel().attacking.is_some());
+    both(&mut host, &mut guest, "the end", |host, _| host.click("duel:phase:end"));
+    assert!(host.duel().attacking.is_none());
+    both(&mut host, &mut guest, "its phase", |_, guest| guest.click("duel:phase:3"));
+    guest.duels(|d, app| d.verb(app, theirs, DuelVerb::Default, Aim::default()));
+    assert!(guest.duel().attacking.is_some());
+    both(&mut host, &mut guest, "its end", |_, guest| guest.click("duel:phase:end"));
+    assert!(guest.duel().attacking.is_none());
+}
+
 /// A drag acts as the seat that drags: the guest's own, whoever's card it is.
 #[test]
 fn a_guests_drag_acts_as_the_guest() {

@@ -759,6 +759,13 @@ impl Duels {
         self.covered && self.replay.is_none() && !self.between_two()
     }
 
+    /// An attack armed and never made ends with its phase, at a table of two devices too.
+    fn lowers_its_attack(&mut self, actions: &[DuelAction]) {
+        if actions.iter().any(|a| matches!(a, DuelAction::Phase(_) | DuelAction::EndTurn)) {
+            self.attacking = None;
+        }
+    }
+
     /// Nothing of the last table's in hand, chosen or laid open: another stands there.
     fn cleared(&mut self) {
         self.dealt();
@@ -953,8 +960,16 @@ impl Duels {
             return self.insert_past(app, at, actions, seat);
         }
         match self.net.role {
-            Some(Role::Guest) => return self.ask_the_host(actions),
-            Some(Role::Host) => return self.host_acts(app, actions, seat.unwrap_or(self.bottom)),
+            Some(role) => {
+                let made = match role {
+                    Role::Guest => self.ask_the_host(actions),
+                    Role::Host => self.host_acts(app, actions, seat.unwrap_or(self.bottom)),
+                };
+                if made {
+                    self.lowers_its_attack(actions);
+                }
+                return made;
+            }
             None => {}
         }
         let Some(g) = &self.game else { return false };
@@ -996,10 +1011,7 @@ impl Duels {
         if self.auto_acting && self.auto_group.is_none() {
             self.auto_group = self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?)).map(|e| e.group);
         }
-        // An attack armed and never made ends with its phase.
-        if actions.iter().any(|a| matches!(a, DuelAction::Phase(_) | DuelAction::EndTurn)) {
-            self.attacking = None;
-        }
+        self.lowers_its_attack(actions);
         // Something moved: a pending Attach and the verbs beside the last card are done with.
         if actions.iter().any(|a| !a.social() && !matches!(a, DuelAction::Counter(_))) {
             self.show_verbs(false);
