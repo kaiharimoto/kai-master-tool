@@ -4028,6 +4028,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/unsent.rs", "unsent", "../neue-core/tests/unsent.rs"),
+    ("prep/next_round.rs", "next_round", "../neue-core/tests/next_round.rs"),
+    ("prep/next_round.rs", "NextRound", "../neue-core/tests/next_round.rs"),
     ("ai/held.rs", "held", "../neue-core/tests/held.rs"),
     ("ai/lint/claim.rs", "claim", "../neue-core/tests/lint.rs"),
     ("ai/lint/claim.rs", "Move", "../neue-core/tests/lint.rs"),
