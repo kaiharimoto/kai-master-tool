@@ -333,6 +333,41 @@ fn a_deck_opened_while_hands_are_dealt_is_the_page_s_once_it_is_on_its_setup() {
     }
 }
 
+/// The deck is given another name on the builder while its hands are judged, and the page's heading goes by it.
+#[test]
+fn a_session_goes_by_the_decks_name_of_today() {
+    let mut window = desk(None);
+    let ids = window.ids();
+    press(&mut window, "shootout:begin");
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    window.hands.app.builder.name = "Reed Lantern".into();
+    window.hands.app.builder.dirty = true;
+    neue_pages::library::save_builder(&mut window.hands.app).expect("kept");
+    neue_pages::webs::reread(&mut window.hands.app);
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    assert!(s(&window).running(), "nothing under its feet");
+    assert!(window.mentions("Reed Lantern \u{b7} The deck alone"), "{:?}", window.said());
+}
+
+/// A new deck on the builder that was never saved has no hands, and the page goes by no other deck's name meanwhile.
+#[test]
+fn a_page_with_no_deck_names_none() {
+    let mut window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let ids = window.ids();
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[1]));
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    let name = window.deck(&ids[1]).entry.name;
+    assert!(window.mentions(&format!("{name} \u{b7} The deck alone")), "{:?}", window.said());
+    window.hands.app.builder.deck_id = None;
+    window.go(PageId::Builder);
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    assert!(window.mentions("No deck \u{b7} The deck alone"), "{:?}", window.said());
+    assert!(!window.mentions(&name), "{:?}", window.said());
+}
+
 /// Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after, on the page
 /// as it stands and when it is come back to.
 #[test]
