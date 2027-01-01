@@ -1034,5 +1034,10 @@ waits. *Undo*'s bound planted wrong is caught. `follow_the_match`'s new first li
 game, where the match makes itself again. One press on *Next game* in each closes that. Shoulds: after *Deal*, *New hand* loses the way back that the note
 promises "until a move is made"; and after a first game alone nothing is asked, only noted, since the page itself says "New duel starts another" there.
 
+B1724 on rust-work/r67b-apps, `1ccb63e1cb`: **not yet**, for one thing. Its 46 cases pass and the words are right. But the two versions are matched by the
+deck's name, so where one device also renamed it, the device whose version stands says nothing and finds a second deck unexplained (tried in all four orders; the
+other device does say it). Match them by the deck's id. Words: what Undo does to the other version should be said, or the sentence left out; the two
+pictures show Undo grey under a note that offers it.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
