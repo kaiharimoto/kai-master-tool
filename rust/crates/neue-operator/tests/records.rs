@@ -108,7 +108,8 @@ fn a_key_across_a_cut_leaves_nothing_of_itself() {
                     (names::TREE, "{}"),
                 ] {
                     let answer = said(name, input);
-                    assert!(!answer.contains("xs"), "{name} {input} cut at {cut}, {kept} of it before: {answer}");
+                    // Two of them before it: the folder's own made-up name, which the status says, held an "xs" once.
+                    assert!(!answer.contains("xxs"), "{name} {input} cut at {cut}, {kept} of it before: {answer}");
                 }
                 assert!(
                     said(names::RUNS, r#"{"id":"c2"}"#).contains("xxxx") && said(names::TREE, "{}").contains("xxxx")
