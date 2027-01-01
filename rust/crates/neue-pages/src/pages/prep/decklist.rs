@@ -27,7 +27,7 @@ const PDF: &str = "prep:pdf";
 const ALONE: &str = "prep:list-alone";
 const CLOSE: &str = "prep:list-close";
 /// What the list scrolls in, shown alone.
-const LIST: &str = "scroll:prep:list";
+const LIST: &str = "scroll:dialog:prep:list";
 const MEND: &str = "prep:mend-deck";
 
 pub(super) fn kept(doc: &PrepDoc, name: &str) -> Option<String> {
