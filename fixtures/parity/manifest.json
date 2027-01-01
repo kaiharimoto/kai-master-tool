@@ -37,7 +37,7 @@
 "ai-trials":{"file":"ai-trials.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval: AdvisorTrial, CrewTrial","cases":67,"sha256":"6a256c9a0b948e4f46eeb02c9771f8e53e90cc861005aa15bacabb894b4555d9"},
 "ai-trust":{"file":"ai-trust.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval.TrustWords","cases":807,"sha256":"530a9e94254c609da2a14efc3a8a7ab375b963b1baa515c06de7753097837526"},
 "ai-video":{"file":"ai-video.json","kotlin":"com.kaiharimoto.mastertool.core.ai.video: YouTube, GeminiVideo","cases":10,"sha256":"f31751bb511390dd8a6bbd31771857c908873d7eeaedb47e77aab1b37832dcb0"},
-"ai-windows":{"file":"ai-windows.json","kotlin":"com.kaiharimoto.mastertool.core.ai.ContextWindows, ContextBreakdown; memory.MemoryBudget.tagged, taggedChars","cases":54,"sha256":"fbf0d3c22f6dcba384406bbc18e021fad3daeca07ccb680968e7a4e90c2818fb"},
+"ai-windows":{"file":"ai-windows.json","kotlin":"com.kaiharimoto.mastertool.core.ai.ContextWindows, ContextBreakdown; memory.MemoryBudget.tagged, taggedChars","cases":60,"sha256":"c2ac61b48accd4dcb9341c306ef8320828b8a6e6145d2647ff2eba44dbc75b62"},
 "ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld","cases":318,"sha256":"c43d971848ef4ac05077125eb949021e830f9f88251a5635cbc96f66d2ee9147"},
 "ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":30,"sha256":"41f9b4d699796f67aea4b159dba0cfd00ee570d7803289ee3710aad3a9e6e69e"},
 "ai-writes":{"file":"ai-writes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.LatestWrites","cases":24,"sha256":"0a2dd35a92f3d725c164032f5732d48c5d4530dfa63988b96cfc73a5569df83f"},

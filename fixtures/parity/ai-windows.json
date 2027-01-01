@@ -52,5 +52,11 @@
 {"name":"too small 3","input":{"name":"Ai","op":"tooSmall","told":48000,"window":9600},"expect":{"words":"This model can read about a quarter of what Ai is told here, so it may miss things. Give it a larger window where you run it, or choose another."}},
 {"name":"too small 4","input":{"name":"Ai","op":"tooSmall","told":48000,"window":40800},"expect":{"words":"This model can read about three quarters of what Ai is told here, so it may miss things. Give it a larger window where you run it, or choose another."}},
 {"name":"too small 5","input":{"name":"Ai","op":"tooSmall","told":48000,"window":47999},"expect":{"words":"This model can read most of what Ai is told here, so it may miss things. Give it a larger window where you run it, or choose another."}},
-{"name":"too small 6","input":{"name":"Ai","op":"tooSmall","told":48000,"window":0},"expect":{"words":null}}
+{"name":"too small 6","input":{"name":"Ai","op":"tooSmall","told":48000,"window":0},"expect":{"words":null}},
+{"name":"over the window 0","input":{"measured":false,"name":"Ai","op":"overWindow","used":48000,"window":32000},"expect":{"words":"Ai is told about 48k tokens, and this model can read 32k at once."}},
+{"name":"over the window 1","input":{"measured":true,"name":"Ai","op":"overWindow","used":33000,"window":32000},"expect":{"words":"Ai is told 33k tokens, and this model can read 32k at once."}},
+{"name":"over the window 2","input":{"measured":false,"name":"Ai","op":"overWindow","used":32000,"window":32000},"expect":{"words":null}},
+{"name":"over the window 3","input":{"measured":false,"name":"Ai","op":"overWindow","used":48000,"window":0},"expect":{"words":null}},
+{"name":"over the window 4","input":{"measured":true,"name":"Made-up","op":"overWindow","used":1200000,"window":1000000},"expect":{"words":"Made-up is told 1.2M tokens, and this model can read 1M at once."}},
+{"name":"over the window 5","input":{"measured":true,"name":"Ai","op":"overWindow","used":128400,"window":128000},"expect":{"words":null}}
 ]}
