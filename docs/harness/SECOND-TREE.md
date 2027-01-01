@@ -106,4 +106,10 @@ by the system, and both times its cards were there again. The tabs are wider bec
 
 **Together or not at all:** `a06c0ea105` with `546b1fe2ea`; `8ba9e4b4ea` with `8413a0a895` and `8dde354278`; `7d64fd8bf6` and `08591ba1b4` with `1418325f4e`; `540cbd2cc7` with `93ab7e5325`; `58f0092e94` with `51f0bf4dc3`; `25da657318` with `c18435f61b`, `c5ab6e6757` and `35123d13c1`; `1aa7c99a1a` with `a5656a4141`; `53dfa6955d` with `4e823300e4`; `65428acaf2` with `aaef570c33`; `a6fb90862b` with `dd98ea6bd6` and `c6558d64e3`; `f68a5f5850` with `1a85168123`; `a89befdf0f` with `d3b4dec9d9`; `df1f0a32ac` with `4560e231d9`; `f18524f9dd`, `534e494ec0`, `ad531cca40`, `77860390f5` in that order.
 
-**Left out on purpose:** the sync's merge (hunt/platform, last of all, once no Kotlin app syncs) and what leans on it (`49badce110`, `a64008bb24`, the line of `3cce4867be` in `sync_engine.rs`); the trial of a shared folder (r68a's `f252ed4727` and what stands on it); every paused redesign on `usability/practice` and `improve/a` that has no yes; whatever NEXT.md says waits for kai to see it.
+**Left out on purpose:** the sync's merge (hunt/platform, a round of its own once its plays hold with 1.3.9's engine too) and what leans on it (`49badce110`, `a64008bb24`, the line of `3cce4867be` in `sync_engine.rs`); the trial of a shared folder (r68a's `f252ed4727` and what stands on it); every paused redesign on `usability/practice` and `improve/a` that has no yes; whatever NEXT.md says waits for kai to see it.
+
+**Lines for 2.1.0's notes, so that none is forgotten:** a chapter's earlier versions stay on their device and are in no backup;
+finish a duel between two devices before you update the first of them; the sync's new merge begins once every device has the new
+version; after going back to an older Neue, *Forget everything* there leaves what only the newer one writes (Ai's questions,
+rules, goals, nights, its own skills, remembered answers): press it again in the newer one; a guide whose pictures did not come is
+not put up any more; keys are read by what is printed on them; on a phone, Ai says when it waits for an answer.
