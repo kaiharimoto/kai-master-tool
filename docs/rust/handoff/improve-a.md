@@ -318,13 +318,13 @@ Fixtures written again (`swarm-keep` alone moved); the lane's 103 wrong ports ar
 
 **1 January, after it, on the same tree.** In this order, each of them read but the last two:
 - 56, she waits: `9760857b68`, `04dae2a8f3`. 106's rest: `338644ebc4`. The sentence at a table for one: `c8f9898bae`, `76220e4167`. Critic A: yes.
-- *Test hand* beside the deck `4d47ce9245` with B1708, one's own best of three: `4f7b541333`, `439baff6d7`, `3e7b58cb8d` (a file of this device's own, `duel/net/own.json`), `a16bc54837`. Critic A and reviewer C: yes, all of it together only.
+- *Test hand* beside the deck `4d47ce9245` with B1708, one's own best of three: `4f7b541333`, `439baff6d7`, `3e7b58cb8d` (a file of this device's own, `duel/net/own.json`), `a16bc54837`. Critic A and reviewer C: yes, all of it together only. Its place since: the row over the deck, before the counts, and *More…* where there is no room (critic A, the lead).
   `4ec7c5211f` gives back only what the new duel wrote (critic A's could), with reviewer C's second test.
 - **B1738, the bar**: `5f1612a874`. What comes late stands after what gives way (`beside_what_gives`, `shell/bar.rs`), on every page; `tests/late_bar.rs` holds it. *Not read yet.*
 - The words of an empty Decks page, with *Import…*. *Not read yet.*
 - Forms for kai: 56, 57, 111 in [three-forms](../../improve/three-forms.md), 110 in [bring-decks-in](../../improve/bring-decks-in.md). Pictures of what is built: [a-first-hand](../../improve/a-first-hand.md).
 
-**Waits for the kept answers** (r710a-sync), beside what is above: every picture with the builder's bar and forty cards (*Test hand*): `bounds`, `building_shots`, `decks_shots`, `foil_shots`, `frame`, `gestures`, `ai_shots`, `webs_shots`, `ways_shots`;
+**Waits for the kept answers** (r710a-sync), beside what is above: every picture with the row over a deck of forty cards (*Test hand*): `bounds`, `building_shots`, `decks_shots`, `foil_shots`, `frame`, `gestures`, `ai_shots`, `webs_shots`, `ways_shots`;
 `duel_shots` (the table for one); `present_takes_shots` (a tap); the states with an update, a download or a question of Ai's in the bar; `decks_shots`' `decks-empty` and `decks_asked`.
 **Ran whole** on this tree at `c157fbc0ec`: `neue-pages`, 4,612 pass and 38 fail, all kept pictures and answers but `world_browser`'s one, which the tree mends by `264686c2df`. Since then the files each change touches. **Not run**: parity on this tree,
 Android, a real window.

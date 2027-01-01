@@ -34,7 +34,7 @@ A folder in which all is here already, and a deck here already that brings group
 - **Not read** says why, file by file, in the words a single file has today. Files that are no decks at all are one line: "14 other files were left alone." A web of decks among them is one too: "1 web of decks: open it on Format."
 - **One Undo** takes all of them out again, from the note and by *Undo* on Decks, for as long as the app is open. A deck that was changed since, or is open on the builder, stays, and the note counts both: "30 decks taken out. 3 stay: 2 that you changed, and the one on the builder."
 - **The note leads to them**: "33 decks added." has *Show them* beside *Undo*, and Decks then lists those 33 alone until its search is cleared. That is in place of a tag.
-- **On Decks with nothing in it** the words already say what Import takes today, with *Import…* beside *New deck*: that much is built (below). They become "… or bring yours in: files, a folder, or a code you copied." with the rest.
+- **On Decks with nothing in it** the words already say what Import takes today, with *Import…* beside *New deck*, once, under the words: that much is built (below). They become "… or bring yours in: files, a folder, or a code you copied." with the rest.
 
 **What it does not do.** No nearest names for a list's unread lines, and no photograph handed to Ai: both are in the entry, both are for one deck, and each is a piece of its own. No folder on a phone: the system's chooser
 there lets somebody mark many files at once.

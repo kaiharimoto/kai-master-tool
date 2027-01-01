@@ -23,13 +23,13 @@ at, or where *Cards you've used play themselves* is on. It is words on the page,
 The words are critic A's: "You move the cards and do what they say. Neue keeps the zones and the count." says what is to be done, where the entry's own, "You move the cards
 yourself. Neue keeps the zones and the count, not the effects.", may be read as a fault.
 
-**111, the second. *Test hand* beside a deck of forty** (`4d47ce9245`), legal or not. At a desk after the word on its legality, where the deck's name keeps its room:
+**111, the second. *Test hand* over a deck of forty**, legal or not: in the row over the main deck, just before its counts. On a phone, on a tablet held upright and in a desk's
+narrowest window there is no room before the counts, and it is the first row of *More…*. At a desk, on a tablet, on a phone:
 
-![The builder's bar at a desk, with Test hand](pictures/test-hand-desk.png)
+![Test hand in the row over the deck, and first in More on a phone](pictures/test-hand.png)
 
-On a phone, and where a desk's bar is narrow, it is the first row of *More…*:
-
-![More on a phone, at the ordinary letters and at 200 %](pictures/test-hand-phone.png)
+It comes with the fortieth card into room that stood empty, so no word of the row moves for it, and what the deck is called makes no difference. (It first stood in the bar, where it was there or not by the
+length of the name; the place is critic A's and the lead's.) Nowhere does it stand twice.
 
 It deals the deck as it stands, saved or not, and the builder keeps it with its changes. **New with it:** a test hand is refused, in words, while a duel with somebody on another device is on
 the table or Ai plays a match there. The palette's *Test hand* dealt over both, and a word beside the deck would have made that likelier.
@@ -55,7 +55,7 @@ Where a duel of one's own in the middle gives way to it, the note says "The duel
 **106, the rest** (`338644ebc4`). Present's tip on *Record* and the window of the takes say "every tap" on a touch screen, by the same rule as the setup.
 
 **Decided on the way.** On a phone usability's strangers looked for it in *View…* first and in *More…* second, both over the deck. It stands in *More…* alone: *View…* is how the deck
-looks. A desk's bar that is wide enough for everything but not for *Test hand* beside a name of 160 dp leaves it out: the palette and the Duel page have it.
+looks. While the cards or the card read lie over the deck it is not in the row either, and *More…* has it.
 **Not tried:** a real window, a phone, a screen reader.
 
 **B1738. Nothing in the bar moves when *Update* comes.** Some seconds after the start GitHub has answered, and every word of the page's moved to the left for it; where the bar was full, four of them went into *More…* as well. A press meant
@@ -68,4 +68,3 @@ for *More…* landed on *Update*. Now it comes between the deck's name and the f
 - **On every page**, for the bar finds what gives way by itself: a name, a duel's command line at rest, or the space between two groups.
 - **What still moves:** the word on the deck's legality, where a long name gives way; and everything as before where there is no room at all, which is with very large letters alone. `late_bar.rs` holds ten windows, all eleven pages
   and four lengths of name to it.
-- ***Test hand*** stands close to the legality now, and only where the name beside it is whole and *Update* has room too: at 1440 wide that is a name of some twelve letters. Before this it was there or not by how the deck was saved.
