@@ -18,6 +18,9 @@
    page's. It wants `959c6e9d08` laid, whose test the page names. It names the writer of `fixtures/crews/` as well: `204b0039ae`, Reviewer A's, goes with it.
 8. **Present**: B1720 (`95e52bc0ea`), a press beside the slide, a title that says deck once. `fixtures/ui/present/new-lying` is to be written once more: the title's grey words.
 9. **The decks' rules, codes and ban lists**: `a76cbf5618`, `neue-core/tests/deck_codes.rs` and `banlist_edges.rs`, as item 9 below for the rest of `neue-core`'s decks.
+10. **B1748 and B1749**: [the patch](cards-come-by-themselves.patch), for `git am` on the second tree at `f92ede40a1`, since a list is pasted there alone; [what is new](no-cards-yet.png), on a desk, on a phone, and
+    on a phone while it is at it. A try that reaches nobody asks the server nothing; one that is answered and brings no cards waits 1, 2, 4 minutes and on, up to an hour: some 28 in a day.
+    While Neue is out of sight on a phone nothing is asked. The list pasted is kept in memory alone, for it is the person's words: closed before the cards come, it is pasted again.
 
 # 31 December, on the joined tree (`3903b9609f`)
 

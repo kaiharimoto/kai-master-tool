@@ -1,0 +1,825 @@
+From 5f21d121d862aff85592ac7e0e12a92f07d995a2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 12:31:00 +0000
+Subject: [PATCH] Ask again for the cards while there are none, and keep a list
+ pasted meanwhile (B1748, B1749)
+
+A first start without the internet said no more than that there is no card pool, and the cards were asked for no more until the app was opened
+anew. The page says why now, with a press to try again. It is tried once a minute where nobody answers, and at once as the window is looked at;
+where the server answers and no cards come of it, twice as long is waited each time, up to an hour.
+A list pasted before there are cards is read once they are here, and is not called no deck.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mR8rsYnL4DtPZLxGcX
+---
+ rust/crates/neue-android/src/shell.rs        |   3 +
+ rust/crates/neue-app/src/main.rs             |   1 +
+ rust/crates/neue-core/src/data/mod.rs        |   1 +
+ rust/crates/neue-core/src/data/pool_again.rs |  46 ++++++++
+ rust/crates/neue-core/tests/pool_again.rs    |  68 ++++++++++++
+ rust/crates/neue-host/src/lib.rs             |   2 +
+ rust/crates/neue-host/src/pool.rs            |  34 ++++--
+ rust/crates/neue-host/src/system.rs          |   4 +-
+ rust/crates/neue-host/tests/settings.rs      |  41 +++++++
+ rust/crates/neue-lanes/tests/coverage.rs     |   2 +
+ rust/crates/neue-lanes/tests/rest_law.rs     |   4 +
+ rust/crates/neue-pages/src/builder.rs        |  30 +++--
+ rust/crates/neue-pages/src/offline.rs        |  82 ++++++++++++++
+ rust/crates/neue-pages/src/pages/builder.rs  |   1 +
+ rust/crates/neue-pages/src/shell/app.rs      |   2 +-
+ rust/crates/neue-pages/src/shell/mod.rs      |   2 +
+ rust/crates/neue-pages/tests/no_cards.rs     | 111 +++++++++++++++++++
+ rust/crates/neue-store/src/pool.rs           |  21 +++-
+ 18 files changed, 434 insertions(+), 21 deletions(-)
+ create mode 100644 rust/crates/neue-core/src/data/pool_again.rs
+ create mode 100644 rust/crates/neue-core/tests/pool_again.rs
+ create mode 100644 rust/crates/neue-pages/tests/no_cards.rs
+
+diff --git a/rust/crates/neue-android/src/shell.rs b/rust/crates/neue-android/src/shell.rs
+index 76a0c1bc09..a7165a33fb 100644
+--- a/rust/crates/neue-android/src/shell.rs
++++ b/rust/crates/neue-android/src/shell.rs
+@@ -307,6 +307,9 @@ pub fn run(app: &AndroidApp) {
+     host.app.android = true;
+     host.app.zone = platform::zone_ahead;
+     picks_up(&mut host, root.as_deref(), &began);
++    if root.is_some() {
++        neue_pages::offline::opens(&mut host.app);
++    }
+     given(&mut host, root.as_ref());
+     // Every card's original, in the app's own folder, over a network that costs nothing.
+     host.opens_art(Arc::new(ways::Originals));
+diff --git a/rust/crates/neue-app/src/main.rs b/rust/crates/neue-app/src/main.rs
+index ff282e2e4a..c09b6f478b 100644
+--- a/rust/crates/neue-app/src/main.rs
++++ b/rust/crates/neue-app/src/main.rs
+@@ -1038,6 +1038,7 @@ fn reaching_out(
+     secrets: Option<&Secrets>,
+     tunnel: Option<Tunnel>,
+ ) -> Option<(Arc<neue_runs::crews::Runs>, Arc<dyn CrewWrites>)> {
++    offline::opens(app);
+     start_pool(pool::Work::Launch, proxy.clone());
+     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
+     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
+diff --git a/rust/crates/neue-core/src/data/mod.rs b/rust/crates/neue-core/src/data/mod.rs
+index f07bf09d54..191d6c2bf3 100644
+--- a/rust/crates/neue-core/src/data/mod.rs
++++ b/rust/crates/neue-core/src/data/mod.rs
+@@ -1,4 +1,5 @@
+ //! `core/data`: the database's rows, as values. Opening and querying the database is `neue-store`'s.
+ 
+ pub mod card_mapper;
++pub mod pool_again;
+ pub mod pool_sync;
+diff --git a/rust/crates/neue-core/src/data/pool_again.rs b/rust/crates/neue-core/src/data/pool_again.rs
+new file mode 100644
+index 0000000000..eb1cd5e9ef
+--- /dev/null
++++ b/rust/crates/neue-core/src/data/pool_again.rs
+@@ -0,0 +1,46 @@
++//! When the card pool is asked for again by itself, while this device has no cards at all (B1748). It was asked for as the app opened and
++//! by hand alone, so a laptop that found its network a minute later stood empty until the app was opened again.
++//!
++//! Where nobody answered, nothing was asked of the server: once a minute, and at once as somebody looks at the window again. Where it did
++//! answer and no cards came of it, each time may be a whole download: twice as long is waited each time, up to an hour.
++//! Times are in milliseconds, on a clock of the caller's that only goes forward.
++
++/// Between two tries where nobody answers, and before the second where somebody does.
++pub const MINUTE: i64 = 60_000;
++/// The longest waited.
++pub const LONGEST: i64 = 60 * MINUTE;
++/// A window looked at again asks at once, but no sooner than this after a try: one may be looked at many times in a moment.
++pub const LEAST: i64 = 5_000;
++
++/// The last try that brought no cards, and how long is waited after it.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
++pub struct PoolAgain(Option<Missed>);
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++struct Missed {
++    at: i64,
++    wait: i64,
++    answered: bool,
++}
++
++impl PoolAgain {
++    /// A try ended `at` with no cards here; whether the server `answered` anything.
++    pub fn missed(&mut self, at: i64, answered: bool) {
++        let before = self.0.filter(|was| was.answered).map(|was| was.wait.saturating_mul(2).min(LONGEST));
++        let wait = before.filter(|_| answered).unwrap_or(MINUTE);
++        self.0 = Some(Missed { at, wait, answered });
++    }
++
++    /// When it is next asked for; none where no try failed.
++    #[must_use]
++    pub fn due(&self) -> Option<i64> {
++        self.0.map(|missed| missed.at.saturating_add(missed.wait))
++    }
++
++    /// Somebody looks at the window again: now, where nobody answered the last time.
++    pub fn looked_at(&mut self, now: i64) {
++        if let Some(missed) = self.0.as_mut().filter(|missed| !missed.answered) {
++            missed.wait = missed.wait.min(now.saturating_sub(missed.at).max(LEAST));
++        }
++    }
++}
+diff --git a/rust/crates/neue-core/tests/pool_again.rs b/rust/crates/neue-core/tests/pool_again.rs
+new file mode 100644
+index 0000000000..4fbadcd193
+--- /dev/null
++++ b/rust/crates/neue-core/tests/pool_again.rs
+@@ -0,0 +1,68 @@
++//! How often an empty card pool is asked for again (B1748), over a day of each kind of network.
++
++use neue_core::data::pool_again::{self, PoolAgain};
++
++const DAY: i64 = 24 * 60 * pool_again::MINUTE;
++
++/// A day in which each try takes `takes` and is `answered` or not, the window looked at every `looks`: how many tries were made.
++fn a_day(takes: i64, answered: bool, looks: Option<i64>) -> usize {
++    let (mut again, mut now, mut tries) = (PoolAgain::default(), 0, 0);
++    // The one the app opens with.
++    while now < DAY {
++        tries += 1;
++        now += takes;
++        again.missed(now, answered);
++        if let Some(every) = looks {
++            now = (now / every + 1) * every;
++            again.looked_at(now);
++        }
++        now = now.max(again.due().expect("it goes on"));
++    }
++    tries
++}
++
++/// Nobody is asked anything while there is no network: a minute after each. And however often the window is looked at, never more than one
++/// in five seconds.
++#[test]
++fn with_no_network_it_is_tried_once_a_minute() {
++    assert_eq!(a_day(0, false, None), 24 * 60);
++    assert_eq!(a_day(30_000, false, None), 16 * 60, "a minute after the end of one that took half a minute");
++    let most = usize::try_from(DAY / pool_again::LEAST).expect("few");
++    assert!(a_day(0, false, Some(1)) <= most, "{}", a_day(0, false, Some(1)));
++}
++
++/// A server that answers, and whose cards do not come whole, is asked some thirty times in a day, and looking at the window asks no more.
++#[test]
++fn a_server_that_answers_is_left_alone_for_longer_each_time() {
++    let tries = a_day(5 * pool_again::MINUTE, true, None);
++    assert!((24..30).contains(&tries), "{tries}");
++    assert_eq!(a_day(5 * pool_again::MINUTE, true, Some(7_000)), tries);
++    let mut again = PoolAgain::default();
++    let waits = (0..8).map(|_| {
++        again.missed(0, true);
++        again.due().expect("a time") / pool_again::MINUTE
++    });
++    assert_eq!(waits.collect::<Vec<_>>(), [1, 2, 4, 8, 16, 32, 60, 60]);
++    assert_eq!(again.due(), Some(pool_again::LONGEST));
++    // The network went, and comes back to the same: from the beginning.
++    again.missed(0, false);
++    assert_eq!(again.due(), Some(pool_again::MINUTE));
++    again.missed(0, true);
++    assert_eq!(again.due(), Some(pool_again::MINUTE));
++}
++
++#[test]
++fn a_window_looked_at_again_asks_at_once() {
++    let mut again = PoolAgain::default();
++    again.looked_at(1);
++    assert_eq!(again.due(), None, "nothing failed");
++    again.missed(10_000, false);
++    assert_eq!(again.due(), Some(10_000 + pool_again::MINUTE));
++    again.looked_at(30_000);
++    assert_eq!(again.due(), Some(30_000));
++    again.missed(40_000, false);
++    again.looked_at(40_100);
++    assert_eq!(again.due(), Some(40_000 + pool_again::LEAST), "a moment after the last");
++    again.looked_at(40_000 + 2 * pool_again::MINUTE);
++    assert_eq!(again.due(), Some(40_000 + pool_again::LEAST), "due already");
++}
+diff --git a/rust/crates/neue-host/src/lib.rs b/rust/crates/neue-host/src/lib.rs
+index 396506ef4e..dc13aed933 100644
+--- a/rust/crates/neue-host/src/lib.rs
++++ b/rust/crates/neue-host/src/lib.rs
+@@ -570,6 +570,8 @@ impl Host {
+         self.focused = focused;
+         sync::looked_at(&mut self.app, focused);
+         if focused {
++            let now = self.now();
++            neue_pages::offline::looked_at(&mut self.app, now);
+             self.shown = None;
+             self.somebody(self.now());
+         } else {
+diff --git a/rust/crates/neue-host/src/pool.rs b/rust/crates/neue-host/src/pool.rs
+index bcb909edf5..621e76fc41 100644
+--- a/rust/crates/neue-host/src/pool.rs
++++ b/rust/crates/neue-host/src/pool.rs
+@@ -6,8 +6,8 @@ use std::sync::Arc;
+ use neue_core::data::pool_sync::{PoolCheck, PoolProgress, grouped};
+ use neue_core::search::card_index::CardIndex;
+ use neue_pages::banlists::with_regions;
+-use neue_pages::offline;
+ use neue_pages::shell::Work;
++use neue_pages::{imports, offline};
+ use neue_store::pool::{PoolError, SyncResult};
+ 
+ use crate::Host;
+@@ -23,6 +23,8 @@ pub struct Ended {
+     pub changed: bool,
+     /// What a pool just fetched is known to be, as if it had been asked after.
+     pub check: Option<PoolCheck>,
++    /// Where it failed, whether somebody answered at all.
++    pub missed: Option<bool>,
+ }
+ 
+ impl Ended {
+@@ -35,6 +37,7 @@ impl Ended {
+                 note: asked.then(|| "Card database is up to date.".into()),
+                 changed: false,
+                 check: None,
++                missed: None,
+             },
+             Ok(SyncResult::Updated { cards, version }) => Ended {
+                 said: format!(
+@@ -49,27 +52,29 @@ impl Ended {
+                     cards: i64::try_from(cards).unwrap_or(i64::MAX),
+                     checked_at: now,
+                 }),
++                missed: None,
+             },
+-            Ok(SyncResult::Failed { why, cards }) => {
++            Ok(SyncResult::Failed { why, cards, answered }) => {
+                 let kept = if cards > 0 {
+                     format!("Using the {cards} cards already on this device.")
+                 } else {
+-                    "No cards are cached yet \u{2014} connect to the internet and try again.".into()
++                    "Neue has no cards yet, and tries again by itself.".into()
+                 };
+                 Ended {
+                     said: format!("{why} {} cards kept.", grouped(cards)),
+                     note: Some(format!("Couldn't reach the card database. {kept}")),
+                     changed: false,
+                     check: None,
++                    missed: Some(answered),
+                 }
+             }
+             Err(why) => Ended::failed(why.to_string()),
+         }
+     }
+ 
+-    /// An update that could not begin, `why`.
++    /// An update that could not begin, or not be kept, `why`. It is this device's own, and tried again as seldom as where the server answered.
+     pub fn failed(why: String) -> Self {
+-        Ended { note: Some(why.clone()), said: why, changed: false, check: None }
++        Ended { note: Some(why.clone()), said: why, changed: false, check: None, missed: Some(true) }
+     }
+ }
+ 
+@@ -119,9 +124,20 @@ impl Host {
+         if let Some(check) = &ended.check {
+             self.app.pool.check = Some(check.clone());
+         }
+-        if let Some(note) = &ended.note {
++        let now = self.now();
++        let told = offline::ended(&mut self.app, now, ended.missed);
++        // What the page says itself is said in no note besides, unless it was asked for by hand.
++        if let Some(note) = ended.note.as_ref().filter(|_| !told) {
+             self.app.builder.say(note.as_str());
+         }
++        if let Some(words) = offline::read_now(&mut self.app) {
++            // It is a list or nothing: words that waited here are typed nowhere.
++            if imports::pasted(&mut self.app, &words).is_some() {
++                self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
++            } else {
++                self.app.note(imports::NOTHING_PASTED);
++            }
++        }
+         self.invalidate();
+     }
+ }
+@@ -141,9 +157,11 @@ mod tests {
+         assert_eq!(done.check, Some(known), "what was just fetched is current");
+         assert_eq!(ended(SyncResult::UpToDate(3), true).as_deref(), Some("Card database is up to date."));
+         assert_eq!(ended(SyncResult::UpToDate(3), false), None, "nobody asked");
+-        let failed = |cards| ended(SyncResult::Failed { why: "No way out.".into(), cards }, false).expect("said");
++        let failed = |cards| {
++            ended(SyncResult::Failed { why: "No way out.".into(), cards, answered: false }, false).expect("said")
++        };
+         assert_eq!(failed(12), "Couldn't reach the card database. Using the 12 cards already on this device.");
+-        assert!(failed(0).ends_with("No cards are cached yet \u{2014} connect to the internet and try again."));
++        assert!(failed(0).ends_with("Neue has no cards yet, and tries again by itself."));
+     }
+ 
+     #[test]
+diff --git a/rust/crates/neue-host/src/system.rs b/rust/crates/neue-host/src/system.rs
+index a6c52adf31..a0e18b3604 100644
+--- a/rust/crates/neue-host/src/system.rs
++++ b/rust/crates/neue-host/src/system.rs
+@@ -13,7 +13,7 @@ use neue_kit::text::Caret;
+ use neue_pages::menus::{Ask, From};
+ use neue_pages::reader::shelf::Books;
+ use neue_pages::shell::{App, Note, pasting};
+-use neue_pages::{backups, brought, imports, installers, study, sync, updates, webs};
++use neue_pages::{backups, brought, imports, installers, offline, study, sync, updates, webs};
+ use neue_profile::DataRoot;
+ use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
+ 
+@@ -428,6 +428,8 @@ impl Host {
+     pub fn pasted_deck(&mut self, words: &str) {
+         if imports::pasted(&mut self.app, words).is_some() {
+             self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
++        } else if offline::keeps(&mut self.app, words) {
++            self.app.note(offline::KEPT);
+         } else if !neue_core::kotlin::is_blank(words) && self.app.builder.search_focused && !self.app.covered() {
+             self.pasted(words);
+         } else {
+diff --git a/rust/crates/neue-host/tests/settings.rs b/rust/crates/neue-host/tests/settings.rs
+index b75ecd5f07..6ef3213516 100644
+--- a/rust/crates/neue-host/tests/settings.rs
++++ b/rust/crates/neue-host/tests/settings.rs
+@@ -22,6 +22,7 @@ use neue_pages::shell::{App, PageId};
+ use neue_pages::webs::Webs;
+ use neue_pages::{backups, start, updates};
+ use neue_profile::DataRoot;
++use neue_store::pool::SyncResult;
+ use neue_store::{backup, prefs};
+ 
+ const WINDOW: (u32, u32) = (1600, 900);
+@@ -383,3 +384,43 @@ fn the_default_deck_is_the_one_it_opens_with() {
+     drop(host);
+     assert_eq!(open(&root).app.builder.deck_id.as_ref(), Some(&last));
+ }
++
++/// B1748, B1749: a first start without the internet. The window wakes itself a minute after a try that reached nobody; a list pasted
++/// meanwhile is kept, and is the deck once the cards are there to read it by.
++#[test]
++fn a_list_pasted_before_there_are_cards_is_read_when_they_come() {
++    let (_dir, root) = root();
++    let mut host = open(&root);
++    let cards = host.app.builder.cards.clone();
++    let asked = Arc::new(Mutex::new(0));
++    let heard = Arc::clone(&asked);
++    offline::worked_by(&mut host.app, Arc::new(move |_| *heard.lock().expect("heard") += 1));
++    host.app.builder.renew_pool(CardIndex::build(Vec::new()));
++    offline::opens(&mut host.app);
++    let missed = SyncResult::Failed { why: "No way out.".into(), cards: 0, answered: false };
++    host.pool_ended(&Ended::of(Ok(missed), false, 1), None);
++    assert!(
++        says(&mut host, offline::NOBODY) && !says(&mut host, "Couldn't reach"),
++        "said once, and where the cards would be"
++    );
++    let next = host.tick().expect("it wakes itself").saturating_duration_since(Instant::now());
++    assert!(next <= Duration::from_mins(1), "{next:?}");
++    let names: Vec<&str> = cards.cards().iter().take(2).map(|card| card.name.as_str()).collect();
++    let list = format!("Main Deck\n3 {}\n2 {}\n", names[0], names[1]);
++    let before = host.app.builder.deck.clone();
++    host.pasted_deck(&list);
++    host.invalidate();
++    assert!(says(&mut host, offline::KEPT) && !says(&mut host, "is not a deck"));
++    assert_eq!(host.app.builder.deck, before);
++    // A try that fails leaves it waiting.
++    host.pool_ended(&Ended::failed("made up".into()), None);
++    assert_eq!(host.app.builder.deck, before);
++    host.pool_ended(&Ended { changed: true, missed: None, ..Ended::failed("made up".into()) }, Some(cards));
++    assert_eq!(host.app.builder.deck.main.len(), 5, "{:?}", host.app.builder.deck);
++    assert!(!says(&mut host, offline::NOBODY));
++    // Read once, and then no more: a pool brought up to date later brings no deck.
++    let fresh = Arc::clone(&host.app.builder.cards);
++    host.app.builder.deck = before.clone();
++    host.pool_ended(&Ended { changed: true, missed: None, ..Ended::failed("made up".into()) }, Some(fresh));
++    assert_eq!(host.app.builder.deck, before);
++}
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index 550028bc76..5401e40c87 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -4034,6 +4034,8 @@ const OWN: &[(&str, &str, &str)] = &[
+     ("crash/crash_again.rs", "crash_again", "../neue-core/tests/crash_again.rs"),
+     ("crash/crash_again.rs", "Again", "../neue-core/tests/crash_again.rs"),
+     ("operator/connection_model.rs", "connection_model", "../neue-core/tests/connection_model.rs"),
++    ("data/pool_again.rs", "pool_again", "../neue-core/tests/pool_again.rs"),
++    ("data/pool_again.rs", "PoolAgain", "../neue-core/tests/pool_again.rs"),
+     ("prep/still_asks.rs", "still_asks", "../neue-core/tests/still_asks.rs"),
+     ("prep/weak_spot.rs", "weak_spot", "../neue-core/tests/weak_spot.rs"),
+     ("prep/written_day.rs", "written_day", "../neue-core/tests/written_day.rs"),
+diff --git a/rust/crates/neue-lanes/tests/rest_law.rs b/rust/crates/neue-lanes/tests/rest_law.rs
+index 420c657e97..2a4d36e97a 100644
+--- a/rust/crates/neue-lanes/tests/rest_law.rs
++++ b/rust/crates/neue-lanes/tests/rest_law.rs
+@@ -43,6 +43,10 @@ const WAKES: &[(&str, &str)] = &[
+     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
+     ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
+     ("neue-pages/src/lounge/guest.rs", "a friend's table, and a deck they changed until it is checked"),
++    (
++        "neue-pages/src/offline.rs",
++        "a minute and more after the cards were asked for in vain, while there are none at all and the app can be seen",
++    ),
+     ("neue-pages/src/pages/builder.rs", "the desk's"),
+     ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
+     ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
+diff --git a/rust/crates/neue-pages/src/builder.rs b/rust/crates/neue-pages/src/builder.rs
+index e20f9ee25d..81bee6ab0c 100644
+--- a/rust/crates/neue-pages/src/builder.rs
++++ b/rust/crates/neue-pages/src/builder.rs
+@@ -356,6 +356,8 @@ pub struct BuilderState {
+     pub cards: Arc<CardIndex>,
+     /// Whether the pool is being fetched (`isSyncing`), as the page was last made ready to be laid out.
+     pub(crate) fetching: bool,
++    /// Why there are no cards, once they were asked for in vain.
++    pub(crate) no_cards: Option<String>,
+     /// How many pools were read after the first.
+     pub loads: u64,
+     /// The deck.
+@@ -610,6 +612,7 @@ impl BuilderState {
+             judged: None,
+             effect: None,
+             fetching: false,
++            no_cards: None,
+             covered: Cell::new(0),
+             chosen: None,
+             cards: Arc::new(CardIndex::build(cards)),
+@@ -1825,13 +1828,7 @@ fn pool(
+         height - header_height,
+     );
+     let cards = if state.cards.size() == 0 {
+-        let pad = px(16.0);
+-        let said = if state.fetching {
+-            kit.working("Fetching the card pool", None)
+-        } else {
+-            kit.words("No card pool yet", false, false)
+-        };
+-        Node::column(0, Bias::START, vec![said]).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
++        no_cards(kit, state)
+     } else if results.is_empty() {
+         nothing_found(kit, state, width - gutter)
+     } else {
+@@ -1906,6 +1903,23 @@ pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
+ /// The box the pool's filters scroll in.
+ pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
+ 
++/// Where the cards would be while there are none: why, once they were asked for in vain, and what is done about it (B1748).
++fn no_cards(kit: &Kit, state: &BuilderState) -> Node {
++    let pad = kit.px(16.0);
++    let why = state.no_cards.as_deref().map(|why| kit.words(why, false, false));
++    let does = if state.fetching {
++        kit.working("Fetching the card pool", None)
++    } else if why.is_some() {
++        let again = kit.action("Try again", ActionStyle::default()).pressing(Press::new(FETCH_AGAIN));
++        again.outside(vec![kit.flush_start()])
++    } else {
++        kit.words("No card pool yet", false, false)
++    };
++    Node::column(kit.px(8.0), Bias::START, why.into_iter().chain([does]).collect())
++        .with(Modifier::Padding(pad, pad, pad, pad))
++        .with(Modifier::FillMaxSize)
++}
++
+ /// What the pool says where it has no card to show: a list with nothing on it yet, or a search that found nothing.
+ fn nothing_found(kit: &Kit, state: &BuilderState, width: i32) -> Node {
+     let pad = kit.px(24.0);
+@@ -2432,6 +2446,8 @@ fn standing(fraction: f32, room: i32, tall: i32) -> i32 {
+     }
+ }
+ 
++/// The cards asked for again, where there are none.
++pub const FETCH_AGAIN: &str = "pool:fetch-again";
+ /// The deck's own words to press: its groups out or in, the foil, the Extra and the Side Deck, and how the groups stand.
+ pub const GROUPS: &str = "deck:groups";
+ /// The foil on every face.
+diff --git a/rust/crates/neue-pages/src/offline.rs b/rust/crates/neue-pages/src/offline.rs
+index 10d4e9568a..31ec95c3b4 100644
+--- a/rust/crates/neue-pages/src/offline.rs
++++ b/rust/crates/neue-pages/src/offline.rs
+@@ -7,7 +7,9 @@
+ 
+ use std::sync::Arc;
+ 
++use neue_core::data::pool_again::PoolAgain;
+ use neue_core::data::pool_sync::{PoolCheck, PoolProgress};
++use neue_core::kotlin;
+ 
+ use crate::shell::App;
+ 
+@@ -33,8 +35,26 @@ pub struct Pool {
+     /// How far a fetch is, once it says so (`poolProgress`).
+     pub progress: Option<PoolProgress>,
+     begin: Option<Begin>,
++    /// Whether the one under way was asked for by hand.
++    by_hand: bool,
++    /// When it is asked for again while there are no cards at all.
++    again: PoolAgain,
++    /// Why there are none, since the last try.
++    pub why: Option<String>,
++    /// A list of cards pasted before there were any to read it by. Kept until the app is closed.
++    list: Option<String>,
+ }
+ 
++/// Nobody answered, and there are no cards.
++pub const NOBODY: &str = "Neue has no cards yet. It fetches them from the internet the first time, and could not reach it. It tries \
++                          again by itself.";
++/// Somebody did, and no cards came of it.
++const NOT_WHOLE: &str =
++    "Neue has no cards yet. The internet is there, but the cards did not come whole. It tries again by itself.";
++/// A list that waits for the cards.
++pub const KEPT: &str =
++    "Neue has no cards yet to read this by. What you pasted is kept, and read as soon as they are here.";
++
+ /// Jobs are begun by `begin` from now on.
+ pub fn worked_by(app: &mut App, begin: Begin) {
+     app.pool.begin = Some(begin);
+@@ -66,9 +86,71 @@ pub fn check(app: &mut App) {
+ pub fn update(app: &mut App) {
+     if !app.syncing {
+         app.syncing = begin(app, Job::Update);
++        app.pool.by_hand = app.syncing;
+     }
+ }
+ 
++/// The window opens, and the pool is brought up to date behind it: where there are no cards it says so from the first.
++pub fn opens(app: &mut App) {
++    app.syncing |= none_here(app);
++}
++
++fn none_here(app: &App) -> bool {
++    app.builder.cards.size() == 0
++}
++
++/// An update is over at `now`, on the window's clock: `missed` says whether somebody answered, where it failed. Whether the page
++/// says it itself, so that no note has to.
++pub fn ended(app: &mut App, now: i64, missed: Option<bool>) -> bool {
++    let by_hand = std::mem::take(&mut app.pool.by_hand);
++    let Some(answered) = missed.filter(|_| none_here(app)) else {
++        (app.pool.again, app.pool.why) = (PoolAgain::default(), None);
++        return false;
++    };
++    app.pool.again.missed(now, answered);
++    let words = if answered { NOT_WHOLE } else { NOBODY };
++    if app.pool.why.replace(words.to_string()).is_none() {
++        app.says(words);
++    }
++    !by_hand
++}
++
++/// Somebody looks at the window again, at `now`.
++pub fn looked_at(app: &mut App, now: i64) {
++    app.pool.again.looked_at(now);
++}
++
++/// When a pool with no cards is next asked for by itself: never while one is under way, nor while nobody can see the app on a phone.
++pub(crate) fn wakes(app: &App) -> Option<i64> {
++    let may = !app.syncing && app.notes.is_seen() && app.pool.begin.is_some() && none_here(app);
++    app.pool.again.due().filter(|_| may)
++}
++
++/// It is asked for again when its time has come. Whether it was.
++pub(crate) fn follow(app: &mut App) -> bool {
++    let due = wakes(app).is_some_and(|at| app.time >= at);
++    if due {
++        app.syncing = begin(app, Job::Update);
++    }
++    due
++}
++
++/// `words` kept until the cards are here, where there are none to read a list by. Whether they were: one word meant for the search is not.
++pub fn keeps(app: &mut App, words: &str) -> bool {
++    let words = kotlin::trim(words);
++    let list = words.contains('\n') || !app.builder.search_focused || app.covered();
++    let kept = none_here(app) && list && !words.is_empty();
++    if kept {
++        app.pool.list = Some(words.to_string());
++    }
++    kept
++}
++
++/// The list that waited, once there are cards to read it by.
++pub fn read_now(app: &mut App) -> Option<String> {
++    if none_here(app) { None } else { app.pool.list.take() }
++}
++
+ /// What the check ended with.
+ pub fn checked(app: &mut App, check: PoolCheck) {
+     app.pool.checking = false;
+diff --git a/rust/crates/neue-pages/src/pages/builder.rs b/rust/crates/neue-pages/src/pages/builder.rs
+index 33645ea715..1f6d29c247 100644
+--- a/rust/crates/neue-pages/src/pages/builder.rs
++++ b/rust/crates/neue-pages/src/pages/builder.rs
+@@ -609,6 +609,7 @@ fn pool(app: &mut App, name: &str) -> bool {
+         lists::LIKE => lists::unlike(app),
+         lists::NEW => lists::begin(app),
+         lists::ADD => studio::open(app, app.settings().pool_list.clone()),
++        builder::FETCH_AGAIN => crate::offline::update(app),
+         name => {
+             let Some(id) = name.strip_prefix(lists::LIST) else { return false };
+             let on = app.settings().pool_list.as_deref() == Some(id);
+diff --git a/rust/crates/neue-pages/src/shell/app.rs b/rust/crates/neue-pages/src/shell/app.rs
+index 5e8716e580..c10478fd5c 100644
+--- a/rust/crates/neue-pages/src/shell/app.rs
++++ b/rust/crates/neue-pages/src/shell/app.rs
+@@ -585,7 +585,7 @@ impl App {
+         let taken = shot::follow(self);
+         let paired = remote::follow(self);
+         let listed = lists::follow(self);
+-        let found = self.builder.seek() || listed;
++        let found = self.builder.seek() || listed || crate::offline::follow(self);
+         field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
+     }
+ 
+diff --git a/rust/crates/neue-pages/src/shell/mod.rs b/rust/crates/neue-pages/src/shell/mod.rs
+index 51e5b0dace..0dd1ff68d6 100644
+--- a/rust/crates/neue-pages/src/shell/mod.rs
++++ b/rust/crates/neue-pages/src/shell/mod.rs
+@@ -792,6 +792,7 @@ impl Shell {
+     /// is not laid out once without it and then again ([`Page::prepare`]).
+     pub fn prepare(&mut self, app: &mut App, size: (i32, i32)) {
+         app.builder.fetching = app.syncing;
++        app.builder.no_cards.clone_from(&app.pool.why);
+         crate::own_art::dress(app);
+         app.prepare_dialogs(size);
+         self.shown_mut().prepare(app);
+@@ -983,6 +984,7 @@ impl Shell {
+             operator::next(app),
+             face::wakes(app, time),
+             app.top_dialog().and_then(Dialog::wakes),
++            crate::offline::wakes(app),
+         ]
+         .into_iter()
+         .flatten()
+diff --git a/rust/crates/neue-pages/tests/no_cards.rs b/rust/crates/neue-pages/tests/no_cards.rs
+new file mode 100644
+index 0000000000..274ed0cc15
+--- /dev/null
++++ b/rust/crates/neue-pages/tests/no_cards.rs
+@@ -0,0 +1,111 @@
++//! The card pool before it has come (B1748): what the page says, when it is asked for again, and how often in a day. Every card is made up.
++
++use neue_pages_common as common;
++
++use std::sync::{Arc, Mutex};
++
++use common::window::Window;
++use neue_core::search::card_index::CardIndex;
++use neue_pages::desk::Input;
++use neue_pages::offline::{self, Job};
++use neue_pages::shell::PageId;
++
++fn desk() -> Window {
++    Window::desk(PageId::Builder)
++}
++
++/// A window with no cards at all, and how often its pool was asked for.
++fn with_no_cards(mut window: Window) -> (Window, Arc<Mutex<Vec<Job>>>) {
++    window.hands.app.builder.renew_pool(CardIndex::build(Vec::new()));
++    let asked = Arc::new(Mutex::new(Vec::new()));
++    let heard = Arc::clone(&asked);
++    offline::worked_by(&mut window.hands.app, Arc::new(move |job| heard.lock().expect("heard").push(job)));
++    offline::opens(&mut window.hands.app);
++    window.settled();
++    (window, asked)
++}
++
++/// The try under way ends with no cards; whether somebody `answered`.
++fn in_vain(window: &mut Window, answered: bool) {
++    let now = window.hands.clock;
++    window.hands.app.syncing = false;
++    offline::ended(&mut window.hands.app, now, Some(answered));
++    window.settled();
++}
++
++/// B1748: on a first start without the internet the page says that there are no cards yet, why, and that it tries again; and it does, once a
++/// minute, until they are here. On a phone as on a desk.
++#[test]
++fn a_first_start_without_the_internet_says_so_and_tries_again() {
++    for form in [desk, || Window::phone(PageId::Builder)] {
++        let (mut w, asked) = with_no_cards(form());
++        let tries = || asked.lock().expect("heard").len();
++        if w.has("dock:Full") {
++            w.click("dock:Full");
++        }
++        assert!(w.says("Fetching the card pool"), "from the first: {:?}", w.said());
++        in_vain(&mut w, false);
++        assert!(w.says(offline::NOBODY) && w.says("Try again") && !w.says("Fetching the card pool"), "{:?}", w.said());
++        w.hands.clock += 59_000;
++        w.settled();
++        assert_eq!(tries(), 0);
++        w.hands.clock += 1_001;
++        w.settled();
++        assert_eq!(tries(), 1);
++        assert!(w.says(offline::NOBODY) && w.says("Fetching the card pool") && !w.says("Try again"), "{:?}", w.said());
++        w.hands.clock += 600_000;
++        w.settled();
++        assert_eq!(tries(), 1, "one at a time, however long it takes");
++        in_vain(&mut w, false);
++        // By hand, and as somebody looks at the window again.
++        w.click("pool:fetch-again");
++        assert_eq!(tries(), 2);
++        in_vain(&mut w, false);
++        w.hands.clock += 20_000;
++        let now = w.hands.clock;
++        offline::looked_at(&mut w.hands.app, now);
++        w.settled();
++        assert_eq!(tries(), 3);
++        // On a phone nobody can see the app: nothing is asked.
++        in_vain(&mut w, false);
++        w.hands.app.notes.seen(false);
++        w.hands.clock += 3_600_000;
++        w.settled();
++        assert_eq!(tries(), 3);
++        w.hands.app.notes.seen(true);
++        w.settled();
++        assert_eq!(tries(), 4);
++        // They are here: nothing of it is said, and nobody is asked any more.
++        let cards = desk().hands.app.builder.cards.cards().to_vec();
++        w.hands.app.builder.renew_pool(CardIndex::build(cards));
++        w.hands.app.syncing = false;
++        offline::ended(&mut w.hands.app, 0, None);
++        w.hands.clock += 86_400_000;
++        w.settled();
++        assert!(tries() == 4 && !w.says(offline::NOBODY) && !w.says("Try again"), "{:?}", w.said());
++    }
++}
++
++/// What the server is asked does not grow: over a day with no network nobody is asked, and a slow one whose cards never come whole is asked
++/// some thirty times, each later than the last.
++#[test]
++fn a_day_without_cards_asks_the_server_little() {
++    let day = |takes: i64, answered: bool| {
++        let (mut w, asked) = with_no_cards(desk());
++        let end = w.hands.clock + 86_400_000;
++        in_vain(&mut w, answered);
++        while w.hands.clock < end {
++            w.hands.clock += 60_000;
++            w.hands.dispatch(Input::Tick);
++            if w.hands.app.syncing {
++                w.hands.clock += takes;
++                in_vain(&mut w, answered);
++            }
++        }
++        drop(w);
++        Arc::into_inner(asked).map_or(0, |asked| asked.into_inner().expect("heard").len())
++    };
++    let (none, slow) = (day(1_000, false), day(300_000, true));
++    assert!((1_300..=1_440).contains(&none), "none of them reaches anybody: {none}");
++    assert!((20..=30).contains(&slow), "{slow}");
++}
+diff --git a/rust/crates/neue-store/src/pool.rs b/rust/crates/neue-store/src/pool.rs
+index 71dc609ca7..bdfcda0886 100644
+--- a/rust/crates/neue-store/src/pool.rs
++++ b/rust/crates/neue-store/src/pool.rs
+@@ -48,6 +48,8 @@ pub enum SyncResult {
+         why: String,
+         /// The cards still kept.
+         cards: i64,
++        /// Whether the source answered at all: one that did is not asked again soon (`PoolAgain`).
++        answered: bool,
+     },
+ }
+ 
+@@ -102,6 +104,9 @@ pub fn check(connection: &Connection, source: &dyn PoolSource, now: i64) -> Resu
+     }
+ }
+ 
++/// More than this is no page of a hotel's network in the source's place.
++const A_PAGE: i64 = 200_000;
++
+ /// How far another device's clock may run on, or this one be put right.
+ const AN_HOUR_MS: i64 = 60 * 60 * 1000;
+ 
+@@ -140,11 +145,15 @@ pub fn sync(
+     });
+     let cards = match fetched {
+         Ok(cards) => cards,
+-        Err(why) => return Ok(SyncResult::Failed { why, cards: count }),
++        Err(why) => {
++            let answered = version.is_some() || received > A_PAGE;
++            return Ok(SyncResult::Failed { why, cards: count, answered });
++        }
+     };
+     on_progress(PoolProgress::Reading);
+     if cards.is_empty() {
+-        return Ok(SyncResult::Failed { why: String::from("The card database returned no cards."), cards: count });
++        let why = String::from("The card database returned no cards.");
++        return Ok(SyncResult::Failed { why, cards: count, answered: true });
+     }
+ 
+     let total = i32::try_from(cards.len()).unwrap_or(i32::MAX);
+@@ -285,11 +294,15 @@ mod tests {
+         run(&mut connection, &source, 10 * DAY, false);
+         let failing = MadeUp { cards: Err("no signal".into()), ..MadeUp::new("147.21", 0) };
+         let (result, steps) = run(&mut connection, &failing, 10 * DAY, true);
+-        assert_eq!(result, SyncResult::Failed { why: "no signal".into(), cards: 2 });
++        assert_eq!(result, SyncResult::Failed { why: "no signal".into(), cards: 2, answered: true });
++        let nobody = MadeUp { version: Err("no signal".into()), ..failing };
++        let (result, _) = run(&mut connection, &nobody, 10 * DAY, true);
++        assert_eq!(result, SyncResult::Failed { why: "no signal".into(), cards: 2, answered: false });
+         assert!(!steps.contains(&PoolProgress::Reading), "nothing read from a failed fetch");
+         let empty = MadeUp::new("147.21", 0);
+         let (result, _) = run(&mut connection, &empty, 10 * DAY, true);
+-        assert_eq!(result, SyncResult::Failed { why: "The card database returned no cards.".into(), cards: 2 });
++        let why = "The card database returned no cards.".to_string();
++        assert_eq!(result, SyncResult::Failed { why, cards: 2, answered: true });
+         assert_eq!(cards::status(&connection).expect("status"), (2, Some(10 * DAY)), "the pool kept");
+         let record = prefs::pool_record(&connection).expect("read").expect("kept");
+         assert_eq!(record.version.as_deref(), Some("147.20"), "the record kept with it");
+-- 
+2.43.0
+
