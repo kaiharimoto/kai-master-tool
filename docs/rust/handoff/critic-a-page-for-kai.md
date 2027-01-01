@@ -186,6 +186,7 @@ are. *May we rename them?*
 | 25 | `docs/usability/laid-tree/message-read.png` on `usability/practice`, drawn anew once its box begins empty and the Mac's line is in; its top half alone |
 | 26 | `docs/usability/laid-tree/undo.png` there, both halves |
 | 27 | `panel-close.png`, its second phone alone |
+| 29 | `docs/rust/handoff/to-show/29-ai-finished-while-away.png` on `hunt/platform`, `582ef85367`: read, yes. Its two ends, the answer and the note, without the empty middle |
 | 30 | `docs/improve/pictures/update-in-the-bar.png` on `improve/a`, the words "before it comes", "today" and "ours" beside each three |
 | 31 | `docs/improve/pictures/decks-with-nothing.png` there, `25c07527f1`: read, yes |
 | 33 | The one dialog, drawn anew on `rust-work/r712` once it is one |
@@ -196,7 +197,6 @@ are. *May we rename them?*
 | Row | What to show |
 | --- | --- |
 | 24 | Ai's panel with the line about a small model's window, over the box to type in |
-| 29 | Ai's panel on a phone as it comes back: "Ai finished while you were away. Android could not tell you: Neue's notifications are off." |
 | 32 | One made-up card on Decks and on the Builder, side by side, with the OCG played: the 0 on one and nothing on the other, and beside them how both look then |
 
 None for 4, 7, 9, 10, 11, 13, 15 and 28: a picture of a sentence is read twice.
