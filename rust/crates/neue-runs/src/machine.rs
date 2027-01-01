@@ -50,7 +50,7 @@ impl Ways for Here {
         offers::models(provider, key, base)
     }
 
-    fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> bool {
+    fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> Result<bool, NoList> {
         offers::calls_tools(provider, key, base, model)
     }
 

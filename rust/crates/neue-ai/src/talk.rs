@@ -31,7 +31,7 @@ use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::ai::vision::sight;
-use neue_core::ai::wire::provider_trouble;
+use neue_core::ai::wire::{own_server, provider_trouble};
 use neue_core::ai::{advisor, ai_tools, claude_tools, compaction, context_windows, providers::prices, tool_tiers};
 use neue_core::duel::ai::strength;
 use neue_core::kotlin;
@@ -193,6 +193,8 @@ struct Shared {
 #[allow(clippy::struct_excessive_bools)] // Each is asked alone.
 struct Heard {
     session: AiSession,
+    /// What answers: by it why a model of the person's own does not is told.
+    connection: Option<AiConnection>,
     told: VecDeque<Told>,
     /// The words written since the last turn of Ai's.
     words: String,
@@ -258,7 +260,11 @@ impl Talker {
             crews: self.crews.clone(),
             wake: begin.wake.clone(),
             inbox: begin.inbox.clone(),
-            heard: Mutex::new(Heard { root: root.is_some(), ..Heard::new(begin.session.clone()) }),
+            heard: Mutex::new(Heard {
+                root: root.is_some(),
+                connection: Some(begin.connection.clone()),
+                ..Heard::new(begin.session.clone())
+            }),
             calls: Calls::default(),
             unsummed: self.unsummed.clone(),
         });
@@ -384,6 +390,7 @@ impl Heard {
     fn new(session: AiSession) -> Self {
         Self {
             session,
+            connection: None,
             told: VecDeque::new(),
             words: String::new(),
             thought: String::new(),
@@ -546,7 +553,19 @@ impl Shared {
                     heard.passes = study_chunks::kind(message, *auth, *retryable) == RetryKind::Wait;
                     // A model that cannot see, sent a picture, says so in its own words: said plainly.
                     let shown = heard.session.turns.iter().any(|t| !t.images().is_empty()) && sight::refused(message);
-                    let message = if shown { sight::REFUSED.to_string() } else { message.clone() };
+                    // So is why a model of the person's own did not answer; its trace has what came back.
+                    let own = || {
+                        let c = heard.connection.as_ref()?;
+                        own_server::said(
+                            message,
+                            &c.provider,
+                            c.base_url.as_deref(),
+                            &c.model,
+                            cfg!(target_os = "android"),
+                        )
+                    };
+                    let message =
+                        if shown { sight::REFUSED.to_string() } else { own().unwrap_or_else(|| message.clone()) };
                     heard.problem = Some(Problem { message, auth: *auth });
                     return;
                 }

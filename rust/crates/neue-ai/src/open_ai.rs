@@ -113,7 +113,13 @@ impl OpenAiBackend {
         let base = &self.endpoint.base_url;
         let network = unreachable::is_network(why);
         let said = if network {
-            unreachable::say(base, why.message.as_deref().or(why.kind.as_deref()), why.kind.as_deref())
+            let said = unreachable::say(base, why.message.as_deref().or(why.kind.as_deref()), why.kind.as_deref());
+            // Of a computer on the person's own network why is told apart (`own_server`): asleep, refusing, or silent.
+            let home = said.starts_with("Could not connect") && kotlin::lowercase(base).starts_with("http://");
+            match why.message.as_deref().filter(|_| home) {
+                Some(why) => format!("{said} ({why})"),
+                None => said,
+            }
         } else if why.illegal_state {
             // Refused here, before it was asked: in its own words, and not as an answer that did not read.
             why.message.clone().unwrap_or_default()

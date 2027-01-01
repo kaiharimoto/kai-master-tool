@@ -1352,8 +1352,8 @@ impl Ways for NoPrograms {
     fn models(&self, _: &'static Provider, _: &str, _: Option<&str>) -> Result<Vec<String>, NoList> {
         Err(NoList { status: None, message: "Nobody asks.".into(), kind: None })
     }
-    fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, _: &str) -> bool {
-        true
+    fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, _: &str) -> Result<bool, NoList> {
+        Ok(true)
     }
     fn watches(&self, _: &str) -> Result<String, String> {
         Err("Nobody asks.".into())

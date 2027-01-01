@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use neue_core::ai::cli::{claude, codex};
 use neue_core::ai::memory::persona;
-use neue_core::ai::providers::providers::{self, COMPATIBLE, Os, Provider, Wire};
+use neue_core::ai::providers::providers::{self, COMPATIBLE, ConnectKind, Os, Provider, Wire};
 use neue_core::ai::providers::saved_connections;
 use neue_core::ai::providers::setup_steps::SetupStep;
+use neue_core::ai::wire::own_server::{self, OwnServer};
 use neue_core::ai::wire::unreachable::{self, NoList};
 use neue_core::ai::withheld;
 use neue_core::kotlin;
@@ -108,7 +109,11 @@ pub trait Ways: Send + Sync {
     /// Why it could not be read, in the provider's words or the network's.
     fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, NoList>;
     /// Whether `model` calls a tool when it is asked to: one small request with one tool.
-    fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> bool;
+    ///
+    /// # Errors
+    ///
+    /// It did not answer: why, as [`Ways::models`] says it.
+    fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> Result<bool, NoList>;
     /// Whether `key` opens Gemini: the model videos will be watched with.
     ///
     /// # Errors
@@ -154,7 +159,7 @@ enum Found {
     Program { at: Option<String>, version: Option<String> },
     SignedIn(bool),
     Models(Result<Vec<String>, NoList>),
-    Tools(bool),
+    Tools(Result<bool, NoList>),
 }
 
 /// Where the setup is (`WizardState`), kept while the panel closes and opens.
@@ -518,22 +523,31 @@ fn list_models(ai: &mut AiState, app: &App) {
     ai.wizard.key_for = ai.wizard.host();
     let (key, typed) = (ai.wizard.key().to_string(), ai.wizard.address.text().to_string());
     let base = if providers::typed_address(p) { Some(typed) } else { p.base_url.map(str::to_string) };
-    // A provider may say the key back, and this one is not the store's yet.
-    let mut held = ai.secrets.as_ref().map(Secrets::values).unwrap_or_default();
-    held.push(key.clone());
+    let held = held(ai, &key);
     check(ai, &app.waker, move |ways| {
-        Found::Models(
-            ways.models(p, &key, base.as_deref())
-                .map_err(|none| NoList { message: withheld::from(&none.message, &held), ..none }),
-        )
+        Found::Models(ways.models(p, &key, base.as_deref()).map_err(|none| kept_back(none, &held)))
     });
+}
+
+/// Every key kept, and `key`: a provider may say one back, and this one is not the store's yet.
+fn held(ai: &AiState, key: &str) -> Vec<String> {
+    let mut held = ai.secrets.as_ref().map(Secrets::values).unwrap_or_default();
+    held.push(key.to_string());
+    held
+}
+
+fn kept_back(none: NoList, held: &[String]) -> NoList {
+    NoList { message: withheld::from(&none.message, held), ..none }
 }
 
 fn try_tools(ai: &mut AiState, app: &App) {
     let Some(p) = ai.wizard.provider else { return };
     let w = &ai.wizard;
     let (key, base, model) = (w.key().to_string(), w.address.text().to_string(), w.model.text().to_string());
-    check(ai, &app.waker, move |ways| Found::Tools(ways.calls_tools(p, &key, &base, &model)));
+    let held = held(ai, &key);
+    check(ai, &app.waker, move |ways| {
+        Found::Tools(ways.calls_tools(p, &key, &base, &model).map_err(|none| kept_back(none, &held)))
+    });
 }
 
 /// What a check has found since the last tick. Whether any of it is drawn.
@@ -579,7 +593,7 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
                 let models = providers::chat_models(&models);
                 w.model = Field::new(models.first().cloned().unwrap_or_default());
                 let good = if models.is_empty() {
-                    "Found the server, with no models loaded.".to_string()
+                    helper::no_model(p, on_device)
                 } else {
                     format!("Found the server: {} models.", models.len())
                 };
@@ -591,9 +605,10 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
                 }
             }
             Err(why) => {
-                let where_ = " \u{2014} is the server listening on the network, and is this device on the same Wi-Fi?";
-                let said = unreachable::say(w.address.text(), Some(&why.message), None);
-                w.message = Some(format!("{said}{}", if on_device { where_ } else { "" }));
+                w.message = Some(
+                    own_words(w, p, &why, on_device, "press Find it")
+                        .unwrap_or_else(|| unreachable::say(w.address.text(), Some(&why.message), None)),
+                );
             }
         },
         Found::Models(Ok(models)) => {
@@ -618,18 +633,36 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
                 unreachable::key_tried(base, &none)
             });
         }
-        Found::Tools(works) => {
+        Found::Tools(called) => {
             let model = w.model.text();
-            if works {
-                w.good = Some(format!("{model} can call tools."));
-            } else {
-                w.message = Some(format!(
-                    "{model} answered, and did not use the tool this time. You can go on and talk to it. If it does not change a \
-                     deck when you ask, choose another model."
-                ));
+            match called {
+                Ok(true) => w.good = Some(format!("{model} can call tools.")),
+                Ok(false) => {
+                    w.message = Some(format!(
+                        "{model} answered, and did not use the tool this time. You can go on and talk to it. If it does not \
+                         change a deck when you ask, choose another model."
+                    ));
+                }
+                Err(none) => {
+                    let own = own_words(w, p, &none, on_device, "try again");
+                    if own.is_none() {
+                        w.aside = Some(format!("What came back: {}", none.message));
+                    }
+                    let other = || format!("{} did not answer as {model}, so it was not tried.", w.who(p));
+                    w.message = Some(own.unwrap_or_else(other));
+                }
             }
         }
     }
+}
+
+/// Why a server of the person's own gave no answer, and what to do; none for any other service, and for what nobody knows.
+fn own_words(w: &Wizard, p: &Provider, none: &NoList, on_device: bool, again: &str) -> Option<String> {
+    if p.kind != ConnectKind::Local {
+        return None;
+    }
+    let of = OwnServer { provider: p, url: w.address.text(), message: on_device, again };
+    Some(own_server::words(&own_server::of_no_list(none)?, &of, w.model.text()))
 }
 
 fn next(w: &mut Wizard) {
@@ -645,9 +678,11 @@ pub(super) fn written(ai: &mut AiState, app: &App, line: Line) {
     let w = &mut ai.wizard;
     let field = w.field(line);
     let text = field.text().to_string();
+    // A whole sentence may be typed with the address in it, and is read as it is asked ([`helper::address`]).
+    let sentence = line == Line::Address && on_device(app) && w.at() == SetupStep::Server;
     let kept: String = match line {
-        Line::Key | Line::Address | Line::Model => kotlin::trim(&text).to_string(),
-        Line::Program | Line::Label => text.clone(),
+        Line::Key | Line::Address | Line::Model if !sentence => kotlin::trim(&text).to_string(),
+        _ => text.clone(),
     };
     if kept != text {
         w.field_mut(line).cut_to(kept);
@@ -760,6 +795,11 @@ fn press(app: &mut App, name: &str) {
                     if whole != ai.wizard.address.text() {
                         ai.wizard.address = Field::new(&whole);
                         written(ai, app, Line::Address);
+                    }
+                    if !providers::plain_http_allowed(&whole) {
+                        ai.wizard.message = Some(helper::NO_ADDRESS.to_string());
+                        ai.wizard.good = None;
+                        return;
                     }
                 }
                 list_models(ai, app);

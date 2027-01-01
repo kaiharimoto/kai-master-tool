@@ -2,6 +2,7 @@
 //! send back, read out of whatever it came in.
 
 use neue_core::ai::providers::providers::{self, Provider};
+use neue_core::ai::wire::own_server;
 use neue_core::kotlin;
 
 /// Ollama's own switch, in its app's Settings since 0.13 (`app/ui/app/src/components/Settings.tsx` there). The variable of its
@@ -43,6 +44,23 @@ http://192.168.1.20:1234
 Good to know: this opens LM Studio to your home network, not to the internet. Anybody on your Wi-Fi can then use it, without a \
 password, so do it at home only.
 To close it again: turn \"Serve on Local Network\" off.";
+
+/// What is said of an answer with no address in it, or one that is not on the person's own network.
+pub(super) const NO_ADDRESS: &str = "That is no address on your own Wi-Fi. It looks like 192.168.1.20.";
+
+/// What is said of a server that is there and has nothing to talk to; on a phone (`away`) with the line of the message that helps.
+pub(super) fn no_model(p: &Provider, away: bool) -> String {
+    let it = own_server::named(p);
+    let next = match (p.id, away) {
+        ("ollama", true) => {
+            "Ask for the line that begins \u{201c}No model yet?\u{201d} in the message, then press Find it."
+        }
+        ("ollama", false) => "Get one in a terminal (ollama pull qwen3), then press Find it.",
+        ("lmstudio", true) => "Ask for the message's first step once more, then press Find it.",
+        _ => "Load one there, then press Find it.",
+    };
+    format!("{it} is there, and has no model yet. {next}")
+}
 
 /// What to send to whoever looks after the computer `p` runs on; none for a server the app does not know.
 pub(super) fn message(p: &Provider) -> Option<&'static str> {

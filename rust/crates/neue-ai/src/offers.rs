@@ -66,8 +66,11 @@ pub fn models(provider: &Provider, key: &str, base: Option<&str>) -> Result<Vec<
 }
 
 /// Whether `model` calls a tool when it is asked to: one small request with one tool.
-#[must_use]
-pub fn calls_tools(provider: &Provider, key: &str, base: &str, model: &str) -> bool {
+///
+/// # Errors
+///
+/// It did not answer: why, as [`models`] says it (B1822). What did not answer neither calls a tool nor talks.
+pub fn calls_tools(provider: &Provider, key: &str, base: &str, model: &str) -> Result<bool, NoList> {
     const PING: &str = "ping";
     let ping = ToolSpec::new(PING, "Answers pong. Call it when asked to ping.", schema(|_| {}), ToolGroup::App);
     let mut backend = OpenAiBackend::new(endpoint(provider, key, base), Stop::new(), Box::new(|| 0));
@@ -76,14 +79,23 @@ pub fn calls_tools(provider: &Provider, key: &str, base: &str, model: &str) -> b
         model: model.to_string(),
         ..TurnRequest::new("You test tools. Call the ping tool now.", asks, vec![ping])
     };
-    let mut called = false;
+    let (mut called, mut failed) = (false, None);
     let _ = backend.turn(&request, None, &mut |event| {
         if let BackendEvent::Finished { turn: Some(turn), .. } = &event {
             called |= turn.tool_uses().iter().any(|call| call.name == PING);
         }
+        if let BackendEvent::Failed { message, .. } = event {
+            failed = Some(message);
+        }
         ControlFlow::Continue(())
     });
-    called
+    match failed {
+        Some(message) if !called => {
+            let status = message.strip_prefix("HTTP ").and_then(|rest| rest.get(..3)?.parse().ok());
+            Err(NoList { status, message, kind: None })
+        }
+        _ => Ok(called),
+    }
 }
 
 #[cfg(test)]

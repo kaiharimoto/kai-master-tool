@@ -320,6 +320,10 @@ impl Sheet<'_> {
             return None;
         }
         if self.asks().is_some() {
+            // It was found.
+            if self.w.good.is_some() {
+                return None;
+            }
             let fix = "Is the computer on, with the server running? Are both of you on the same Wi-Fi? A guest network often \
                        keeps devices apart.";
             let lines = vec![self.kit.section("If it is not found"), self.quiet(fix)];
@@ -629,13 +633,23 @@ impl Sheet<'_> {
             lines.push(self.key_field("Key, if the server wants one"));
         }
         let allowed = providers::plain_http_allowed(typed);
-        if !blank && !allowed {
+        // Of an answer with the address in it this is said once it is asked for, and not from its first letter.
+        if !blank && !allowed && asks.is_none() {
             lines.push(
                 self.medium("Plain http only on this machine or your own network; anything further needs https."),
             );
         }
-        let off = if blank || !allowed { Some("An address first") } else { w.checking().then_some("Looking") };
-        lines.push(self.flush(self.unless(if w.checking() { "Looking" } else { "Find it" }, CHECK, ON, off)));
+        let off = if blank || (!allowed && asks.is_none()) {
+            Some("An address first")
+        } else {
+            w.checking().then_some("Looking")
+        };
+        lines.push(self.flush(self.unless(
+            if w.checking() { "Looking, up to ten seconds" } else { "Find it" },
+            CHECK,
+            ON,
+            off,
+        )));
         lines
     }
 

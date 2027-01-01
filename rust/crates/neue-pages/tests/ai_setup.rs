@@ -36,6 +36,8 @@ struct Machine {
     /// The status of an answer that lists none; none where no answer came.
     status: Option<u16>,
     tools: bool,
+    /// Why a model tried for its tools did not answer.
+    fails: Option<String>,
     env: Option<(String, String)>,
     no_terminal: bool,
     device: bool,
@@ -107,10 +109,11 @@ impl Ways for Fake {
             listed.map_err(|message| NoList { status: m.status, message, kind: None })
         })
     }
-    fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, model: &str) -> bool {
+    fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, model: &str) -> Result<bool, NoList> {
         self.has(|m| {
             m.asked.push(format!("tools {model}"));
-            m.tools
+            let none = |message: String| NoList { status: m.status, message, kind: None };
+            m.fails.clone().map_or(Ok(m.tools), |why| Err(none(why)))
         })
     }
     fn watches(&self, key: &str) -> Result<String, String> {
@@ -545,7 +548,7 @@ fn a_server_of_one_s_own_is_found_and_plain_http_stays_near() {
     s.until("nobody there");
     s.fake.has(|m| m.models = Some(Ok(Vec::new())));
     s.press("Find it");
-    s.until("Found the server, with no models loaded.");
+    s.until("LM Studio is there, and has no model yet. Load one there, then press Find it.");
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp".into()])));
     s.press("Find it");
     s.until_on("Choose a model");
@@ -606,7 +609,9 @@ fn on_a_phone_the_answer_to_the_message_finds_the_computer() {
     s.press(LOCAL);
     s.press("Ollama");
     s.write(4, "I will do it tonight");
-    assert_eq!(s.w.why_not("ai:setup:check").as_deref(), Some("An address first"));
+    s.press("Find it");
+    s.until("That is no address on your own Wi-Fi.");
+    s.w.click("ai:setup:field:4");
     for _ in 0..30 {
         s.w.key("backspace");
     }
@@ -1397,7 +1402,7 @@ fn a_key_shown_is_dots_again_once_its_step_is_left() {
     assert_eq!(times(&s, "Hide"), hides + 1);
     s.fake.has(|m| m.models = Some(Ok(Vec::new())));
     s.w.click("ai:setup:check");
-    s.until("Found the server, with no models loaded.");
+    s.until("The server is there, and has no model yet.");
     assert_eq!(times(&s, "Hide"), hides);
 }
 
@@ -1457,4 +1462,77 @@ fn the_models_of_the_connection_before_are_not_offered_for_the_one_chosen_after(
     }
     let asked = s.asked();
     assert!(asked.last().is_some_and(|last| last.ends_with("https://two.example.com/v1")), "{asked:?}");
+}
+
+/// From a phone, each way the computer does not answer says what it is and what to do, and none a code (B1823).
+#[test]
+fn on_a_phone_each_failure_of_the_computer_says_what_it_is() {
+    let mut s = Setup::over(PHONE, None);
+    s.fake.has(|m| m.device = true);
+    s.w.hands.app.android = true;
+    s.w.settled();
+    s.press(LOCAL);
+    s.press("Ollama");
+    // Typed letter by letter, a sentence keeps its spaces; that it holds no address of the home is said once it is asked for.
+    s.w.click("ai:setup:field:4");
+    for letter in "it is 8.8.8.8".chars() {
+        s.w.typed(&letter.to_string());
+    }
+    s.w.settled();
+    assert!(s.w.says("it is 8.8.8.8") && !s.w.mentions("Plain http"), "{:?}", s.w.said());
+    s.press("Find it");
+    s.until("That is no address on your own Wi-Fi. It looks like 192.168.1.20.");
+    assert!(s.asked().is_empty(), "nobody was asked");
+    s.w.click("ai:setup:field:4");
+    for _ in 0..30 {
+        s.w.key("backspace");
+    }
+    s.w.typed("192.168.1.20");
+    s.w.settled();
+    for (fails, said) in [
+        ("Connection refused", "That computer is there, but Ollama is not open to other devices yet, or not running."),
+        ("No route to host", "Nothing answers at 192.168.1.20. Is the computer awake"),
+        ("192.168.1.20 timed out", "192.168.1.20 gives no answer. If the computer is awake, its firewall"),
+    ] {
+        s.fake.has(|m| m.models = Some(Err(fails.into())));
+        s.press("Find it");
+        s.until(said);
+        assert!(s.w.says("If it is not found"), "{fails}: {:?}", s.w.said());
+    }
+    s.fake.has(|m| m.models = Some(Ok(Vec::new())));
+    s.press("Find it");
+    s.until("Ollama is there, and has no model yet. Ask for the line that begins");
+    assert!(!s.w.says("If it is not found"), "it was found");
+}
+
+/// A model that did not answer has not "answered, and did not use the tool" (B1822).
+#[test]
+fn trying_a_tool_says_why_nobody_answered() {
+    let mut s = Setup::desk();
+    s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp".into()])));
+    s.to(LOCAL, "LM Studio");
+    s.press("Find it");
+    s.until_on("Choose a model");
+    for (status, fails, said) in [
+        (Some(404), "HTTP 404: No models loaded.", "LM Studio has no model loaded. Load paper-lamp on this computer"),
+        (Some(500), "HTTP 500: the lamp fell over", "LM Studio answered with an error: the lamp fell over"),
+        (None, "Connection refused", "LM Studio does not answer on this computer. Open it, then try again."),
+    ] {
+        s.fake.has(|m| (m.status, m.fails) = (status, Some(fails.into())));
+        s.press("Try tool use");
+        s.until(said);
+        assert!(!s.w.mentions("did not use the tool") && !s.w.mentions("HTTP"), "{:?}", s.w.said());
+    }
+    // A service one pays for is tried in the same place.
+    let mut s = Setup::desk();
+    s.fake.has(|m| m.models = Some(Ok(vec!["deepseek-chat".into()])));
+    s.to(BY_KEY, neue_core::ai::providers::providers::COMPATIBLE.label);
+    s.press("DeepSeek");
+    s.write(2, KEY);
+    s.press("Check the key");
+    s.until_on("Choose a model");
+    s.fake.has(|m| (m.status, m.fails) = (Some(402), Some(format!("no credit for {KEY}"))));
+    s.press("Try tool use");
+    s.until("did not answer as deepseek-chat, so it was not tried.");
+    assert!(s.w.mentions("What came back: no credit for") && !s.w.mentions(KEY), "{:?}", s.w.said());
 }

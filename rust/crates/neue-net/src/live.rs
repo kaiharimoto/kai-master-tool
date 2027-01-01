@@ -44,6 +44,8 @@ pub const SILENCE: Duration = Duration::from_mins(10);
 pub const WHOLE: Duration = Duration::from_mins(10);
 /// How long the connection itself may take.
 pub const CONNECT: Duration = Duration::from_secs(30);
+/// And to a computer on the person's own network, which is there at once or not at all.
+pub const AT_HOME: Duration = Duration::from_secs(10);
 /// The longest line, in bytes: a whole answer in one event is far under it.
 pub const LONGEST: usize = 16 * 1024 * 1024;
 /// The most bytes of an answer.
@@ -540,7 +542,7 @@ fn config(ask: &Ask) -> Config {
         .http_status_as_error(false)
         // Straight there: through another's proxy the address judged would not be the one asked.
         .proxy(None)
-        .timeout_connect(Some(CONNECT))
+        .timeout_connect(Some(if plain(&ask.url) { AT_HOME } else { CONNECT }))
         .timeout_per_read(Some(ask.silence))
         .timeout_per_write(Some(ask.silence))
         .timeout_global(Some(ask.whole))
@@ -755,6 +757,8 @@ mod tests {
         assert_eq!((held.connect, held.global), (Some(CONNECT), Some(ask.whole)));
         assert_eq!((config.timeout_per_read(), config.timeout_per_write()), (Some(ask.silence), Some(ask.silence)));
         assert!(config.proxy().is_none() && config.max_redirects() == 0);
+        let home = Ask::new(Place::Model, "http://192.168.1.20:11434/v1");
+        assert_eq!(super::config(&home).timeouts().connect, Some(AT_HOME));
     }
 
     #[test]

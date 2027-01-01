@@ -161,8 +161,8 @@ impl Ways for Nothing {
         _: &str,
         _: &str,
         _: &str,
-    ) -> bool {
-        false
+    ) -> Result<bool, NoList> {
+        Ok(false)
     }
     fn watches(&self, _: &str) -> Result<String, String> {
         Err("nobody there".into())

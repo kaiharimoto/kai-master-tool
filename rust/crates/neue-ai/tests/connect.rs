@@ -135,13 +135,17 @@ fn a_model_is_said_to_call_tools_only_where_it_calls_the_one_it_was_asked_to() {
         )
     };
     for (status, body, can) in [
-        ("200 OK", calls("ping"), true),
-        ("200 OK", calls("another"), false),
-        ("200 OK", HELLO.to_string(), false),
-        ("400 Bad Request", "{}".to_string(), false),
+        ("200 OK", calls("ping"), Ok(true)),
+        ("200 OK", calls("another"), Ok(false)),
+        ("200 OK", HELLO.to_string(), Ok(false)),
+        // One that did not answer is not said to have answered without the tool (B1822).
+        ("400 Bad Request", "{}".to_string(), Err(400)),
+        ("404 Not Found", "{\"error\":{\"message\":\"No models loaded.\"}}".to_string(), Err(404)),
+        ("503 Service Unavailable", String::new(), Err(503)),
     ] {
         let (at, asked) = server::server(vec![answer(status, &body)]);
-        assert_eq!(offers::calls_tools(router, KEY, &format!("{at}/v1"), "a-model"), can, "{status} {body}");
+        let said = offers::calls_tools(router, KEY, &format!("{at}/v1"), "a-model");
+        assert_eq!(said.as_ref().map_err(|none| none.status.expect("its status")).copied(), can, "{status} {said:?}");
         let asked = asked.recv().expect("asked");
         assert!(asked.contains("\"a-model\"") && asked.contains("\"ping\""), "{asked}");
     }

@@ -11,6 +11,7 @@ pub mod anthropic_stream;
 pub mod fallback_blocks;
 mod jackson;
 pub mod open_ai_chat;
+pub mod own_server;
 pub mod provider_trouble;
 pub mod unreachable;
 pub mod wire_dialect;

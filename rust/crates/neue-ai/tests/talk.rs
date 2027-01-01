@@ -534,6 +534,35 @@ fn a_failure_is_said_at_the_end_and_what_was_written_is_kept() {
     assert!(said.starts_with("This model can't see pictures."), "{said}");
 }
 
+/// Why a model of the person's own did not answer is said so that they can do something (B1823), and the trace has the code.
+#[test]
+fn a_model_of_ones_own_that_does_not_answer_says_what_to_do() {
+    let mut room = Room::new();
+    let fails = |message: &'static str| -> Round {
+        Box::new(move |_, _, emit| {
+            emit(BackendEvent::Failed { message: message.to_string(), auth: false, retryable: false })
+        })
+    };
+    room.connection = kotlinx::constant(
+        r#"{"id":"own","provider":"lmstudio","model":"maker/qwen3-8b","baseUrl":"http://192.168.1.20:1234/v1"}"#,
+    );
+    for (message, said) in [
+        (
+            "HTTP 404: No models loaded. Please load a model.",
+            "LM Studio has no model loaded. Load qwen3-8b on that computer, then Ask again.",
+        ),
+        (
+            "Could not connect to 192.168.1.20: the network did not answer. (No route to host)",
+            "Nothing answers at 192.168.1.20.",
+        ),
+        ("The answer broke off.", "The answer broke off."),
+    ] {
+        let told = room.all(&asking("Go"), vec![fails(message)]);
+        let why = over(&told).0.expect("a problem").message;
+        assert!(why.starts_with(said), "{why}");
+    }
+}
+
 #[test]
 fn a_provider_that_stumbles_is_asked_again_with_the_same_words() {
     let room = Room::new();
