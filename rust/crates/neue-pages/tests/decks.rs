@@ -342,6 +342,30 @@ fn a_press_elsewhere_lets_go_of_the_field_and_what_was_found_stays() {
     assert_eq!(shelf.names().len(), 3);
 }
 
+/// Left while a tag was kept to, far down the list and with the field typed in, it is come to again as it was first opened.
+#[test]
+fn come_to_again_every_deck_is_there_from_the_first() {
+    let mut shelf = Shelf::with(Form::Desk, (1280, 600), 1.0, |hands| {
+        let main = ids(hands, &[0]);
+        let deck =
+            |i: i64| stored(&format!("d{i}"), "Marsh Choir", Deck { main: main.clone(), ..Deck::default() }, NOW - i);
+        (0..40).map(deck).collect()
+    });
+    shelf.click("decks:strip:0");
+    shelf.hands.app.scrolls.insert("scroll:decks".into(), 900.0);
+    shelf.hands.lay_out();
+    assert!(!shelf.has("decks:row:d0"), "the first is out of sight");
+    shelf.click("decks:find");
+    for page in [PageId::Prep, PageId::Decks] {
+        shelf.hands.app.go(page, None);
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.lay_out();
+    }
+    assert!(shelf.hands.app.held::<Library>().expect("the library").tag.is_none(), "the tag is let go");
+    assert_eq!(shelf.hands.page.scroll("scroll:decks").expect("the list").0, 0);
+    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None, "and nothing typed is the field's");
+}
+
 /// What was found scrolls clear of the soft keyboard, or its last could not be read.
 #[test]
 fn the_last_deck_found_is_seen_over_the_keyboard() {
@@ -401,6 +425,19 @@ fn a_tag_over_the_list_keeps_to_its_decks_until_it_is_pressed_again() {
     shelf.click("decks:strip:0");
     shelf.click("decks:all");
     assert_eq!(shelf.names().len(), 3);
+    // Each says what a press on it would do.
+    shelf.click("decks:strip:0");
+    let does = |shelf: &Shelf, name: &str| {
+        let all = shelf.hands.page.presses();
+        all.iter()
+            .find(|(press, _)| press.name == name)
+            .and_then(|(press, _)| press.caption.clone())
+            .expect("a caption")
+    };
+    let words = ["decks:strip:0", "decks:strip:1", "decks:tag:0:b"].map(|name| does(&shelf, name));
+    assert_eq!(words, ["Clear", "Filter", "Clear"]);
+    shelf.click("decks:all");
+    assert_eq!(does(&shelf, "decks:tag:0:b"), "Filter");
     // A deck's own tag does the same, and opens nothing.
     shelf.click("decks:tag:0:a");
     assert_eq!((shelf.names(), shelf.hands.shell.page()), (vec!["Lantern Parade".to_string()], PageId::Decks));
@@ -573,6 +610,30 @@ fn a_row_s_actions_come_out_under_the_pointer_and_go_with_it() {
     assert!(shelf.has("decks:copy:b"), "over an action the pointer is on the row still");
     shelf.hands.dispatch(Input::Left);
     assert!(!shelf.has("decks:copy:b"));
+}
+
+/// A pointer over the field, the tags or the heads is on no deck.
+#[test]
+fn no_row_s_actions_come_out_from_above_the_rows() {
+    let mut shelf = Shelf::desk();
+    let first = shelf.hands.page.press_at("decks:row:a").expect("the first row");
+    for y in [shelf.at("decks:find").1, first[1] - 2.0] {
+        shelf.point((first[0] + 400.0, y));
+        assert!(!shelf.has("decks:copy:a"), "at {y}, and the row begins at {}", first[1]);
+    }
+    shelf.point((first[0] + 400.0, first[1] + 2.0));
+    assert!(shelf.has("decks:copy:a") && !shelf.has("decks:copy:b"));
+}
+
+/// Deleted from another device while it was listed: a press on it opens nothing, and it is listed no more.
+#[test]
+fn a_deck_gone_since_the_list_was_read_leaves_it_when_it_is_pressed() {
+    let mut shelf = Shelf::desk();
+    let was = shelf.hands.app.builder.deck.clone();
+    decks::delete(shelf.hands.app.library.as_deref().expect("a library"), "b").expect("deleted");
+    shelf.click("decks:row:b");
+    assert_eq!((shelf.hands.shell.page(), &shelf.hands.app.builder.deck), (PageId::Decks, &was));
+    assert_eq!(shelf.names(), ["Lantern Parade", "Tin Orchard"]);
 }
 
 #[test]
@@ -1513,6 +1574,23 @@ fn a_key_or_the_arrows_step_a_cards_artwork_round_and_its_own_is_no_choice() {
     assert_eq!(art_of(&shelf, card.id), Some(900_000_901));
     shelf.click("art:on");
     assert_eq!(art_of(&shelf, card.id), None);
+}
+
+/// Of three the two ways round part: A goes on, and Shift A back.
+#[test]
+fn shift_steps_a_cards_artwork_the_other_way() {
+    let (mut shelf, mut card) = reading();
+    let mut pool = shelf.hands.app.builder.cards.cards().to_vec();
+    card.alternate_ids.push(CardId(900_000_902));
+    pool[0] = card.clone();
+    shelf.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(pool));
+    shelf.hands.lay_out();
+    shelf.hands.dispatch(Input::Key("a", false, true, false));
+    assert_eq!(art_of(&shelf, card.id), Some(900_000_902));
+    shelf.hands.dispatch(Input::Key("a", false, true, false));
+    assert_eq!(art_of(&shelf, card.id), Some(900_000_901));
+    shelf.key("a");
+    assert_eq!(art_of(&shelf, card.id), Some(900_000_902));
 }
 
 #[test]
