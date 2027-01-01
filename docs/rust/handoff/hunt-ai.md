@@ -20,6 +20,8 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 10. **Laid on `8a6c809e28`, 1 January**: the row of `SECOND-TREE.md` in its order, with one commit more, the test of B1533 in another conversation (`e691eea2d2`, reviewer B's yes, never joined). Nothing clashed. **The six commits of
    kept answers are left out** (`e4efc5f7e7`, `ac70b58d7d`, `becfaf32a4`, `4e9169c290`, `3a21b5ed81`, `871f51407d`): until they are written again the lanes `ai-compaction`, `ai-cli` and `ai-video` differ. `ac70b58d7d` and `becfaf32a4`
    also ask new questions, which `--write` cannot invent: take the six in that order first, and then write.
+11. **On the laid tree, 1 January** ([the chapter](#on-the-laid-tree-1-january)): eight nights of the app with nothing of it turned off, and what each kind of connection does in the middle of an answer. Four faults found and mended, one of them in
+   1.90.3 too: an empty block of text in an answer of Anthropic's ended its conversation for good (`87652b8731`).
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
@@ -577,3 +579,39 @@ On the joined tree (`rust-work/r710a-sync` at `789b4229e4`, one merge). Every me
 **Words that are new**, for the model alone: "[No room here for t3, t4, ended too: agent_wait with ids t3, t4 hands them over]", "[N more letters of t4's report: agent_wait with its id hands over the next of it]", "[N more notes: agent_inbox]", "[N more: agent_inbox again]" and
 "You have the reports of all N agents you started. agent_wait with ids hands one over again." "[You have the reports of t1 already: agent_wait with those ids alone hands them over again]" and "This conversation's swarm is over, and the budget the person gave it with it. ...".
 **For a person**, to be shown to kai: under a swarm's last answer "The check could not be made", with "the swarm's budget is spent"; "Waiting for its agents", "1 video was not priced.", and Codex's version, as above.
+
+## On the laid tree (1 January)
+
+### Eight nights of the app as it is installed
+
+`neue-runs`, `eight_nights_of_the_app_as_it_comes` (two minutes). Ai's settings are what a new person has, and the switch that keeps the computer awake is on. At work at once: goals (127), the night taken up after a restart (123), a report each (129), Claude at the desk, who
+begins every night, says a word in one and stops another (130), and the rules (132): one of the person's that refuses, and one the app makes by itself of what the look at an answer found wrong. The account runs empty twice, by two makers' words, the computer sleeps, the app is
+ended by force three times, and a question waits in the tray that the person says no to. **Held for every night**: each answer a model gave whole is in that night's log once, to the token, and one whose end nobody heard is there as the app reckoned it; nothing is asked for in the
+three hours after a night; the page's money is the log's; the person's no is not asked again; the same mistake night after night is one rule.
+
+| Found | Was | Is |
+| --- | --- | --- |
+| The look at a run's last answer costs something after its end (B1631, mine) | each call of it was a report of its own: three for one night, the later ones with nothing but money in them | the run goes on until that is over and put right (`Crews::looked_at`), and there is one |
+| A budget is spent, and an answer is left to end in | the report was made before that answer, and another after it | a run goes on for as long as its root answers |
+| A run begun a moment ago, its root not heard of yet | told of as one the app had closed under, with nothing in it; seen under load alone | it goes on |
+
+None of the three is in 1.90.3, which has no reports. A test of B1631's read what a crew shows of itself before the files' own thread had written it: mended in the test.
+
+### In the middle of an answer
+
+`neue-runs`, `evening_tests/middle_tests.rs`, against a made-up server as strict as the real ones: an OpenAI-like one, Anthropic's wire, and the same with an advisor; and `neue-ai`, `a_program_cut_off_anywhere_is_never_taken_for_done`, for Claude Code and Codex.
+
+- **Cut off** at each of 414 places (after every line and inside it, in each of a question's three answers, by a line that closes and by one that breaks): what the person said is there once, no call is run that was not whole, none twice, and the next message goes through. Every seventh
+  place by itself, all with `NEUE_CUTS=1` (four minutes). The plans' apps at every line, in the middle of each, and with either exit.
+- **Empty, twice the same call, refused, an error on the way, a page of the web instead**: sixteen answers a server should not give. Each says something to the person or goes on, and the conversation stays whole.
+- **The clock** put an hour forward and back and a day forward while four kinds of connection answer: nothing is lost, no agent is given up on, and the cost is what it was. `Retry-After` is read in seconds alone, never as an hour of the day.
+
+| Found | Was | Is |
+| --- | --- | --- |
+| An answer of Anthropic's holds a text with nothing in it. **1.90.3 has it, and Kotlin** | sent back with it, every later request is refused: the conversation is at its end | such a text is left out of what is sent, in a conversation that has one already too (`87652b8731`) |
+| All of an answer came, and its line broke after it or stayed open. 1.90.3 has it | Anthropic's was thrown away and was to be asked for, and paid for, again; left open, it was waited on for a quarter of an hour. An OpenAI-like one that says why it ended and not that it did: the same | kept, as soon as it has said that it is over |
+| A provider stops an answer that it had begun. 1.90.3 has it | what was there passed for the whole of it | said under it |
+
+Not asked: what DeepSeek and Gemini add to a call of their own is read from the host's name, so a server here cannot play them; their lanes hold it. Two calls by one id on Anthropic's wire: it names each for itself.
+
+**New words for kai to see before they join**: "The provider stopped this answer before its end. What it had said by then is kept."
