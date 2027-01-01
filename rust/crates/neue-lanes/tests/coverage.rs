@@ -1609,6 +1609,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/wire/provider_trouble.rs", "BROKE_WITHIN", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "broke_off", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "REFUSED", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "REFUSED_MIDWAY", "AgentLoop::run says it, which ai-loop asks"),
     ("ai/wire/provider_trouble.rs", "passing", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "flat", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "UNCOUNTED", "AgentLoop::run says it, which ai-loop asks"),
