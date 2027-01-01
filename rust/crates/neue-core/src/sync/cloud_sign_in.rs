@@ -188,15 +188,14 @@ fn tokens(
         Some(o) if answer.ok() => o,
         refused => {
             let why = refused.as_ref().map(|o| field(o, "error")).transpose()?.flatten();
-            return Err(SyncError::said(if why == Some("invalid_grant") {
-                format!(
+            if why == Some("invalid_grant") {
+                return Err(SyncError::SignIn(format!(
                     "{} has signed this device out. Sign in again in Settings › Data & offline › Device sync.",
                     cloud.label
-                )
-            } else {
-                let status = answer.status.to_string();
-                format!("{} would not sign in ({}).", cloud.label, why.unwrap_or(&status))
-            }));
+                )));
+            }
+            let status = answer.status.to_string();
+            return Err(SyncError::said(format!("{} would not sign in ({}).", cloud.label, why.unwrap_or(&status))));
         }
     };
     // Google lets the person untick the permission on its page: the token then opens nothing, and it is said now.

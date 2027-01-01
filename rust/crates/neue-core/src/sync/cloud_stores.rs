@@ -119,7 +119,12 @@ impl<'a> GoogleDriveStore<'a> {
     }
 
     fn check(&self, r: &Answer, doing: &str) -> Result<(), SyncError> {
-        if r.ok() { Ok(()) } else { Err(SyncError::Said(explain(self.cloud.label, r.status, &r.text(), doing))) }
+        if r.ok() {
+            return Ok(());
+        }
+        let why = explain(self.cloud.label, r.status, &r.text(), doing);
+        // The box is named where the person gave no leave for the files, which only signing in again does.
+        Err(if r.status == 401 || why.contains(DRIVE_BOX) { SyncError::SignIn(why) } else { SyncError::Said(why) })
     }
 
     /// `json(r)`: what is no JSON is not Drive's: a network has put its own page in the way (B1168).

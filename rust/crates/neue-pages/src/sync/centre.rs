@@ -43,6 +43,7 @@ use super::art::Art;
 use super::called::called;
 use super::items::{Changed, Window};
 use super::queue::{Checks, FULL_MS, Queue, Request};
+use super::refused::{self, Refusal};
 use super::stores::{self, HELD};
 use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, left, memory, run_once, twice};
@@ -257,6 +258,8 @@ pub struct SyncCenter {
     /// The server's address the person was told that sync stopped for.
     told_address: Option<String>,
     problem: Option<String>,
+    /// Since when its sign-in is refused.
+    refusal: Option<Refusal>,
     /// Whether the password or the sign-in the settings speak of is kept here.
     signed: bool,
     connecting: bool,
@@ -308,6 +311,7 @@ impl Held for SyncCenter {
             art: Art::default(),
             told_address: None,
             problem: None,
+            refusal: None,
             signed: false,
             connecting: false,
             refused: None,
@@ -584,6 +588,7 @@ impl SyncCenter {
                 // Each place is met afresh.
                 (self.known, self.checks, self.art) = (Arc::default(), Checks::default(), Art::default());
                 (self.last, self.did, self.problem, self.at) = (None, None, None, Some(at.clone()));
+                refused::over(app, &mut self.refusal, false);
             }
             let now = (self.clock)();
             if request == Request::Check && !self.checks.ready(now) {
@@ -685,6 +690,7 @@ impl SyncCenter {
                     app.notes.beside(note);
                 }
                 (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
+                refused::over(app, &mut self.refusal, true);
                 remote::synced(app);
                 let now = (self.clock)();
                 if self.cleared.is_none_or(|at| now < at || now - at >= crew_clearing::DAY_MS) {
@@ -708,9 +714,10 @@ impl SyncCenter {
     /// A sync that could not be, or came to nothing.
     fn failed(&mut self, app: &mut App, why: SyncError, request: Request) {
         let asked = if let SyncError::Busy(_, asked) = &why { *asked } else { None };
+        let signed_out = matches!(why, SyncError::SignIn(_));
         self.checks.failed((self.clock)(), asked);
         let words = match why {
-            SyncError::Said(words) | SyncError::Busy(words, _) => words,
+            SyncError::Said(words) | SyncError::Busy(words, _) | SyncError::SignIn(words) => words,
             SyncError::Fault(why) => format!("Sync could not finish: {why}"),
         };
         // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it is said
@@ -721,7 +728,8 @@ impl SyncCenter {
         if stopped {
             self.told_address = Some(p.webdav_url.clone());
         }
-        if request == Request::Manual || stopped {
+        let tells = signed_out && refused::tells(app, &mut self.refusal, &place(Self::prefs(app)), (self.clock)());
+        if (request == Request::Manual && !tells && !refused::stands(app, self.refusal.as_ref())) || stopped {
             app.note_lasting(words.clone(), if stopped { 30_000 } else { LASTS_MS });
         }
         self.problem = Some(words);
@@ -972,6 +980,7 @@ impl SyncCenter {
         app.update_settings(|settings| found(&mut settings.sync));
         self.look_for_the_key(&SyncCenter::prefs(app).clone());
         self.problem = None;
+        refused::over(app, &mut self.refusal, false);
         // Its own pace from now on: Kotlin's stays the last place's until the reader or the app is opened again.
         self.look_at = Some((self.clock)() + self.looks_every(app));
         self.request(app, Request::Manual);
@@ -998,7 +1007,9 @@ impl SyncCenter {
         });
         match kept {
             Ok(found) => self.choose(app, found),
-            Err(SyncError::Said(words) | SyncError::Busy(words, _)) => self.problem = Some(words),
+            Err(SyncError::Said(words) | SyncError::Busy(words, _) | SyncError::SignIn(words)) => {
+                self.problem = Some(words);
+            }
             Err(SyncError::Fault(why)) => {
                 self.problem = Some(format!("Signing in to {} did not finish: {why}", DRIVE.label));
             }
@@ -1042,7 +1053,10 @@ pub fn changed(app: &mut App) {
 
 /// `turnOff()`; what was wrong with the place goes with it.
 pub fn turn_off(app: &mut App) {
-    app.with(|centre: &mut SyncCenter, _| centre.problem = None);
+    app.with(|centre: &mut SyncCenter, app| {
+        centre.problem = None;
+        refused::over(app, &mut centre.refusal, false);
+    });
     app.update_settings(|settings| settings.sync.service = OFF.to_string());
 }
 
@@ -1161,6 +1175,7 @@ pub fn sign_out(app: &mut App) {
         }
         // What was wrong with the place is no longer anything to the person (Kotlin goes on saying it).
         (centre.signed, centre.problem) = (false, None);
+        refused::over(app, &mut centre.refusal, false);
         app.update_settings(|settings| {
             if settings.sync.service == DRIVE.id {
                 (settings.sync.service, settings.sync.account) = (OFF.to_string(), String::new());
@@ -1222,6 +1237,11 @@ pub fn device_name(app: &App) -> String {
     let named = &SyncCenter::prefs(app).device_name;
     let own = if kotlin::is_blank(&app.device) { "This computer" } else { &app.device };
     if kotlin::is_blank(named) { own.to_string() } else { named.clone() }
+}
+
+/// Whether the place refuses the sign-in it is kept with, so that nobody is connected.
+pub fn refuses(app: &App) -> bool {
+    app.held::<SyncCenter>().is_some_and(|centre| centre.refusal.is_some())
 }
 
 /// `status(sync)`: what the last sync did, or why there was none, in a line.

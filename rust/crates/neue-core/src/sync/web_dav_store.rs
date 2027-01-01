@@ -160,8 +160,10 @@ fn refused(code: i32, doing: &str, wait: Option<&str>) -> SyncError {
         429 => return busy("The server asked the app to slow down."),
         503 => return busy("The server is busy, or being looked after."),
         401 => {
-            "The server refused the sign-in. Check the user name, and use an app password where the service has them."
-                .to_string()
+            return SyncError::SignIn(
+                "The server refused the sign-in. Check the user name, and use an app password where the service has them."
+                    .to_string(),
+            );
         }
         403 => format!("The server would not let this account {doing}. Check its permissions."),
         404 => "The address was not found. It should be the WebDAV address of a folder.".to_string(),

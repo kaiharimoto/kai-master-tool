@@ -769,6 +769,17 @@ fn a_server_is_tried_before_it_is_kept_and_its_password_is_the_secret_stores() {
     assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
 }
 
+/// Drive's own words for a sign-in it takes no more, once it was refused twice (B1872).
+fn a_second_refusal_is_said(desk: &mut Device) {
+    assert!(desk.status().contains("signed this device out"), "{}", desk.status());
+    assert!(!noted(desk).is_some_and(|said| said.contains("Sync has stopped")), "once is not for certain");
+    later(200_000);
+    sync::follow(desk.app());
+    desk.rest();
+    let gone = "Sync has stopped: Google Drive does not let this device in any more. Your decks here are safe.";
+    assert_eq!(noted(desk).as_deref(), Some(gone));
+}
+
 #[test]
 fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     let made = Made::default();
@@ -876,10 +887,80 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     made.0.lock().expect("kept").signed_out = true;
     sync::sync_now(desk.app());
     desk.rest();
-    assert!(desk.status().contains("signed this device out"), "{}", desk.status());
+    a_second_refusal_is_said(&mut desk);
     sync::sign_out(desk.app());
     assert_eq!((desk.status(), &*desk.app().settings().sync.account), ("Off.".into(), ""));
     assert_eq!(secrets.get("sync:gdrive"), None);
+}
+
+/// A sign-in the server takes no more is said once where one looks (B1872), and only that: not a server in trouble, a page in the way, or a folder
+/// it does not open. It stands until it is put away, and is said again only after a sync that ended well.
+#[test]
+fn a_sign_in_that_is_refused_is_said_once_where_one_looks() {
+    const STOPPED: &str =
+        "Sync has stopped: the server does not take your password any more. Your decks here are safe.";
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    sync::connect(desk.app(), "https://dav.example/files/", "rowan", WORD);
+    desk.rest();
+    assert!(sync::on(desk.app()), "{}", desk.status());
+    let tries = |desk: &mut Device, times: usize| {
+        for _ in 0..times {
+            later(200_000);
+            sync::follow(desk.app());
+            desk.rest();
+        }
+        desk.window.settled();
+    };
+    let stands = |desk: &Device| desk.window.says(STOPPED);
+    let is = |change: fn(&mut Kept)| change(&mut made.0.lock().expect("kept"));
+    let page = Answer { status: 403, body: b"<html>sign in".to_vec(), retry_after: None, on: None };
+    for trouble in [page.clone(), Answer { status: 503, ..page.clone() }, Answer { status: 200, ..page }] {
+        made.0.lock().expect("kept").says = Some(trouble);
+        tries(&mut desk, 4);
+        assert!(!stands(&desk) && !sync::refuses(desk.app()), "{}", desk.status());
+    }
+    is(|kept| (kept.says, kept.down) = (None, true));
+    tries(&mut desk, 4);
+    assert!(!stands(&desk));
+    is(|kept| (kept.down, kept.refuses) = (false, true));
+    tries(&mut desk, 1);
+    assert!(!stands(&desk) && sync::refuses(desk.app()), "the first may be a server that is being put up");
+    tries(&mut desk, 2);
+    assert!(stands(&desk));
+    desk.settings();
+    assert!(!desk.window.says("Connected as rowan.") && desk.window.says("App password"), "{:?}", desk.window.said());
+    later(20 * 3_600_000);
+    tries(&mut desk, 2);
+    assert!(stands(&desk), "until it is put away");
+    desk.window.click("shell:note-away");
+    tries(&mut desk, 4);
+    assert!(!stands(&desk));
+    // Nor by an app that is opened again.
+    let root = desk.app().folder.clone().expect("a folder");
+    assert_eq!(root.read("sync/refused.txt").ok().as_deref(), Some(&b"webdav:https://dav.example/files/|rowan"[..]));
+    is(|kept| kept.refuses = false);
+    tries(&mut desk, 1);
+    assert!(desk.status().starts_with("Synced at") && desk.window.says("Connected as rowan."), "{}", desk.status());
+    assert!(root.is_none("sync/refused.txt"));
+    is(|kept| kept.refuses = true);
+    tries(&mut desk, 3);
+    assert!(stands(&desk), "it went well in between");
+    desk.window.go(PageId::Builder);
+    desk.window.click("shell:note");
+    desk.window.settled();
+    assert!(desk.window.hands.shell.page() == PageId::Settings && desk.window.says("WebDAV") && !stands(&desk));
+    tries(&mut desk, 3);
+    assert!(!stands(&desk));
+    // Taken again while it still stands, it goes by itself.
+    is(|kept| kept.refuses = false);
+    tries(&mut desk, 1);
+    is(|kept| kept.refuses = true);
+    tries(&mut desk, 3);
+    assert!(stands(&desk));
+    is(|kept| kept.refuses = false);
+    tries(&mut desk, 1);
+    assert!(!stands(&desk));
 }
 
 /// A door that does nothing, and writes down each time it was asked to tell its phones what is new: whether of all there is.

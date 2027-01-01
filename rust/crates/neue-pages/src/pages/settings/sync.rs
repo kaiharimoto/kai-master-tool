@@ -253,10 +253,10 @@ impl Sheet<'_> {
         let mut does = vec![self.action(CONNECT, words, ActionStyle { primary: true, ..PLAIN }, off)];
         if let Some(why) = refused.filter(|_| forms.tried && !busy) {
             does.push(kit.words(why, true, false).weighted(1.0, false));
-        } else if connected {
+        } else if connected && !sync::refuses(app) {
             does.push(kit.words(&format!("Connected as {}.", prefs.webdav_user), false, true).weighted(1.0, false));
         }
-        let word = if connected { "Password kept" } else { "App password" };
+        let word = if connected && !sync::refuses(app) { "Password kept" } else { "App password" };
         let who = [(&USER, "User name"), (&WORD, word)]
             .map(|(line, placeholder)| forms.draw(kit, app, line, placeholder, false).weighted(1.0, true));
         let address = "https://cloud.example.com/remote.php/dav/files/you/";
@@ -293,10 +293,14 @@ impl Sheet<'_> {
         let prefs = &app.settings().sync;
         let mut said = if prefs.service == GOOGLE_DRIVE && sync::on(app) {
             let of = if kotlin::is_blank(&prefs.account) { String::new() } else { format!(" as {}", prefs.account) };
-            vec![self.beside(vec![
-                kit.words(&format!("Signed in{of}"), false, false),
-                self.action(SIGN_OUT, "Sign out", PLAIN, None),
-            ])]
+            let first = if sync::refuses(app) {
+                let words = if waiting { "Waiting for the browser" } else { "Sign in again" };
+                let style = ActionStyle { primary: true, goes: !waiting, ..PLAIN };
+                self.action(SIGN_IN, words, style, waiting.then_some("Signing in"))
+            } else {
+                kit.words(&format!("Signed in{of}"), false, false)
+            };
+            vec![self.beside(vec![first, self.action(SIGN_OUT, "Sign out", PLAIN, None)])]
         } else {
             let words = if waiting { "Waiting for the browser" } else { "Sign in with Google Drive" };
             let style = ActionStyle { primary: true, goes: !waiting, ..PLAIN };

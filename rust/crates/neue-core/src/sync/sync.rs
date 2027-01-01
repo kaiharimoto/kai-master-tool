@@ -143,6 +143,8 @@ pub enum SyncError {
     Said(String),
     /// `SyncException(message, waitMs = …)`: the same, of a server that is busy, and how long it asked to be left alone.
     Busy(String, Option<i64>),
+    /// The same, where the service does not take the sign-in any more, and the person has to sign in again. Not Kotlin's (B1872).
+    SignIn(String),
     /// Anything else Kotlin would have thrown there.
     Fault(String),
 }
@@ -156,7 +158,7 @@ impl SyncError {
 
 impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::Said(what) | Self::Busy(what, _) | Self::Fault(what)) = self;
+        let (Self::Said(what) | Self::Busy(what, _) | Self::SignIn(what) | Self::Fault(what)) = self;
         f.write_str(what)
     }
 }

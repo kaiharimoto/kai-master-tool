@@ -89,7 +89,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `lab/` | Trials of Ai's own workings | no | no | `neue-pages/src/lab/files.rs` |
 | `backups/*.nmtbackup` | Backups, the version last seen, and the one a backup is owed from | no | no | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | no | no | `neue-pages/src/library.rs` |
-| `sync/state.json, seen.json, place.txt, copies.txt, folders.json` | What this device last sent and took | no | no | `neue-pages/src/sync/memory.rs` |
+| `sync/state.json, seen.json, place.txt, copies.txt, folders.json, refused.txt` | What this device last sent and took | no | no | `neue-pages/src/sync/memory.rs` |
 | `sync/kept/` | The older of two versions of a file that two devices changed | no | no | `neue-pages/src/sync/items.rs` |
 | `site/site.json` | Where the guide is published | no | no | `neue-pages/src/site.rs` |
 | `lounge/rooms/*.room` | The duels on in the Lounge's rooms, sealed, for the next opening after a crash; gone with the duel | no | no | `neue-pages/src/lounge/host/kept.rs` |
