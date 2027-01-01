@@ -44,6 +44,8 @@ use serde_json::{Value, json};
 
 #[path = "study/long.rs"]
 mod long;
+#[path = "study/standing.rs"]
+mod standing;
 
 /// A course's id, which holds when it was begun, said the same whenever that was.
 fn unnamed(raw: &str) -> String {
