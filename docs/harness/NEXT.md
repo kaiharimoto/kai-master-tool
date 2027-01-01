@@ -179,3 +179,6 @@ as the page showed it, and builds what is not.
 Windows where a program holds the file for a moment (with B1652); a dangling link or a file with two names in the folder of a sync, which stops it with "Another program may be holding it"; `set_aside`'s hundred, the ten seconds of B1472's
 mend and `foil.rs`, `prints.rs`, `drawer.rs` that ask for a picture and not for the sharp one: each held by a test that falls without it, or said to be right as it is; `updates::asks_leave()`, whose words are set before it is known what is
 offered. After it: the Android half read as one, b670a5dabc to the second tree, every Java file and `neue-android/src`, with two questions: what runs on the wrong thread, and what is still held once the window is gone.
+
+**r67c, from 12:15 UTC on 1 January: what a swarm changes that is no guide.** The ten nights once more on the next round's tree, by keys alone and on a phone; then siding plans and a web's notes, which a swarm may write as it may a guide:
+each yes, no, Undo and late answer on them, a plan that kai changed meanwhile, a web that came by sync, a deck taken out of its web before the yes; then every small mistake in `neue-core/src/ai/questions` and `proposals` that no test notices.
