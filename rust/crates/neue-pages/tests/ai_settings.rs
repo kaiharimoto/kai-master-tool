@@ -18,6 +18,7 @@ use neue_pages::ai::hands;
 use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
 use neue_store::secrets::{Seal, Secrets};
 
@@ -80,6 +81,7 @@ fn off_nothing_of_it_is_left_and_what_ran_is_stopped() {
     press(&mut w, "settings:ai:on:off");
     assert!(!prefs(&w).enabled && !ai(&w).running());
     assert!(made.0.borrow().stops == 1, "the run itself was told");
+    assert!(w.says("Ai is off, which stopped its answer."), "{:?}", w.said());
     for gone in ["ai:badge", "ai:box", "settings:ai:set-up", "settings:ai:quick"] {
         assert!(!w.has(gone), "{gone}");
     }
@@ -90,6 +92,14 @@ fn off_nothing_of_it_is_left_and_what_ran_is_stopped() {
     assert!(w.mentions(&format!("Ai is on: in the bar, on {key}, beside every page.")), "{:?}", w.said());
     // That it ends what Ai is doing is said where it is turned off (LATER 63).
     assert!(w.mentions("Off stops it and hides every trace of it; what it remembers is kept."), "{:?}", w.said());
+}
+
+#[test]
+fn its_files_are_shown_in_their_own_folder() {
+    let (mut w, _made) = on(SettingsTopic::Memory);
+    press(&mut w, "settings:ai:folder");
+    let asked = &w.hands.app.asked;
+    assert!(matches!(&asked[..], [Ask::Show(path)] if path.ends_with("ai") && path.is_dir()), "{asked:?}");
 }
 
 #[test]

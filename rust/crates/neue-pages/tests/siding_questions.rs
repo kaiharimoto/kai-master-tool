@@ -13,7 +13,7 @@ use neue_core::ai::questions::siding::{self, Planned};
 use neue_core::ai::questions::tray::{self, Deed, Question, State, Tray};
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
-use neue_core::siding::deck_siding::{SidePlan, Turn};
+use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn};
 use neue_pages::ai::AiState;
 use neue_pages::builder::Form;
 use neue_pages::tools::{Caller, Host, Study};
@@ -210,6 +210,35 @@ fn a_plan_that_stands_is_changed_by_the_persons_yes_alone() {
     r.press("tray:close");
     r.sides();
     assert!(r.w.has("siding:again:1"), "it was Ai's, and is again: {:?}", r.w.said());
+}
+
+/// A why with no card chosen yet is a plan of the person's that has begun, for either turn: Ai's plan is asked of them, and theirs stays.
+#[test]
+fn a_why_alone_is_not_written_over() {
+    for turn in Turn::ENTRIES {
+        let mut r = Room::new();
+        let deck = r.deck.clone();
+        let theirs = SidePlan { note: "Keep the slow ones, I think.".into(), ..SidePlan::default() };
+        let matchup =
+            Matchup { id: "m1".into(), name: FOE.into(), ..Matchup::default() }.with_plan(turn, theirs.clone());
+        let kept = DeckSiding::default().with_matchup(matchup);
+        r.w.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &deck, &kept)).expect("it is kept");
+        let stands = |r: &mut Room| {
+            r.w.hands.app.with(|webs: &mut Webs, app| {
+                let stored = webs.as_kept(app, &deck).expect("it is kept");
+                neue_pages::webs::siding_of(app, &stored).against(None, Some(FOE)).map(|m| m.plan(turn).clone())
+            })
+        };
+        assert_eq!(stands(&mut r), Some(theirs.clone()), "{turn:?}: it is there to begin with");
+        for (n, why) in [(0, "It is slow."), (1, "")] {
+            let mut input = r.input(n, why);
+            input["turn"] = json!(if turn == Turn::First { "first" } else { "second" });
+            let said = r.asked_by(Caller::default, &input);
+            assert!(!said.is_error && said.content.contains("Nothing is changed yet"), "{turn:?}: {}", said.content);
+            assert_eq!(stands(&mut r), Some(theirs.clone()), "{turn:?}: theirs is written over");
+        }
+        assert!(!r.open().is_empty(), "{turn:?}: nobody is asked");
+    }
 }
 
 /// A yes is spent once it is done. The person sides something else by hand, Ai wants the same again: theirs stands, and it is a new question,

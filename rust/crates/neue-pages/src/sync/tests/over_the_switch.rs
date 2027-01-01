@@ -84,6 +84,7 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
         root,
         version: "2.0.0".into(),
         switched: false,
+        looks: Cell::default(),
         meanwhile: None.into(),
         unmarkable: false.into(),
         marked_alone: false.into(),

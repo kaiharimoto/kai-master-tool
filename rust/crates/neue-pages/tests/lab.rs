@@ -125,8 +125,8 @@ impl Ways for Played {
         None
     }
 
-    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> Result<Vec<Line>, String> {
-        Err("nothing listens".into())
+    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> (Vec<Line>, Option<String>) {
+        (Vec::new(), Some("nothing listens".into()))
     }
 
     fn event(&self, _: &str) {}
@@ -560,9 +560,7 @@ fn a_trial_is_run_as_kotlin_ran_it() {
     let whole = std::fs::read_to_string(kept("played.json")).expect("the kept answers");
     let written = played(&whole, &now);
     if answers::writing() {
-        let kotlin =
-            answers::repository().join("app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/lab/LabFixtureTest.kt");
-        answers::write(&kept("played.json"), &kotlin, written.as_bytes());
+        answers::write(&kept("played.json"), &answers::kotlin_s("ai/lab/LabFixtureTest.kt"), written.as_bytes());
     } else {
         assert!(written == whole, "written otherwise than it is kept");
     }
