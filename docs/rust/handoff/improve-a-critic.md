@@ -1066,5 +1066,7 @@ go straight under the question, and three sentences are shorter. The page for ka
 to r62-book's `9b0985ccba` (B1707: 28 tests, and with the old rule planted back both new ones fail; two lines of words asked before the next hash), and to the words of B1791 and B1792 (r712), with what a
 seat is told when its deck is brought again. Asked of the lead: a number for the next game that is not offered after *Concede the duel*, for the Lounge's sentence on who can come in, and for a list of cards as text there.
 
+**1 January, 14:30 UTC.** Ai on another computer from a phone, on `7f820cd7dd`: `critic-a-ai-from-a-phone.md`. Nine presses to a first answer where December had 19; what is not good yet is every way it fails. Three musts, to the lead for numbers.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
