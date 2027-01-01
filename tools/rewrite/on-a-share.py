@@ -59,7 +59,8 @@ def ran(line, long=120):
 
 
 def powershell(line):
-    return ran(["powershell", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; " + line])
+    # Ended by a word of its own: else one that was let fail in silence, as the last there is, is a fault without a word.
+    return ran(["powershell", "-NoProfile", "-NonInteractive", "-Command", f"$ErrorActionPreference = 'Stop'; {line}; exit 0"])
 
 
 # What a step may fall on, that is said and gone on from.
@@ -286,9 +287,13 @@ def cut_by(program, share, at, planted, parts, how, minutes):
         time.sleep(1)
     words.append(f"back: used again after {time.monotonic() - back:.1f} s")
     # A figure: where it is gone, whoever lived through it has to hold the folder anew before a byte is written.
+    # Another program of this computer is answered by this computer's own end of the line, which may go by what it remembers of one that is
+    # dead. What another computer would be told is what the server has, and that is asked on the server's own disk.
+    there = Part(program, "tries", share.folder).ends(AWAY)[0]
     line = holder.asks()
-    lost = ", so IT CAN WRITE WITH THE FOLDER ANOTHER'S" if line == "line stands" and found != "taken" else ""
-    words.append(f"once it is back: the lock of the one that lived through it is {'kept' if found == 'taken' else 'gone'}, and its {line}{lost}")
+    lost = ", so IT CAN WRITE WITH THE FOLDER ANOTHER'S" if line == "line stands" and there != "taken" else ""
+    kept = {True: "kept", False: "gone"}
+    words.append(f"once it is back: the lock of the one that lived through it is {kept[found == 'taken']} to another program here and {kept[there == 'taken']} at the server, and its {line}{lost}")
     holder.stops()
     return words + Part(program, f"is-there {done}", at).ends()
 
