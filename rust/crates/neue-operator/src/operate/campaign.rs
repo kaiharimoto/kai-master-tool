@@ -19,6 +19,7 @@ use super::{Operated, late, trimmed};
 use crate::center::Center;
 use crate::desk::CampaignRuns;
 use crate::files::Files;
+use crate::words::{NOTE, named, quote};
 
 /// The most of Claude's own words beside what it does.
 const WHY_CAP: usize = 400;
@@ -98,7 +99,7 @@ impl Center {
                 self.shows("a campaign", format!("Claude paused {}.", c.name));
                 Ok(format!(
                     "Paused {id} ({}): what is under way ends, and nothing new begins. op go_on takes it up.",
-                    c.name
+                    named(&c.name)
                 ))
             }
             "go_on" => {
@@ -106,13 +107,16 @@ impl Center {
                 asks_no_shell(&*runs, Some(c), "Going on with a campaign")?;
                 runs.go_on(id, &led)?;
                 self.shows("a campaign", format!("Claude went on with {}.", c.name));
-                Ok(format!("Going on with {id} ({}). Your inbox hears of its pauses, its rests and its end.", c.name))
+                Ok(format!(
+                    "Going on with {id} ({}). Your inbox hears of its pauses, its rests and its end.",
+                    named(&c.name)
+                ))
             }
             "end" => {
                 allowed(campaign_seat::ending(&it.stands(), now))?;
                 runs.end(id, &led)?;
                 self.shows("a campaign", format!("Claude ended {}.", c.name));
-                Ok(format!("Ended {id} ({}) for good. What it drafted stays for review.", c.name))
+                Ok(format!("Ended {id} ({}) for good. What it drafted stays for review.", named(&c.name)))
             }
             "mark" => {
                 let part = trimmed(input, "part").ok_or("mark needs a part (op parts lists them).")?;
@@ -130,6 +134,7 @@ impl Center {
     /// One begun in Claude's name on the deck named, or the one open in the builder: a deck that is saved, as the start card asks.
     fn starts_campaign(&self, runs: &dyn CampaignRuns, input: &Object, why: &str) -> Operated {
         let (deck, deck_name) = self.saved_deck(input)?;
+        let on = named(&deck_name);
         let files = self.files()?;
         let mut all = Vec::new();
         for found in files.inside("ai/swarm").iter().filter(|f| f.folder) {
@@ -137,7 +142,7 @@ impl Center {
         }
         if let Some(there) = all.iter().find(|it| it.state() != STOPPED) {
             let (id, state) = (&there.campaign.id, there.state());
-            return Err(format!("{deck_name} has a campaign already: {id}, which is {state}. A deck has one."));
+            return Err(format!("{on} has a campaign already: {id}, which is {state}. A deck has one."));
         }
         let stands: Vec<Stands<'_>> = all.iter().map(Kept::stands).collect();
         allowed(campaign_seat::starting(&deck, &stands, self.at()))?;
@@ -146,7 +151,7 @@ impl Center {
         let c = runs.start(&deck, name, &campaign_seat::led(why)).map_err(|why| format!("Not started: {why}"))?;
         self.shows("a campaign", format!("Claude started a Heavy Swarm campaign on {deck_name}."));
         Ok(format!(
-            "Started campaign {} on {deck_name}, on the panel's own orders. It goes on until it is paused, day and night. {NO_AMOUNT} Its advisor \
+            "Started campaign {} on {on}, on the panel's own orders. It goes on until it is paused, day and night. {NO_AMOUNT} Its advisor \
              keeps or undoes what it writes, and the owner can reverse each. Your inbox hears of its pauses, its rests and its end.",
             c.id
         ))
@@ -181,13 +186,13 @@ fn parts(runs: &Arc<dyn CampaignRuns>, it: &Kept) -> String {
     let marks = steer::marks(&it.log);
     let line = |part: crate::desk::CampaignPart| {
         let mark = marks.iter().rfind(|m| m.target == part.id);
-        let mark = mark.map(|m| format!(" \u{b7} marked {}", kotlin::lowercase(&m.mark))).unwrap_or_default();
-        format!("- {}: {}{mark}\n", part.id, part.words)
+        let mark = mark.map(|m| format!(" \u{b7} marked {}", named(&kotlin::lowercase(&m.mark)))).unwrap_or_default();
+        format!("- {}: {}{mark}\n", named(&part.id), quote(&part.words, NOTE))
     };
     let all: String = runs.parts(&it.campaign).into_iter().map(line).collect();
     format!(
         "{} ({}), {}. Its parts:\n{}",
-        it.campaign.name,
+        named(&it.campaign.name),
         it.campaign.id,
         it.state(),
         if all.is_empty() { "none yet" } else { &all }

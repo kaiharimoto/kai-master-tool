@@ -276,3 +276,90 @@ fn nobody_is_woken_for_how_loud_it_is_until_somebody_looks() {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
+
+/// The sound of a device that is `off` ms from the clock from its second piece on: `at` 1,000 samples a second, each its own number.
+fn told_apart(off: i64) -> Vec<i16> {
+    let mut step = InStep::new(1_000);
+    let piece = |n: i64| (0..10).map(|own| i16::try_from(n * 10 + own).expect("few")).collect::<Vec<_>>();
+    let mut out = step.push(&piece(0), 10);
+    for n in 1..3_000 {
+        out.extend(step.push(&piece(n), n * 10 + 10 + off));
+    }
+    out
+}
+
+/// What is made up for is made up for a sample at a time, a tenth of a second apart, so nobody hears it; and then no more is.
+#[test]
+fn sound_is_drawn_out_or_drawn_in_one_sample_in_a_hundred() {
+    let longer = told_apart(20);
+    let twice: Vec<usize> = (1..longer.len()).filter(|n| longer[*n] == longer[n - 1]).collect();
+    assert_eq!((twice.len(), longer.len()), (20, 30_020));
+    assert!(twice.windows(2).all(|two| two[1] - two[0] >= 100), "{twice:?}");
+    let shorter = told_apart(-20);
+    let gone: Vec<usize> = (1..shorter.len()).filter(|n| shorter[*n] != shorter[n - 1] + 1).collect();
+    assert_eq!((gone.len(), shorter.len()), (20, 29_980));
+    assert!(gone.windows(2).all(|two| two[1] - two[0] >= 99), "{gone:?}");
+    // Nearer than a two-hundredth of a second it is left as it is.
+    assert_eq!((told_apart(4).len(), told_apart(-4).len()), (30_000, 30_000));
+}
+
+/// A machine that is held up now and then loses nothing: each time all of it comes a moment after.
+#[test]
+fn pieces_late_more_than_once_are_not_taken_for_a_loss() {
+    let mut step = InStep::new(1_000);
+    let given: usize = (1..=1_000_i64)
+        .map(|n| {
+            let at = if n % 100 < 30 && n > 100 { n / 100 * 1_000 + 300 } else { n * 10 };
+            step.push(&[1; 10], at).len()
+        })
+        .sum();
+    assert_eq!(given, 10_000);
+}
+
+#[test]
+fn a_sound_let_go_of_as_it_records_is_whole_and_says_how_long_it_is() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("audio.wav");
+    let (hand, ear) = hand();
+    let microphone = Microphone::new(ear, Arc::new(|| {})).expect("begun");
+    hand.send(Heard::Open(1_000)).expect("sent");
+    until("open", || microphone.open());
+    let clock = Arc::new(AtomicI64::new(3));
+    let own = Arc::clone(&clock);
+    microphone.record(&path, Box::new(move || Some(own.load(Ordering::SeqCst)))).expect("begun");
+    // Told again that it is heard, though nobody muted it: nothing of it is lost.
+    microphone.mute(false);
+    hand.send(Heard::Samples(vec![9_000; 3])).expect("sent");
+    until("written", || microphone.level() > 0.5);
+    drop(microphone);
+    assert_eq!(Reader::open(&path).expect("read").expect("a WAV").take(3).expect("sound"), [9_000; 3]);
+    let file = std::fs::read(&path).expect("there");
+    assert_eq!((file.len(), &file[40..44]), (50, &6_u32.to_le_bytes()[..]), "another program reads its length there");
+}
+
+#[test]
+fn nobody_is_woken_by_what_is_written_and_somebody_is_when_it_goes() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let woken = Arc::new(AtomicI64::new(0));
+    let (count, times) = (Arc::clone(&woken), || woken.load(Ordering::SeqCst));
+    let (hand, ear) = hand();
+    let tells = move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    };
+    let microphone = Microphone::new(ear, Arc::new(tells)).expect("begun");
+    hand.send(Heard::Open(1_000)).expect("sent");
+    until("open", || microphone.open() && times() == 1);
+    // Paused, and then not.
+    for (path, at) in [("a.wav", None), ("b.wav", Some(3))] {
+        microphone.record(&folder.path().join(path), Box::new(move || at)).expect("begun");
+        for voice in [3_000, 6_000] {
+            hand.send(Heard::Samples(vec![voice; 3])).expect("sent");
+            until("heard", || (microphone.level() - f32::from(voice) / 8_192.0).abs() < 0.001);
+        }
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(times(), 1);
+    drop(hand);
+    until("told", || times() == 2);
+    assert!(microphone.error().is_some() && microphone.level() == 0.0);
+}

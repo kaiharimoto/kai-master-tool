@@ -1103,7 +1103,7 @@ fn what_is_said_of_a_guide_is_what_another_device_has() {
     let said = |device: &mut Device| sync::guide_status(device.app(), "d1");
     assert_eq!(
         said(&mut desk),
-        "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync."
+        "Kept on this device. To read it on another one too, connect both in Settings \u{203a} Data & offline \u{203a} Device sync."
     );
     let root = desk.app().folder.clone().expect("a folder");
     root.create_dir("ai/guides").expect("made");
@@ -1111,10 +1111,10 @@ fn what_is_said_of_a_guide_is_what_another_device_has() {
     desk.folder(folder.path());
     assert_eq!(said(&mut desk), "Synced at 22:55. Waiting for another device.");
     phone.folder(folder.path());
-    assert_eq!(said(&mut phone), "Matched Desk at 22:55.");
+    assert_eq!(said(&mut phone), "The same as on Desk, checked at 22:55.");
     sync::sync_now(desk.app());
     desk.rest();
-    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
+    assert_eq!(said(&mut desk), "The same as on Phone, checked at 22:55.");
     assert_eq!(
         sync::guide_status(desk.app(), "other"),
         "Checked at 22:55. No guide for this deck on the connected devices."
@@ -1213,7 +1213,7 @@ fn a_guides_own_artwork_goes_beside_it_by_its_hash_alone() {
     phone.folder(folder.path());
     assert!(there.read("ai/guides/d1.book.json").is_ok() && !guide_art::installed(&there, &id));
     says(&mut phone, " Guide artwork pending. Sync the device with the original, then try again.");
-    assert_eq!(sync::guide_status(phone.app(), "d1"), "Matched Desk at 22:55. Artwork pending.");
+    assert_eq!(sync::guide_status(phone.app(), "d1"), "The same as on Desk, checked at 22:55. Artwork pending.");
     std::fs::write(&blob, good).expect("mended");
     let books = |device: &mut Device| {
         sync::sync_now(device.app());
@@ -1223,7 +1223,7 @@ fn a_guides_own_artwork_goes_beside_it_by_its_hash_alone() {
     books(&mut phone);
     assert!(guide_art::installed(&there, &id));
     says(&mut phone, " \u{b7} 0 sent \u{b7} 1 received.");
-    assert_eq!(sync::guide_status(phone.app(), "d1"), "Matched Desk at 22:55.");
+    assert_eq!(sync::guide_status(phone.app(), "d1"), "The same as on Desk, checked at 22:55.");
     // What is on both sides is carried no more; and a book that names a pack nobody has waits, whatever its name.
     books(&mut desk);
     says(&mut desk, " \u{b7} 1 sent \u{b7} 0 received.");
@@ -1248,7 +1248,7 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
     let said = |device: &mut Device| sync::presentation_status(device.app(), &show);
     assert_eq!(
         said(&mut desk),
-        "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync or export a travel copy."
+        "Kept on this device. To show it from another one, export a travel copy, or connect both in Settings \u{203a} Data & offline \u{203a} Device sync."
     );
     let root = desk.app().folder.clone().expect("a folder");
     root.create_dir("present/media").expect("made");
@@ -1263,10 +1263,10 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
         device.rest();
     };
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has said that it has it.");
     phone.folder(folder.path());
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
+    assert_eq!(said(&mut desk), "The same as on Phone, checked at 22:55.");
     desk.app().update_settings(|settings| settings.sync.auto = false);
     sync::present_changed(desk.app());
     assert_eq!(said(&mut desk), "Saved here. Tap Sync now.");
@@ -1382,11 +1382,11 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
     root.create_dir("present/media").expect("made");
     root.write("present/media/one.png", b"a picture").expect("written");
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has said that it has it.");
     sync_now(&mut phone);
     presented(&mut phone, |present| present.library.iter().any(|p| p.name == "One"));
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
+    assert_eq!(said(&mut desk), "The same as on Phone, checked at 22:55.");
     // One edited, and saved by itself, waits for the next; and so does one that is deleted.
     desk.app().with(|present: &mut Presentations, _| {
         present.create(made_up_show("Two", 2));
@@ -1400,7 +1400,7 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
         device.rest();
     };
     wait(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has said that it has it.");
     desk.app().with(|present: &mut Presentations, _| present.delete("p1"));
     let end = Instant::now() + Duration::from_mins(1);
     while said(&mut desk) != "Waiting for sync." {
@@ -1427,11 +1427,11 @@ fn the_check_of_a_presentation_syncs_and_says_where_it_is() {
     desk.window.settled();
     desk.window.click("present:tool:9");
     presented(&mut desk, |present| !present.saving());
-    let alone = "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync or export a travel copy.";
+    let alone = "Kept on this device. To show it from another one, export a travel copy, or connect both in Settings \u{203a} Data & offline \u{203a} Device sync.";
     assert!(desk.window.mentions(alone) && !desk.window.says("Sync now"), "{:?}", desk.window.said());
     desk.folder(folder.path());
     desk.window.settled();
-    assert!(desk.window.mentions("No other device has confirmed this copy yet."), "{:?}", desk.window.said());
+    assert!(desk.window.mentions("No other device has said that it has it."), "{:?}", desk.window.said());
     desk.held.store(true, Ordering::SeqCst);
     let pressed = pressed(&desk.window, "Sync now");
     desk.window.click(&pressed);
@@ -2096,8 +2096,11 @@ fn a_folder_of_broken_and_strange_files_ends_no_sync_badly() {
         std::fs::write(place.join("blobs").join(format!("{n:064x}")), b"nobody's").expect("a strange one");
     }
     let mut dice = Dice(hurt::seed());
-    let mut read = 0;
     for n in 0..hurt::cases(40) {
+        // One list at a time: a phone that took a bad one at its word says the same in a list of its own.
+        for other in std::fs::read_dir(&devices).expect("the devices").flatten().filter(|e| e.path() != written) {
+            std::fs::remove_file(other.path()).expect("an earlier phone's");
+        }
         let bad = hurt::spoilt(&mut dice, std::slice::from_ref(&good));
         // As it was when it is read again: one that was bad stops nothing after it.
         std::fs::write(&written, if n % 8 == 0 { &good } else { &bad }).expect("another device's list");
@@ -2109,9 +2112,9 @@ fn a_folder_of_broken_and_strange_files_ends_no_sync_badly() {
         assert!(begun.elapsed() < Duration::from_secs(10), "{n} took {:?}: {status}", begun.elapsed());
         assert!(!status.is_empty() && status.len() < 500, "{n}: {status}");
         assert!(phone.names().contains(&"Second".to_string()), "{n}: {status} {:?}", phone.names());
-        read += usize::from(phone.names().contains(&"Lantern Parade".to_string()));
+        let read = phone.names().contains(&"Lantern Parade".to_string());
+        assert!(read || n % 8 != 0, "{n}: {status}: a good one is read whole after a bad one");
     }
-    assert!(read > 3, "it was read {read} times");
     let beside: Vec<_> = std::fs::read_dir(around.path()).expect("beside").flatten().map(|e| e.file_name()).collect();
     assert_eq!(beside, ["synced"]);
 }

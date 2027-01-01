@@ -22,6 +22,7 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::webs::Webs;
 use neue_pages::{backups, start, updates};
 use neue_profile::DataRoot;
+use neue_store::pool::{PoolError, SyncResult};
 use neue_store::{backup, prefs};
 
 const WINDOW: (u32, u32) = (1600, 900);
@@ -382,4 +383,64 @@ fn the_default_deck_is_the_one_it_opens_with() {
     host.closing();
     drop(host);
     assert_eq!(open(&root).app.builder.deck_id.as_ref(), Some(&last));
+}
+
+/// What is this device's own fault is not put down to the network: the page says why the cards could not be kept.
+#[test]
+fn cards_that_cannot_be_kept_say_why() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.renew_pool(CardIndex::build(Vec::new()));
+    host.pool_ended(&Ended::failed("The database cannot be used: it is locked.".into()), None);
+    assert!(says(
+        &mut host,
+        "could not be kept on this device: The database cannot be used: it is locked. It tries again"
+    ));
+    let full = PoolError::Sqlite(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
+        Some("database or disk is full".into()),
+    ));
+    host.pool_ended(&Ended::of(Err(full), false, 1), None);
+    assert!(says(&mut host, "there is no room left on it. Make some room."));
+    assert!(!says(&mut host, "internet") && !says(&mut host, "database or disk is full"));
+}
+
+/// B1748, B1749: a first start without the internet. The window wakes itself a minute after a try that reached nobody; a list pasted
+/// meanwhile is kept, and is the deck once the cards are there to read it by.
+#[test]
+fn a_list_pasted_before_there_are_cards_is_read_when_they_come() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let cards = host.app.builder.cards.clone();
+    let asked = Arc::new(Mutex::new(0));
+    let heard = Arc::clone(&asked);
+    offline::worked_by(&mut host.app, Arc::new(move |_| *heard.lock().expect("heard") += 1));
+    host.app.builder.renew_pool(CardIndex::build(Vec::new()));
+    offline::opens(&mut host.app);
+    let missed = SyncResult::Failed { why: "No way out.".into(), cards: 0, answered: false };
+    host.pool_ended(&Ended::of(Ok(missed), false, 1), None);
+    assert!(
+        says(&mut host, offline::NOBODY) && !says(&mut host, "Couldn't reach"),
+        "said once, and where the cards would be"
+    );
+    let next = host.tick().expect("it wakes itself").saturating_duration_since(Instant::now());
+    assert!(next <= Duration::from_mins(1), "{next:?}");
+    let names: Vec<&str> = cards.cards().iter().take(2).map(|card| card.name.as_str()).collect();
+    let list = format!("Main Deck\n3 {}\n2 {}\n", names[0], names[1]);
+    let before = host.app.builder.deck.clone();
+    host.pasted_deck(&list);
+    host.invalidate();
+    assert!(says(&mut host, offline::KEPT) && !says(&mut host, "is not a deck"));
+    assert_eq!(host.app.builder.deck, before);
+    // A try that fails leaves it waiting.
+    host.pool_ended(&Ended::failed("made up".into()), None);
+    assert_eq!(host.app.builder.deck, before);
+    host.pool_ended(&Ended { changed: true, missed: None, ..Ended::failed("made up".into()) }, Some(cards));
+    assert_eq!(host.app.builder.deck.main.len(), 5, "{:?}", host.app.builder.deck);
+    assert!(!says(&mut host, offline::NOBODY) && says(&mut host, offline::READ) && says(&mut host, "Undo"));
+    // Read once, and then no more: a pool brought up to date later brings no deck.
+    let fresh = Arc::clone(&host.app.builder.cards);
+    host.app.builder.deck = before.clone();
+    host.pool_ended(&Ended { changed: true, missed: None, ..Ended::failed("made up".into()) }, Some(fresh));
+    assert_eq!(host.app.builder.deck, before);
 }

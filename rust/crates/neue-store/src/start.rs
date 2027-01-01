@@ -327,7 +327,8 @@ const A_DAY: Duration = Duration::from_hours(24);
 /// the app itself writes. Of the backups only what lies beside them, since a kept copy of the data stays as it was made; and none of a
 /// seminar's sound, whose own start asks what each half holds. For whoever holds the folder, once [`begin`] kept what there was. How many went.
 pub fn clear_halves(root: &DataRoot) -> usize {
-    let folders = adopt::NOT_MADE_AGAIN.iter().chain(&["lab", "sync"]).filter(|folder| **folder != "seminar-audio");
+    let folders =
+        adopt::NOT_MADE_AGAIN.iter().chain(&["lab", "prep", "sync"]).filter(|folder| **folder != "seminar-audio");
     folders.map(|folder| root.clear_halves(folder, *folder != "backups", A_DAY)).sum()
 }
 

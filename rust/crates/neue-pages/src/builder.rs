@@ -54,13 +54,14 @@ use crate::chessy::crew;
 use crate::dock::{self, Sliding};
 use crate::drafting::Swatches;
 use crate::edits::{Hand, History};
-use crate::faces::{self, Faces, Shown, Slot};
+use crate::faces::{self, Corner, Faces, Shown, Slot};
 use crate::filters::{Filling, Panel};
 use crate::finder::{Answer, Facets, Finder, Question};
 use crate::groups::{BandCache, Bands, Keying, Placer, main_bands, roles};
 use crate::lean::{self, Lean};
 use crate::lists::{Likeness, Lists};
 use crate::markers::{self, Floating, Outlines};
+use crate::opening::{self, Opening};
 use crate::own_art::Artwork;
 use crate::phone::{self, DockMetrics, PhoneCardSize, PoolStop};
 use crate::questions::Counted;
@@ -341,6 +342,8 @@ impl Toast {
 pub struct BuilderState {
     /// Which artwork each card is drawn with, for those not drawn as printed ([`crate::own_art`]).
     pub artworks: HashMap<i32, Artwork>,
+    /// The cards whose pictures are being asked for again by the person's own press; none where nothing could ask.
+    pub(crate) asks_again: Option<Vec<i32>>,
     /// The strategy of the field last read that the deck is most like, held against it ([`crate::field`]).
     pub(crate) like: Option<StrategyRatios>,
     /// Shootout's results of the deck, while its page last read them, and whom they are against.
@@ -353,6 +356,8 @@ pub struct BuilderState {
     pub cards: Arc<CardIndex>,
     /// Whether the pool is being fetched (`isSyncing`), as the page was last made ready to be laid out.
     pub(crate) fetching: bool,
+    /// Why there are no cards, once they were asked for in vain.
+    pub(crate) no_cards: Option<String>,
     /// How many pools were read after the first.
     pub loads: u64,
     /// The deck.
@@ -473,6 +478,8 @@ pub struct BuilderState {
     pub(crate) dock: Sliding,
     /// The deck on its way to the size the wheel gave it.
     pub(crate) sizing: Sizing,
+    /// The gaps between the groups on their way open or shut.
+    pub(crate) opening: RefCell<Opening>,
     /// How far down a deck too tall for its room is scrolled, in pixels.
     pub deck_scroll: f32,
     /// An enlarged deck as it was last laid out, and its row: what keeps its reading row when the size changes.
@@ -522,6 +529,7 @@ pub(crate) struct Own {
     last_read: Option<CardId>,
     dock: Sliding,
     sizing: Sizing,
+    opening: RefCell<Opening>,
     deck_scroll: f32,
     deck_was: Option<(i32, deck_fit::DeckFit)>,
     zen: Rc<ZenLayer>,
@@ -572,6 +580,7 @@ impl BuilderState {
         swap(&mut self.last_read, &mut other.last_read);
         swap(&mut self.dock, &mut other.dock);
         swap(&mut self.sizing, &mut other.sizing);
+        self.opening.swap(&other.opening);
         swap(&mut self.deck_scroll, &mut other.deck_scroll);
         swap(&mut self.deck_was, &mut other.deck_was);
         swap(&mut self.zen, &mut other.zen);
@@ -598,10 +607,12 @@ impl BuilderState {
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
             artworks: HashMap::new(),
+            asks_again: None,
             like: None,
             judged: None,
             effect: None,
             fetching: false,
+            no_cards: None,
             covered: Cell::new(0),
             chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
@@ -663,6 +674,7 @@ impl BuilderState {
             last_read: None,
             dock: Sliding::default(),
             sizing: Sizing::default(),
+            opening: RefCell::default(),
             deck_scroll: 0.0,
             deck_was: None,
             zen: ZenLayer::new(),
@@ -825,6 +837,11 @@ impl BuilderState {
         heard
     }
 
+    /// Whether what was found is of what is asked of the pool now, and not of the question before.
+    pub(crate) fn has_found(&self) -> bool {
+        self.away.is_none() || self.found.borrow().answers(&self.question())
+    }
+
     /// What is asked of the pool now answered now, for a key that acts on what was found: Enter adds the first card of what
     /// is typed, however fast it was typed. Whether the answer is new.
     pub(crate) fn catch_up(&mut self) -> bool {
@@ -910,7 +927,7 @@ impl BuilderState {
     /// The same of any `deck`.
     pub fn unjudged_of(&self, deck: &Deck) -> Option<&'static str> {
         let waits = self.cards.size() == 0 && deck.total_cards() > 0;
-        waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
+        waits.then_some(if self.fetching { "Fetching the cards" } else { "No cards yet" })
     }
 
     /// How many issues stop the deck, and how many are notes.
@@ -928,11 +945,16 @@ impl BuilderState {
     /// Whether the deck may be played, in the bar's words, and what it is checked against where that is a choice made
     /// (`Standing`, compact).
     pub fn standing(&self) -> (String, Option<String>) {
+        self.standing_of(self.failing())
+    }
+
+    /// The same, where it was asked already what is [`failing`](Self::failing): that reads every rule for every card.
+    pub(crate) fn standing_of(&self, failing: (usize, usize)) -> (String, Option<String>) {
         if let Some(waits) = self.unjudged() {
             return (waits.to_string(), None);
         }
         let (rules, points) = (self.rules(), self.points());
-        let words = match self.failing() {
+        let words = match failing {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
             (1, _) => "1 issue".to_string(),
             (0, 1) => "Legal \u{b7} 1 note".to_string(),
@@ -1057,7 +1079,7 @@ pub struct Pieces {
     pub sections: Vec<Section>,
     /// The Main Deck's bands, when they are on.
     pub bands: Option<BandLayout>,
-    /// 1 with the groups out, 0 with the deck plain.
+    /// 1 with the groups out, 0 with the deck plain, and how far between the two on the way ([`Opening`]).
     pub crack: f32,
     /// A name tab's height; none where a phone fits every section, whose pieces are told by their colour alone.
     pub tab: f32,
@@ -1068,7 +1090,8 @@ pub struct Pieces {
 impl Pieces {
     /// `deck_width` × `under` pixels (the deck's column under the bar) at `density`.
     fn of(state: &BuilderState, deck_width: f32, under: f32, density: f32) -> Self {
-        let crack = if state.groups_on { 1.0 } else { 0.0 };
+        let mut opening = state.opening.borrow_mut();
+        let crack = opening.aim(state.groups_on, state.still);
         let phone = state.form.phone();
         let overview = phone && state.prefs.cards == PhoneCardSize::Overview;
         let enlarged = (phone && !overview).then(|| state.prefs.cards.columns(deck_width / density));
@@ -1082,13 +1105,16 @@ impl Pieces {
         let keyings: Vec<Keying> = shown.iter().map(|s| state.keying(*s)).collect();
         let pane = (deck_width, (deck_height - chrome) * density);
         let bands = state.main_bands(&mut state.bands.borrow_mut(), &keyings[0], pane, (gap, gap), enlarged);
+        let bands = opening.bands(bands, state.deck.main.len());
         let sections = shown
             .into_iter()
             .zip(keyings)
             .map(|(section, keying)| {
-                let pieces = match (&bands, section) {
-                    (Some(bands), DeckSection::Main) => bands.pieces(),
-                    _ => group_pieces::of(&keying.of_cell, enlarged.unwrap_or_else(|| columns_of(section))),
+                let pieces = if let (Some(bands), DeckSection::Main) = (&bands, section) {
+                    bands.pieces()
+                } else {
+                    let live = group_pieces::of(&keying.of_cell, enlarged.unwrap_or_else(|| columns_of(section)));
+                    opening.pieces(section, live)
                 };
                 Section { section, keying, pieces, gap_x: gap, gap_y: gap }
             })
@@ -1802,13 +1828,7 @@ fn pool(
         height - header_height,
     );
     let cards = if state.cards.size() == 0 {
-        let pad = px(16.0);
-        let said = if state.fetching {
-            kit.working("Fetching the card pool", None)
-        } else {
-            kit.words("No card pool yet", false, false)
-        };
-        Node::column(0, Bias::START, vec![said]).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
+        no_cards(kit, state)
     } else if results.is_empty() {
         nothing_found(kit, state, width - gutter)
     } else {
@@ -1882,6 +1902,23 @@ pub(crate) const HEAD_SCROLL: &str = "scroll:pool-head";
 pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
+
+/// Where the cards would be while there are none: why, once they were asked for in vain, and what is done about it (B1748).
+fn no_cards(kit: &Kit, state: &BuilderState) -> Node {
+    let pad = kit.px(16.0);
+    let why = state.no_cards.as_deref().map(|why| kit.words(why, false, false));
+    let does = if state.fetching {
+        kit.working("Fetching the cards", None)
+    } else if why.is_some() {
+        let again = kit.action("Try again", ActionStyle::default()).pressing(Press::new(FETCH_AGAIN));
+        again.outside(vec![kit.flush_start()])
+    } else {
+        kit.words("No cards yet", false, false)
+    };
+    Node::column(kit.px(8.0), Bias::START, why.into_iter().chain([does]).collect())
+        .with(Modifier::Padding(pad, pad, pad, pad))
+        .with(Modifier::FillMaxSize)
+}
 
 /// What the pool says where it has no card to show: a list with nothing on it yet, or a search that found nothing.
 fn nothing_found(kit: &Kit, state: &BuilderState, width: i32) -> Node {
@@ -2074,7 +2111,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
                 dimmed: state.remaining(card) == 0 || held,
                 selected,
                 hovered: state.pointed.as_deref() == Some(name.as_str()) || cursor == Some(i),
-                corner: state.corner(&marks, card, None),
+                corner: state.offered(&marks, card),
                 shines: true,
                 ..Shown::default()
             };
@@ -2090,7 +2127,11 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
                 &name,
                 (false, selected),
             );
-            let is = Is::a(What::Item).called(copies_said(&card.name, shown.copies)).on(selected);
+            let mut said = copies_said(&card.name, shown.copies);
+            if shown.corner == Some(Corner::Fails) {
+                said.push_str(", not legal");
+            }
+            let is = Is::a(What::Item).called(said).on(selected);
             let is = is.place(i, results.len()).hands(name.clone(), adds);
             cells.push(faces::targeted(face, name).is(is));
             at.push((x, y));
@@ -2121,7 +2162,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
 }
 
 /// A pool card's name to a screen reader, with how many copies of it the deck holds, which a chip says on it.
-fn copies_said(name: &str, copies: usize) -> String {
+pub(crate) fn copies_said(name: &str, copies: usize) -> String {
     if copies == 0 { name.to_string() } else { format!("{name}, {copies} in the deck") }
 }
 
@@ -2405,6 +2446,8 @@ fn standing(fraction: f32, room: i32, tall: i32) -> i32 {
     }
 }
 
+/// The cards asked for again, where there are none.
+pub const FETCH_AGAIN: &str = "pool:fetch-again";
 /// The deck's own words to press: its groups out or in, the foil, the Extra and the Side Deck, and how the groups stand.
 pub const GROUPS: &str = "deck:groups";
 /// The foil on every face.
@@ -2496,12 +2539,8 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         .then(|| plain("Show cards", SHOW_POOL, "The pool", DeskAction::TogglePool));
     let column = budget.column_layer || (budget.holds == Holds::None && !state.prefs.inspector_visible);
     let column = (beside && column).then(|| {
-        plain(
-            if on { "Show groups" } else { "Show card" },
-            SHOW_COLUMN,
-            "The card's details, or the groups",
-            DeskAction::ToggleInspector,
-        )
+        let shows = if on { "Show groups" } else { "Show card" };
+        plain(shows, SHOW_COLUMN, "The card's details, or the groups", DeskAction::ToggleInspector)
     });
     let mut before = Vec::from_iter(cards);
     let from = before.len();
@@ -2707,7 +2746,7 @@ fn under_the_cards(
     };
     let mark = |painter| Node::space().with(Modifier::Draw(painter)).with(Modifier::FillMaxSize);
     let mut under = vec![mark(markers::afloat(kit, afloat))];
-    if !section.keying.is_empty() && pieces.crack > 0.01 {
+    if !section.keying.is_empty() && pieces.crack > opening::SHUT {
         let outlines = Outlines {
             keying: &section.keying,
             pieces: &section.pieces,
@@ -2719,6 +2758,7 @@ fn under_the_cards(
             frame: kit.density * if pieces.tab > 0.0 { markers::FRAME } else { 2.0 },
             role: &tokens().types.label,
             alone: state.alone.as_deref(),
+            seen: pieces.crack,
         };
         let marks = markers::outlines(kit, &outlines);
         under.extend(marks.map(|painter| mark(painter).outside(vec![zen.outlines()])));

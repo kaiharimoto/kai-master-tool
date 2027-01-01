@@ -623,3 +623,105 @@ fn a_restored_presentation_is_open_at_a_slide_it_has() {
         assert_eq!((present.selection.len(), present.writing.as_deref()), (0, None));
     }
 }
+
+/// What a presentation goes through, drawn by a seed one thing after another, with the disk refusing what it is given now and then: every
+/// other one is as it was after each, the one open is the library's, and once the disk takes them all of them are in their files.
+#[test]
+fn every_talk_is_as_it_was_left_whatever_is_done() {
+    for seed in 1..=150_u64 {
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut below = |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            usize::try_from((state >> 11) % n as u64).expect("small")
+        };
+        let (_dir, root) = folder();
+        let [there, away] = ["present", "present-away"].map(|name| root.file_path(name).expect("a path"));
+        let mut present = holder(&root);
+        present.ensure_loaded();
+        let (mut time, mut refuses) = (0, false);
+        for id in ["p", "q"] {
+            present.create(talk(id));
+            present.rename(&format!("The first {id}"));
+        }
+        let all = |present: &Presentations| -> Vec<(String, String, usize)> {
+            let mut all: Vec<_> =
+                present.library.iter().map(|p| (p.id.clone(), p.name.clone(), p.slides.len())).collect();
+            all.sort();
+            all
+        };
+        for step in 0..50 {
+            let before = all(&present);
+            time += i64::try_from(below(600)).expect("small");
+            let one = present.library.get(below(present.library.len().max(1))).cloned();
+            let mut about = present.open().map(|open| open.id.clone());
+            match (below(17), one) {
+                (0..=3, _) => present.rename(&format!("Name {step}")),
+                (4, _) => present.edit("A slide", None, |mut p, random| {
+                    p.slides.push(Slide::new(present_ids::next("s", random)));
+                    p
+                }),
+                (5, Some(one)) => present.open_it(&one),
+                (6, _) => present.close(),
+                (7, _) => present.create(talk(&format!("new{step}"))),
+                (8, Some(one)) => drop(present.duplicate(&one)),
+                // A folder that is away has nothing to delete, and it comes back with it.
+                (9, Some(one)) if !refuses && below(3) == 0 => {
+                    about = Some(one.id.clone());
+                    present.delete(&one.id);
+                }
+                (10, _) => drop(present.undo()),
+                (11, _) => drop(present.redo()),
+                (12, _) => present.flush(),
+                (13, _) => present.tick(time),
+                (14, _) => drop(present.follow()),
+                // As a sync puts it there.
+                (15, Some(one)) if !refuses => {
+                    settle(&mut present);
+                    let came = Presentation { name: format!("Came {step}"), ..(*one).clone() };
+                    let text = present_codec::encode(&came).expect("its text");
+                    if present.came_elsewhere(&one.id, &text) {
+                        about = Some(one.id.clone());
+                        root.create_dir("present")
+                            .and_then(|()| root.write(&format!("present/{}.json", one.id), text.as_bytes()))
+                            .expect("written");
+                        present.load();
+                    }
+                }
+                _ => {
+                    settle(&mut present);
+                    root.create_dir("present")
+                        .or_else(|why| if refuses { Ok(()) } else { Err(why) })
+                        .expect("a folder");
+                    takes(&there, &away, refuses);
+                    refuses = !refuses;
+                }
+            }
+            let now = all(&present);
+            for was in before.iter().filter(|was| about.as_ref() != Some(&was.0)) {
+                assert!(now.contains(was), "seed {seed}, step {step}: {was:?} is gone from {now:?}");
+            }
+            let open = present.open().map(|open| (open.id.clone(), open.name.clone(), open.slides.len()));
+            assert!(open.as_ref().is_none_or(|open| now.contains(open)), "seed {seed}, step {step}: {open:?}");
+        }
+        settle(&mut present);
+        if refuses {
+            takes(&there, &away, true);
+        }
+        present.flush_now();
+        assert!(!present.unsaved());
+        let mut next = holder(&root);
+        next.ensure_loaded();
+        assert_eq!(all(&next), all(&present), "seed {seed}");
+    }
+}
+
+/// The folder `there` put out of reach, a file in its place, or back (`yes`).
+fn takes(there: &std::path::Path, away: &std::path::Path, yes: bool) {
+    if yes {
+        std::fs::remove_file(there).and_then(|()| std::fs::rename(away, there)).expect("back");
+    } else {
+        std::fs::rename(there, away).and_then(|()| std::fs::write(there, "in its way")).expect("away");
+    }
+}

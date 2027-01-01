@@ -42,6 +42,9 @@ use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use serde_json::{Value, json};
 
+#[path = "study/long.rs"]
+mod long;
+
 /// A course's id, which holds when it was begun, said the same whenever that was.
 fn unnamed(raw: &str) -> String {
     let mut out = String::new();
@@ -93,6 +96,8 @@ struct Seen {
     heard: String,
     /// The same, one time it was asked after another.
     asks: Vec<String>,
+    /// Where the app is ended, and what there was at that moment.
+    ends: Option<long::Ends>,
 }
 
 /// A scene as it is played: the browser, the model, the clock and the log.
@@ -118,6 +123,7 @@ impl Scene {
 
     /// Whether this is where the run is cut.
     fn cut_here(&self) -> bool {
+        long::passes(self);
         let mut seen = self.seen.lock().unwrap();
         seen.points += 1;
         let here = [seen.cut, seen.stops].contains(&Some(seen.points));
@@ -197,6 +203,7 @@ impl Ways for Played {
     fn event(&self, _: &str) {}
 
     fn now(&self) -> i64 {
+        long::passes(&self.0);
         library::now() + self.0.seen.lock().unwrap().late
     }
 
@@ -219,6 +226,18 @@ impl Ways for Played {
         }
         if slow { halt.rest(ms) } else { !halt.stopped() }
     }
+}
+
+/// A step that takes a chapter's notes as Kotlin's app told it: Kotlin says nothing of how a matchup's siding is written down.
+fn as_kotlin_told_it(system: &str) -> String {
+    const SIDING: &str = " A matchup's siding is told as the author's (";
+    const ENDS: &str = "(or Going second).";
+    let Some(at) = system.find(SIDING) else {
+        assert!(!system.contains("Write the playbook as you go"), "a chapter's step says how siding is written");
+        return system.into();
+    };
+    let ends = at + system[at..].find(ENDS).expect("the words' end") + ENDS.len();
+    [&system[..at], &system[ends..]].concat()
 }
 
 /// `fixtures/study/courses.json`'s model: what a step is answered by what it was told and how far it is.
@@ -251,7 +270,7 @@ impl ModelBackend for Scripted {
         if round == 0 {
             let tools: Vec<&str> = request.tools.iter().map(|t| t.name.as_str()).collect();
             let of = vec![
-                one("system", scene.text(&request.system)),
+                one("system", scene.text(&as_kotlin_told_it(&request.system))),
                 one("brief", scene.text(&brief)),
                 one("tools", json!(tools)),
             ];
@@ -313,7 +332,11 @@ impl ModelBackend for Scripted {
             let (stop, usage) = (StopReason::End, None);
             return emit(BackendEvent::Finished { stop, turn, usage, text: String::new(), served: String::new() });
         }
-        let calls = rule.and_then(|r| r["rounds"][round].as_array().cloned()).unwrap_or_default();
+        let calls = if scene.given["thinks"] == true {
+            long::thinks(&brief, round, request)
+        } else {
+            rule.and_then(|r| r["rounds"][round].as_array().cloned()).unwrap_or_default()
+        };
         let usage = Some(Usage { input: 100, output: 10, ..Usage::default() });
         let part = |(i, c): (usize, &Value)| {
             let input = object(&c["input"].to_string());
@@ -510,7 +533,7 @@ impl WebSurface for Made {
             let most = v["stalls"].as_f64().unwrap_or(duration);
             self.time = most.min(self.time + v["step"].as_f64().expect("a step"));
         }
-        let ended = self.plays && self.time >= duration;
+        let ended = self.plays && duration > 0.0 && self.time >= duration;
         let frame = text(v, "frame").into();
         let (paused, protected) = (!self.plays, v["protected"] == true);
         // The course goes on to another page by itself, so long into it, and plays that one's.
@@ -528,19 +551,24 @@ impl WebSurface for Made {
     }
 
     fn captions(&mut self) -> Result<Vec<(f64, String)>, Fault> {
-        let cues = self.page["video"]["captions"].as_array().cloned().unwrap_or_default();
+        // A player may load its captions as it plays.
+        let after = &self.page["video"]["after"];
+        let cues = if self.time > 0.0 && after.is_array() { after } else { &self.page["video"]["captions"] };
+        let cues = cues.as_array().cloned().unwrap_or_default();
         Ok(cues.iter().map(|c| (c[0].as_f64().expect("when"), c[1].as_str().expect("words").to_string())).collect())
     }
 
     fn listen(&mut self, rate: f64) -> Result<String, Fault> {
         self.scene.note("played", vec![one("rate", rate)]);
         (self.time, self.plays) = (0.0, true);
-        Ok("ok".into())
+        Ok(self.page["video"]["listens"].as_str().unwrap_or("ok").into())
     }
 
     fn take_sound(&mut self) -> Result<Vec<Vec<u8>>, Fault> {
-        Ok(if self.scene.given["hears"].is_string() {
-            vec![self.page["sound"].as_str().unwrap_or("sound").as_bytes().to_vec()]
+        // What the recorder held as it was stopped comes after.
+        let part = if self.plays { &self.page["sound"] } else { &self.page["last"] };
+        Ok(if self.scene.given["hears"].is_string() && self.page["video"]["listens"].is_null() {
+            vec![part.as_str().unwrap_or("sound").as_bytes().to_vec()]
         } else {
             Vec::new()
         })
@@ -683,6 +711,7 @@ fn begun(cards: &CardIndex, given: &Value, cut: Option<usize>) -> (Played, Windo
         told: Vec::new(),
         heard: String::new(),
         asks: Vec::new(),
+        ends: None,
     };
     let played = Played(Arc::new(Scene { given: given.clone(), seen: Mutex::new(seen) }));
     let w = opens(cards, &played, None);
@@ -940,6 +969,23 @@ fn files_differ(theirs: &BTreeMap<String, Value>, ours: &BTreeMap<String, Value>
     wrong.map(|k| format!(" file {k}\n   kotlin {:?}\n   rust   {:?}", theirs.get(k), ours.get(k))).collect()
 }
 
+/// Kotlin keeps the first 400 letters of a chapter's line as a number's proof, and in one chapter they end before the number: here they are
+/// the ones that hold it.
+fn proof_with_its_number(left: &mut Value) {
+    const KEPT: &str = "\"excerpt\":\"";
+    let Some(ledger) = left.get_mut("ai/evidence/lantern-deck.json") else { return };
+    let Some(text) = ledger.as_str().filter(|t| t.contains("wins 62% of openings (per")) else { return };
+    let at = text.find(KEPT).expect("its proof") + KEPT.len();
+    let ends = at + text[at..].find('"').expect("the proof's end");
+    if text[at..ends].contains("62%") {
+        return;
+    }
+    let held = "the colossus on until with live trade card the then harbour and single and a so next for the they the for the open ward \
+                answer stays never set hold card the turn a warden commit keeper the colossus on until with live trade card the then \
+                harbour and single Lantern Warden wins 62% of openings.\\n";
+    *ledger = [&text[..at], held, &text[ends..]].concat().into();
+}
+
 /// The scenes with everything both tests need of them.
 fn scenes() -> (CardIndex, Vec<(Value, Value)>) {
     let (given, played) = (read("courses.json"), read("played.json"));
@@ -950,7 +996,9 @@ fn scenes() -> (CardIndex, Vec<(Value, Value)>) {
         let theirs = played["scenes"].as_array().unwrap().iter().find(|p| p["name"] == s["name"]);
         let mut s = s.clone();
         s["deaf"] = given["deaf"].clone();
-        (s, theirs.unwrap_or_else(|| panic!("not played")).clone())
+        let mut theirs = theirs.unwrap_or_else(|| panic!("not played")).clone();
+        proof_with_its_number(&mut theirs["left"]);
+        (s, theirs)
     });
     (cards, pairs.collect())
 }
@@ -1415,6 +1463,51 @@ fn a_video_is_heard_where_its_captions_do_not_say_enough() {
     }
 }
 
+/// A film with no sound, or whose site keeps its sound to itself, is played for its pictures; and one of which nobody knows how long it is
+/// is not passed off as whole.
+#[test]
+fn a_film_that_cannot_be_heard_or_never_ends_is_watched_and_said_to_be_so() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    let (none, kept_back) = ("No speech was heard in the video", PICTURES_ALONE);
+    for (more, holds, lacks, noted) in [
+        (json!({ "listens": "silent" }), none, "Only the first", ""),
+        (json!({ "listens": "unheard: SecurityError" }), kept_back, none, kept_back),
+        (
+            json!({ "duration": 0.0, "stalls": 90.0 }),
+            "Only the first 1:30 was played: its player does not say",
+            none,
+            "",
+        ),
+    ] {
+        let mut given = given.clone();
+        given["hears"] = heard_words(0, 200, "spoken").into();
+        let page = format!("{}/two", text(&given, "start"));
+        given["site"][page.as_str()]["video"] = film(&more);
+        given["site"][page.as_str()]["video"]["frames"] = json!(["/9j/"]);
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let c = course(&mut w);
+        let root = w.hands.app.folder.clone().unwrap();
+        let kept = root.read(&format!("ai/{}", course::page_path(&c.id, 2))).unwrap();
+        let kept = String::from_utf8(kept).unwrap();
+        assert!(
+            kept.contains(holds) && !kept.contains(lacks) && kept.contains("kept from the video"),
+            "{more}: {kept}"
+        );
+        let chapter = c.chapter(2).unwrap();
+        assert!(chapter.watched && chapter.video_note.contains(noted), "{chapter:?}");
+        assert_eq!(chapter.video_note.is_empty(), noted.is_empty(), "{chapter:?}");
+    }
+}
+
+const NOT_HEARD: &str =
+    "Chapter 2's video was not heard, so its notes come from the page alone. Its sound could not be read.";
+const PICTURES_ALONE: &str = "Chapter 2's video was not heard, so its notes come from the page and the pictures of the video. Its sound could not be read.";
+const PART_HEARD: &str =
+    "Part of chapter 2's video was not heard, so its notes may miss something. Its sound could not be read.";
+
 /// How many times a sound with `words` in it was given to be written out.
 fn asked_of(played: &Played, words: &str) -> usize {
     played.0.seen.lock().unwrap().asks.iter().filter(|asked| asked.contains(words)).count()
@@ -1439,8 +1532,10 @@ fn a_video_whose_sound_does_not_read_is_played_once_and_said() {
         let chapter = c.chapter(2).unwrap();
         let root = w.hands.app.folder.clone().unwrap();
         let kept = String::from_utf8(root.read(&format!("ai/{}", course::page_path(&c.id, 2))).unwrap()).unwrap();
-        assert!(chapter.watched && chapter.video_note == why, "{chapter:?}: {kept}");
-        assert!(captions == json!([]) || kept.contains(why), "{kept}");
+        // Said by the app's own words, and what went wrong in the log's alone.
+        let said = if captions == json!([]) { NOT_HEARD } else { PART_HEARD };
+        assert!(chapter.watched && chapter.video_note == said && !kept.contains("FFmpeg"), "{chapter:?}: {kept}");
+        assert!(captions == json!([]) || kept.contains(said), "{kept}");
         assert_eq!(asked_of(&played, "the second's"), 2, "written out once more, and no more than that");
         assert!(captions == json!([]) || kept.contains("written"), "{kept}");
         assert_eq!(played.0.times(&page), 1, "played once");
@@ -1454,10 +1549,9 @@ fn a_fault_as_it_is_written_out_costs_no_more_than_it_must() {
     let (cards, scenes) = scenes();
     let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
     let why = "The video's sound could not be read: FFmpeg stopped answering";
-    for (hears, reads_at, times, note) in [
-        ("nothing", 2, 2, String::new()),
-        ("The first half", 9, 1, format!("What was heard ends soon after 0:01. {why}")),
-    ] {
+    for (hears, reads_at, times, note) in
+        [("nothing", 2, 2, String::new()), ("The first half", 9, 1, PART_HEARD.to_string())]
+    {
         let mut given = given.clone();
         (given["hears"], given["unread"], given["reads_at"]) = (hears.into(), why.into(), reads_at.into());
         let page = format!("{}/two", text(&given, "start"));
@@ -1471,7 +1565,7 @@ fn a_fault_as_it_is_written_out_costs_no_more_than_it_must() {
         let root = w.hands.app.folder.clone().unwrap();
         let kept = String::from_utf8(root.read(&format!("ai/{}", course::page_path(&c.id, 2))).unwrap()).unwrap();
         assert!(kept.contains(hears) && chapter.watched && chapter.video_note == note, "{chapter:?}: {kept}");
-        assert_eq!(kept.contains(why), !note.is_empty(), "{kept}");
+        assert_eq!(kept.contains(PART_HEARD), !note.is_empty(), "{kept}");
         assert_eq!((played.0.times(&page), asked_of(&played, "the second's")), (1, times));
     }
 }
@@ -2261,4 +2355,437 @@ fn every_tool_of_a_course_is_answered_by_the_study() {
     for name in names {
         assert!(answers.contains(&format!("\"{name}\" => ")), "{name}");
     }
+}
+
+/// An exam under way ends with the deck it is of, and with Ai as it is turned off: nothing more is asked, and nothing is graded.
+#[test]
+fn an_exam_ends_with_its_deck_and_with_ai() {
+    let (cards, all) = scenes();
+    let given = &all.iter().find(|(s, _)| s["sits"][0]["stop"].is_u64()).expect("an exam").0;
+    for what in ["its deck", "Ai"] {
+        let (played, mut w) = begun(&cards, given, Some(1));
+        study::goes_with_ai(&mut w.hands.app);
+        w.settled();
+        let its = course(&mut w);
+        studies(&mut w, |s, app| s.sit(app, &its, false));
+        settle(&mut w, &played, "the first position", |_| played.0.seen.lock().unwrap().reached);
+        if what == "Ai" {
+            hands::enable(&mut w.hands.app, false);
+        } else {
+            library::delete(&mut w.hands.app, "lantern-deck").expect("deleted");
+        }
+        settle(&mut w, &played, what, |w| !studies(w, |s, _| s.exam().running));
+        assert!(studies(&mut w, |s, _| s.exam_results("lantern-deck")).is_empty(), "{what}");
+    }
+}
+
+/// A course's record of this one's chapters, as it may come from another device.
+fn recorded(chapters: &Value, more: &Value) -> Value {
+    let mut of = json!({ "id": "c1", "start": "https://guides.example/ben/short", "title": "Short", "deckId": "lantern-deck",
+        "deckName": "Lanterns", "state": "STUDYING", "listed": true, "examDrawn": true, "createdAt": 1, "updatedAt": 1, "chapters": chapters });
+    of.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    json!({ "ai/courses/c1/course.json": of.to_string() })
+}
+
+/// What the course's own record names is judged as any other address is: a chapter on another site, and a replay named as one, are not opened.
+#[test]
+fn a_chapter_that_is_no_page_of_the_course_is_not_opened() {
+    let replay = format!("{REPLAY}41001-70037037");
+    let chapters = json!([
+        { "n": 1, "title": "A shop", "url": ELSEWHERE, "state": "PENDING" },
+        { "n": 2, "title": "A duel", "url": replay, "state": "PENDING" },
+        { "n": 3, "title": "Kept", "url": "https://guides.example/checkout", "state": "NOTED", "depth": 9 },
+    ]);
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = recorded(&chapters, &json!({}));
+    let (played, mut w) = begun(&cards, &given, None);
+    studies(&mut w, Studies::reopen);
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let c = course(&mut w);
+    let failed = |n| c.chapter(n).map(|ch| (ch.state, ch.error.clone())).unwrap();
+    assert!(
+        failed(1).0 == course::ChapterState::Failed && failed(1).1.contains("not one of this course's sites"),
+        "{:?}",
+        failed(1)
+    );
+    assert!(
+        failed(2).0 == course::ChapterState::Failed && failed(2).1.contains("it is read as a replay"),
+        "{:?}",
+        failed(2)
+    );
+    let log = &played.0.seen.lock().unwrap().log;
+    let away = |l: &&Value| [ELSEWHERE, &replay, "https://guides.example/checkout"].iter().any(|url| l["url"] == **url);
+    assert_eq!(log.iter().filter(away).collect::<Vec<_>>(), Vec::<&Value>::new());
+}
+
+/// A study that was going goes on by itself only with Ai on and a connection to go on over; else it waits where it was.
+#[test]
+fn a_study_does_not_go_on_without_ai() {
+    let chapters =
+        json!([{ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "state": "PENDING" }]);
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = recorded(&chapters, &json!({}));
+    for (off, alone) in [(true, false), (false, true)] {
+        let (played, mut w) = begun(&cards, &given, None);
+        w.hands.app.update_settings(|s| {
+            s.ai.enabled = !off;
+            if alone {
+                s.ai.connections.clear();
+            }
+        });
+        studies(&mut w, Studies::reopen);
+        w.settled();
+        assert!(!runs(&mut w) && played.0.seen.lock().unwrap().log.is_empty(), "off {off}, alone {alone}");
+        assert_eq!(course(&mut w).state, CourseState::Studying, "and is not put on hold for it");
+    }
+}
+
+/// A replay for the library is taken only from its own page, only when it is one, and never out of the study's hands.
+#[test]
+fn a_replay_is_added_only_as_its_own_page_sends_it() {
+    let (cards, given, _) = short(&[]);
+    let url = format!("{REPLAY}41001-70037037");
+    let sent = given["site"][url.as_str()]["sent"].clone();
+    let other = format!("{REPLAY}41003-70037111");
+    for (page, says) in [
+        (json!({ "sent": sent.clone(), "lands": other }), "That address led to another page"),
+        (json!({ "sent": "<html>Checking your browser</html>" }), "DuelingBook sent something that is not a replay."),
+        (json!({ "sent": sent }), ""),
+    ] {
+        let mut given = given.clone();
+        given["site"][url.as_str()] = page;
+        let (played, mut w) = begun(&cards, &given, None);
+        w.hands.app.with(|s: &mut ReplayShelf, app| s.add(app, &url, ""));
+        settle(&mut w, &played, "the library", |w| w.hands.app.with(|s: &mut ReplayShelf, _| s.adding().is_none()));
+        let said = w.hands.app.with(|s: &mut ReplayShelf, _| s.said.clone()).unwrap_or_default();
+        let there = ReplayShelf::entries(&w.hands.app).len();
+        assert!(said.contains(says) && there == usize::from(says.is_empty()), "{said}: {there}");
+    }
+    // Waiting for a login, and studying, the browser is the study's.
+    let (played, mut w) = begun(&cards, &given, Some(1));
+    let start = text(&given, "start").to_string();
+    assert!(studies(&mut w, |s, app| s.prepare(app, &start)).is_some());
+    settle(&mut w, &played, "the login", |w| studies(w, |s, _| s.shown().awaiting_login));
+    let refused = |w: &mut Window| studies(w, |s, app| s.receive_replay(app, &url).err()).unwrap_or_default();
+    assert!(refused(&mut w).contains("waiting for you to log in"));
+    studies(&mut w, Studies::begin);
+    settle(&mut w, &played, "the study", |_| played.0.seen.lock().unwrap().reached);
+    assert!(refused(&mut w).contains("A course is being studied"));
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !runs(w));
+}
+
+/// What a study's step on `when` was answered as it asked `calls` a round each, the course as `files` leave it.
+fn asked_in(when: &str, calls: &[Value], files: &Value) -> Vec<String> {
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = files.clone();
+    let rounds: Vec<Value> = calls.iter().map(|call| json!([call])).collect();
+    given["model"].as_array_mut().unwrap().insert(0, json!({ "when": [when], "rounds": rounds, "say": "Done." }));
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let log = played.0.seen.lock().unwrap().log.clone();
+    let asks = |l: &Value| l["did"] == "a step" && l["brief"].as_str().is_some_and(|b| b.contains(when));
+    let at = log.iter().position(asks).expect("the step");
+    let its = log[at + 1..].iter().take_while(|l| l["did"] != "a step").filter(|l| l["did"] == "answered");
+    its.map(|l| l["0"].as_str().unwrap_or_default().to_string()).collect()
+}
+
+/// A step that notes one chapter writes that one's notes alone, and never nothing in their place.
+#[test]
+fn a_step_writes_its_own_notes_and_no_empty_ones() {
+    let notes = |chapter: i32, text: &str| call("course_notes", &json!({ "chapter": chapter, "notes": text }));
+    let calls = [notes(1, " \n"), notes(2, "- Theirs (ch. 2 \u{a7}1)."), notes(1, "- Its own (ch. 1 \u{a7}1).")];
+    let said = asked_in("master chapter 1 of", &calls, &Value::Null);
+    assert!(said[0].contains("The notes are empty."), "{said:?}");
+    assert!(said[1].contains("ch. 2's notes are not this step's to write"), "{said:?}");
+    assert!(said[2].contains("Notes on chapter 1 kept"), "{said:?}");
+}
+
+/// What another deck's course holds out is no exam of this one's.
+#[test]
+fn another_decks_exam_is_not_this_ones() {
+    let free = |n: &i32| !course_reading::replay_held(&format!("{REPLAY}{n}-1"));
+    let url = format!("{REPLAY}{}-1", (51_000..52_000).find(free).unwrap());
+    let mut files = beside(&url, true);
+    let its = files["ai/courses/beside/course.json"].as_str().unwrap().replace("lantern-deck", "other-deck");
+    files["ai/courses/beside/course.json"] = its.into();
+    let (said, ..) = read_two(&json!({ "files": files }), &[call("browser_open", &json!({ "url": url }))]);
+    assert!(!said[1].contains("held out for the exam"), "{said:?}");
+}
+
+/// What the recorder still held as the video ended is heard too: the end of a chapter is where it says what to do.
+#[test]
+fn the_last_of_a_videos_sound_is_heard() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    let mut given = given.clone();
+    given["hears"] = heard_words(0, 200, "spoken").into();
+    let page = format!("{}/two", text(&given, "start"));
+    given["site"][page.as_str()]["video"] = film(&json!({}));
+    given["site"][page.as_str()]["last"] = "its last words".into();
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(asked_of(&played, "its last words"), 1);
+}
+
+/// A chapter's page read again to be kept whole takes the place of its words only while nothing rests on them: notes cite its sections by
+/// their numbers.
+#[test]
+fn a_page_kept_again_changes_no_words_that_notes_rest_on() {
+    let old = "# One\n\nThe old words.";
+    let kept = |chapter: Value| {
+        let (cards, mut given, _) = short(&[]);
+        let mut one = json!({ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "state": "NOTED", "depth": 1,
+            "kind": "TEXT", "scanned": true, "videoChecked": true, "watched": true });
+        one.as_object_mut().unwrap().extend(chapter.as_object().unwrap().clone());
+        given["files"] = recorded(&json!([one]), &json!({}));
+        let (played, mut w) = begun(&cards, &given, None);
+        let its = course(&mut w);
+        let path = format!("ai/{}", course::page_path(&its.id, 1));
+        let root = root_of(&w);
+        root.create_dir(path.rsplit_once('/').unwrap().0).expect("made");
+        root.write(&path, old.as_bytes()).expect("written");
+        // Notes that are there: with none the chapter fails, and is read again.
+        let notes = format!("ai/{}", course::notes_path(&its.id, 1));
+        root.create_dir(notes.rsplit_once('/').unwrap().0).expect("made");
+        root.write(&notes, b"- Hold it (ch. 1 \xc2\xa71).").expect("written");
+        studies(&mut w, Studies::reopen);
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let saved = course(&mut w).chapter(1).unwrap().saved;
+        (saved, String::from_utf8(root.read(&path).unwrap()).unwrap() == old)
+    };
+    assert_eq!(kept(json!({ "state": "READ", "depth": 0 })), (true, false), "nothing rests on them yet");
+    assert_eq!(kept(json!({})), (true, false), "and none that are to be taken again");
+    for (what, rests) in [
+        ("noted", json!({ "depth": 2 })),
+        ("noted in part", json!({ "notedThrough": 1 })),
+        ("being noted", json!({ "notesMark": 0 })),
+        ("a video's", json!({ "kind": "VIDEO" })),
+        ("with a video", json!({ "hasVideo": true })),
+    ] {
+        assert_eq!(kept(rests), (true, true), "{what}");
+    }
+}
+
+/// The briefs of the steps on `when`, of a study whose course is as `files` leave it and whose model is asked `rule` first.
+fn briefs(when: &str, rule: Option<Value>, files: &Value) -> (Vec<String>, Window) {
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = files.clone();
+    if let Some(rule) = rule {
+        given["model"].as_array_mut().unwrap().insert(0, rule);
+    }
+    let (played, mut w) = begun(&cards, &given, None);
+    if files.is_null() {
+        begins(&mut w, &played, text(&given, "start"));
+    } else {
+        studies(&mut w, Studies::reopen);
+    }
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let log = played.0.seen.lock().unwrap().log.clone();
+    let of = log.iter().filter(|l| l["did"] == "a step").map(|l| l["brief"].as_str().unwrap().to_string());
+    (of.filter(|b| b.contains(when)).collect(), w)
+}
+
+/// A part of the playbook or the guide cut short is taken once more, told that it was begun, and then stands: never left half made at the
+/// first cut, and never paid for a third time. Cut at its length or out of its rounds.
+#[test]
+fn a_part_cut_short_is_taken_once_more_and_no_more_than_that() {
+    let looks = json!([{ "name": "course_state", "input": {} }]);
+    for when in ["this part is the principle entries", "this part is the notes of chapters"] {
+        for rule in [
+            json!({ "when": [when], "rounds": [], "say": "Cut.", "finish": "length" }),
+            json!({ "when": [when], "rounds": vec![looks.clone(); 130], "say": "Done." }),
+        ] {
+            let (asked, mut w) = briefs(when, Some(rule), &Value::Null);
+            assert_eq!(asked.len(), 2, "{when}");
+            assert!(
+                asked[1].starts_with(&asked[0]) && asked[1].len() > asked[0].len(),
+                "told that it was begun: {}",
+                asked[1]
+            );
+            assert_eq!(course(&mut w).state, CourseState::Done);
+        }
+        let (asked, _) = briefs(when, None, &Value::Null);
+        assert_eq!(asked.len(), 1, "{when}, not cut");
+    }
+}
+
+/// A chapter of two parts, the first of them noted: the notes there stay as the second is taken, and what no part cited is asked for once
+/// more at the end.
+#[test]
+fn the_notes_of_a_first_part_stay_as_the_second_is_taken() {
+    let body = |n: usize| format!("## Part {n}\n\n{}\n\n", "ward ".repeat(1_600));
+    let page: String = (1..=3).map(body).collect();
+    let chapters = json!([{ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "state": "READ", "kind": "TEXT",
+        "saved": true, "scanned": true, "videoChecked": true, "watched": true, "notedThrough": 1, "words": 4_800 }]);
+    let notes = "- The first part's own (ch. 1 \u{a7}1).\n";
+    let mut files = recorded(&chapters, &json!({}));
+    let (page_at, notes_at) = (course::page_path("c1", 1), course::notes_path("c1", 1));
+    files[format!("ai/{page_at}")] = page.into();
+    files[format!("ai/{notes_at}")] = notes.into();
+    let of = |rule: &str, notes: &str| {
+        let add = call("course_notes", &json!({ "chapter": 1, "notes": notes, "append": true }));
+        json!({ "when": [rule], "rounds": [[add]], "say": "Done." })
+    };
+    // The parts leave the third section out, though it was asked for by name.
+    let (asked, mut w) = briefs("chapter 1 ", Some(of("master chapter 1 of", "- Another (ch. 1 \u{a7}2).")), &files);
+    let kept = String::from_utf8(root_of(&w).read(&format!("ai/{notes_at}")).unwrap()).unwrap();
+    assert!(kept.starts_with(notes) && kept.contains("- Another"), "{kept}");
+    let left: Vec<_> = asked.iter().filter(|b| b.contains("the notes on chapter 1 ")).collect();
+    assert_eq!(left.len(), 2, "as its part ends, and at the end of all: {asked:#?}");
+    assert!(left.iter().all(|b| b.contains("\u{a7}3") && !b.contains("\u{a7}1 ")), "{left:#?}");
+    assert_eq!(course(&mut w).chapter(1).unwrap().state, course::ChapterState::Noted);
+}
+
+/// A replay of which nothing was noted is no noted one.
+#[test]
+fn a_replay_with_no_notes_is_not_noted() {
+    let rule = json!({ "when": ["notes on replay 1 of"], "rounds": [], "say": "Done." });
+    let (_, mut w) = briefs("notes on replay 1 of", Some(rule), &Value::Null);
+    let its = course(&mut w);
+    let first = its.replay(1).unwrap();
+    assert!(
+        !first.exam && first.state == course::ChapterState::Failed && first.error == "No notes were written.",
+        "{first:?}"
+    );
+}
+
+/// Captions that a player loads as it plays are read again at its end, where nothing here can listen.
+#[test]
+fn captions_that_come_as_it_plays_are_kept() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    let cues = |n: usize| json!([[0.0, heard_words(0, n, "written")]]);
+    for (first, after, more) in [(80, 200, true), (80, 70, false)] {
+        let mut given = given.clone();
+        let page = format!("{}/two", text(&given, "start"));
+        given["site"][page.as_str()]["video"] = film(&json!({ "captions": cues(first), "after": cues(after) }));
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let its = course(&mut w);
+        let kept = root_of(&w).read(&format!("ai/{}", course::page_path(&its.id, 2))).unwrap();
+        let many = String::from_utf8(kept).unwrap().matches("written").count();
+        assert_eq!(many, if more { after } else { first });
+    }
+}
+
+/// The notes of the parts before stay though a step forgets to say that it adds to them: of a chapter, and of a replay.
+#[test]
+fn a_part_that_does_not_say_it_adds_takes_no_notes_away() {
+    let body = |n: usize| format!("## Part {n}\n\n{}\n\n", "ward ".repeat(1_600));
+    let page: String = (1..=2).map(body).collect();
+    let url = format!(
+        "{REPLAY}{}-1",
+        (51_000..52_000).find(|n: &i32| !course_reading::replay_held(&format!("{REPLAY}{n}-1"))).unwrap()
+    );
+    let one = json!({ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "kind": "TEXT", "saved": true, "scanned": true,
+        "videoChecked": true, "watched": true, "words": 3_200 });
+    let with = |more: Value| {
+        let mut of = one.clone();
+        of.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!([of])
+    };
+    let replay = json!({ "replays": [{ "n": 1, "url": url, "chapter": 1, "state": "READ", "games": 1, "players": "A - B", "notedThrough": 1 }] });
+    for (tool, unit, chapters, more, page_at, notes_at) in [
+        (
+            "course_notes",
+            "ch. 1",
+            with(json!({ "state": "READ", "notedThrough": 1 })),
+            json!({}),
+            course::page_path("c1", 1),
+            course::notes_path("c1", 1),
+        ),
+        (
+            "replay_notes",
+            "replay 1",
+            with(json!({ "state": "NOTED", "depth": 9 })),
+            replay,
+            course::replay_text_path("c1", 1),
+            course::replay_notes_path("c1", 1),
+        ),
+    ] {
+        let first = format!("- The first part's own ({unit} \u{a7}1).\n");
+        let mut files = recorded(&chapters, &more);
+        files[format!("ai/{page_at}")] = page.clone().into();
+        files[format!("ai/{notes_at}")] = first.clone().into();
+        let number = if tool == "course_notes" { "chapter" } else { "replay" };
+        let says = call(tool, &json!({ number: 1, "notes": format!("- Another ({unit} \u{a7}2).") }));
+        let rule = json!({ "when": [format!("{number} 1 ")], "rounds": [[says]], "say": "Done." });
+        let (asked, w) = briefs(&format!("{number} 1 "), Some(rule), &files);
+        let kept = String::from_utf8(root_of(&w).read(&format!("ai/{notes_at}")).unwrap()).unwrap();
+        assert!(kept.starts_with(&first) && kept.contains("- Another"), "{tool}: {kept}\n{asked:#?}");
+    }
+}
+
+/// A review that finds another before the person waits for the next opening, and what the study wrote is kept for it.
+#[test]
+fn a_review_that_finds_another_waiting_is_not_lost() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    let puts = |w: &mut Window, one: Option<neue_pages::study::Review>| {
+        w.hands.app.with(|host: &mut Host, _| std::mem::replace(&mut *host.talk.review.lock().unwrap(), one))
+    };
+    let mine = neue_pages::study::Review { before: vec![("ai/other.md".into(), None)], changes: Vec::new() };
+    puts(&mut w, Some(mine.clone()));
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert!(!course(&mut w).reviewed, "it was shown to nobody");
+    assert_eq!(puts(&mut w, None), Some(mine), "the other stands");
+    studies(&mut w, |s, _| s.dismiss());
+    studies(&mut w, Studies::reopen);
+    let changes = puts(&mut w, None).expect("its own, now").changes;
+    assert!(!changes.is_empty() && course(&mut w).reviewed);
+}
+
+/// Notes that cannot be read as a step adds to them are left as they are, and not taken for none.
+#[test]
+fn notes_that_do_not_read_are_not_written_over() {
+    let (cards, mut given, _) = short(&[]);
+    let chapters = json!([{ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "state": "READ", "kind": "TEXT",
+        "saved": true, "scanned": true, "videoChecked": true, "watched": true }]);
+    given["files"] = recorded(&chapters, &json!({}));
+    given["files"][format!("ai/{}", course::page_path("c1", 1))] = format!("# One\n\n{}", "ward ".repeat(60)).into();
+    let add = call("course_notes", &json!({ "chapter": 1, "notes": "- New (ch. 1 \u{a7}1).", "append": true }));
+    let rule = json!({ "when": ["master chapter 1 of"], "rounds": [[add]], "say": "Done." });
+    given["model"].as_array_mut().unwrap().insert(0, rule);
+    let (played, mut w) = begun(&cards, &given, None);
+    played.0.seen.lock().unwrap().turns = Some((1, String::new()));
+    studies(&mut w, Studies::reopen);
+    settle(&mut w, &played, "its first step", |_| played.0.seen.lock().unwrap().points >= 1);
+    // A folder stands where the file is looked for: it is there, and says nothing.
+    let (path, root) = (format!("ai/{}", course::notes_path("c1", 1)), root_of(&w));
+    let _ = root.remove_file(&path);
+    root.create_dir(&path).expect("made");
+    played.0.seen.lock().unwrap().turns = None;
+    let said = "is there but could not be read just now";
+    settle(&mut w, &played, "the refusal", |_| played.0.seen.lock().unwrap().told.iter().any(|t| t.contains(said)));
+    assert!(root.file_path(&path).unwrap().is_dir());
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !runs(w));
+}
+
+/// What a study wrote is put before the person at the next opening where the guide cannot be read as it ends: never marked as seen.
+#[test]
+fn a_review_whose_guide_does_not_read_waits() {
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = recorded(&json!([]), &json!({ "state": "DONE", "guideBefore": "" }));
+    let wrote = json!([{ "path": "guides/lantern-deck.md", "added": ["Hold the ward."], "removed": [] }]);
+    given["files"]["ai/courses/c1/wrote.json"] = wrote.to_string().into();
+    let (_played, mut w) = begun(&cards, &given, None);
+    let (root, guide) = (root_of(&w), "ai/guides/lantern-deck.md");
+    // A folder stands where the file is looked for: it is there, and says nothing.
+    root.create_dir(guide).expect("made");
+    let review = |w: &mut Window| {
+        w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().take()).map(|r| r.changes)
+    };
+    studies(&mut w, Studies::reopen);
+    assert!(review(&mut w).is_none() && !course(&mut w).reviewed, "it was shown to nobody");
+    std::fs::remove_dir(root.file_path(guide).unwrap()).unwrap();
+    root.write(guide, b"- Hold the ward.\n").expect("written");
+    studies(&mut w, Studies::reopen);
+    let changes = review(&mut w).expect("offered now");
+    assert!(changes.len() == 1 && changes[0].added == ["Hold the ward."] && course(&mut w).reviewed, "{changes:?}");
 }

@@ -2,6 +2,7 @@
 //! each with its question; on the right the one chosen, a field for each argument it declares, Run, its answer and its last
 //! runs. A study runs away from the frame's thread, its lines go to the Terminal too and its boards open as pages.
 
+use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin;
 use neue_core::world::desk::browser_tabs::Opening;
 use neue_core::world::desk::desk_model::DeskOp;
@@ -11,6 +12,7 @@ use neue_core::world::world::{EventKind, WorldEvent, YOU};
 use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -18,12 +20,15 @@ use super::World;
 use super::view::View;
 use crate::parts::{self, Writing};
 use crate::shell::{App, Drawn, Field, Menu, Row};
+use crate::webs::Webs;
 use crate::world::Worlds;
 
 /// What everything to press in Instruments starts with.
 pub(super) const STUDY: &str = "world:study:";
 const RUN: &str = "world:study:run";
 const ANSWERS: &str = "world:study:answers";
+/// What it printed, under its form.
+pub(super) const ANSWER: &str = "world:study:answer";
 /// The instruments, where the window is narrow.
 const WHICH: &str = "world:study:which";
 /// An instrument, by its name.
@@ -56,6 +61,8 @@ pub(super) struct Study {
     answer: Option<String>,
     /// Its run was asked for here, and what came of it is waited for.
     waits: bool,
+    /// Its answer has just come, and is to be seen where the form is longer than its window.
+    shows: bool,
 }
 
 impl Default for Study {
@@ -68,7 +75,7 @@ impl Study {
     /// The form as it opens, each argument at its default.
     fn of(chosen: &'static InstrumentForm) -> Self {
         let values = chosen.fields.iter().map(|f| (f.name.to_string(), f.default.to_string())).collect();
-        Study { chosen, values, problem: None, answer: None, waits: false }
+        Study { chosen, values, problem: None, answer: None, waits: false, shows: false }
     }
 
     fn value(&self, name: &str) -> &str {
@@ -121,9 +128,14 @@ fn blocked(w: &Worlds) -> Option<&'static str> {
     if w.open.is_none() { Some("Open a world first") } else { w.running().map(|_| "Something is running") }
 }
 
-/// The open deck's groups, by their names in their order.
-fn groups(app: &App) -> Vec<String> {
-    app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect()
+/// The groups of the deck that the form names, by their names in their order: of the one on the builder where it names none (B1779).
+fn groups(app: &App, deck: &str) -> Vec<String> {
+    if deck.is_empty() || app.builder.deck_id.as_deref() == Some(deck) {
+        return app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
+    }
+    let stored = app.held::<Webs>().and_then(|webs| webs.deck(deck));
+    let read = stored.map(|deck| deck_groups_codec::read(deck.extended.as_ref())).unwrap_or_default();
+    read.groups.ordered().iter().map(|g| g.name.clone()).collect()
 }
 
 /// The decks a study may be about: the open one, which is said by nothing, and the library's by their names.
@@ -201,7 +213,8 @@ impl View<'_> {
             let mut lines = vec![kit.label("The answer", false)];
             let of = kotlin::lines(out).into_iter().filter(|l| !kotlin::is_blank(l)).take(LINES);
             lines.extend(of.map(|l| kit.words(kotlin::trim(l), false, false)));
-            said.push(Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth));
+            let of = vec![Modifier::Named(ANSWER.into()), Modifier::FillMaxWidth];
+            said.push(Node::column(0, Bias::START, lines).outside(of));
         }
         let last = runs(w, study.chosen.instrument);
         if !last.is_empty() {
@@ -338,15 +351,16 @@ impl View<'_> {
         Node::stack((Bias::START, Bias::START), vec![inside]).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::HeightIn(least, most),
+            Modifier::Is(Box::new(Is::a(What::Field).called(f.label))),
             Modifier::Press(Press::field(name.clone())),
             Modifier::Named(name),
             Modifier::Padding(0, down, 0, down),
         ])
     }
 
-    /// `GroupChips`: the open deck's groups, each a word that puts its clause in; nothing while it has none.
+    /// `GroupChips`: the deck's groups, each a word that puts its clause in; nothing while it has none.
     fn group_words(&self, field: &str) -> Option<Node> {
-        let mut names = groups(self.app);
+        let mut names = groups(self.app, self.page.study.value("deck"));
         if names.is_empty() {
             return None;
         }
@@ -468,10 +482,12 @@ impl World {
         }
     }
 
-    /// A group of the open deck's put in a condition as its clause.
+    /// A group of the deck's put in a condition as its clause.
     fn add_group(&mut self, app: &App, field: &str, i: usize) {
         let Some(f) = self.study.field(field) else { return };
-        let clause = groups(app).get(i).map_or("Ungrouped<=1".to_string(), |name| format!("\"{name}\">=1"));
+        let clause = groups(app, self.study.value("deck"))
+            .get(i)
+            .map_or("Ungrouped<=1".to_string(), |name| format!("\"{name}\">=1"));
         let value = self.study.value(field);
         let had = kotlin::trim_end(value);
         let next = match f.kind {
@@ -515,13 +531,31 @@ impl World {
         if self.study.waits && w.running().is_none() {
             self.study.waits = false;
             match w.outcome.take() {
-                Some(Ok(outcome)) => self.study.answer = Some(outcome.record.out),
+                Some(Ok(outcome)) => (self.study.answer, self.study.shows) = (Some(outcome.record.out), true),
                 Some(Err(why)) => self.study.problem = Some(why),
                 None => {}
             }
             changed = true;
         }
         changed
+    }
+}
+
+impl World {
+    /// The answer that has just come scrolled into sight: all of it, or its beginning where it is longer than its window. Once, and the form is the
+    /// hand's again. Whether it moved.
+    pub(super) fn shows_answer(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        if !self.study.shows {
+            return false;
+        }
+        let Some((view, own)) = drawn.placed.whole(FORM).zip(drawn.placed.whole(ANSWER)) else { return false };
+        self.study.shows = false;
+        let Some((at, most)) = drawn.placed.scroll(FORM) else { return false };
+        let (top, past) = (own[1] - view[1], own[3] - view[3]);
+        let by = if top < 0.0 { top } else { past.max(0.0).min(top) };
+        let to = (at as f32 + by).clamp(0.0, most as f32);
+        app.scrolls.insert(FORM.into(), to);
+        to.round() as i32 != at
     }
 }
 

@@ -25,6 +25,8 @@ const MAY: &[&str] = &[
     "neue-app/tests/every_store/stands.rs",
     // What the memory guard waits for, a guide on its way up among it.
     "neue-host/tests/waits.rs",
+    // The help's pictures: what the dialog and Settings say, over a made-up repository that answers nothing. No guide goes up.
+    "neue-pages/examples/help_pictures.rs",
     "neue-core/src/site/mod.rs",
     "neue-core/src/site/git_blob.rs",
     "neue-core/src/site/site_head.rs",
@@ -127,6 +129,8 @@ fn each_way_up_and_down_is_one_press() {
         ("site::take_down(", "pages/settings/site.rs"),
         ("site.publish(app, &asking.deck)", "src/site.rs"),
         ("site.publish(app, &deck)", "src/site.rs"),
+        // The second yes, to a list that came whole from YGOPRODeck.
+        ("site.publish(app, &came.deck)", "src/site.rs"),
     ] {
         let places = asked(word);
         assert!(places.len() == 1 && places[0].ends_with(place), "{word}: {places:?}");

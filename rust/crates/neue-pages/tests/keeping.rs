@@ -1042,6 +1042,53 @@ fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
     assert_eq!(versions, ["0.3.9", "0.4.0", "0.4.1"]);
 }
 
+/// What nobody asked for is on the bar and in no one's way, and what is no longer so goes from there again.
+#[test]
+fn a_newer_version_nobody_asked_after_opens_nothing() {
+    type Answer = Result<Option<Release>, String>;
+    let mut window = desk();
+    // A window with no way to GitHub says so to who asks, and nothing to who did not.
+    updates::check(&mut window.hands.app, false);
+    assert_eq!(note(&window), "");
+    updates::check(&mut window.hands.app, true);
+    assert_eq!(note(&window), "This window has no releases to ask after");
+    window.hands.app.notes = Notes::default();
+    assert!(!updates::follow(&mut window.hands.app), "nothing came");
+
+    let answer: Arc<Mutex<Answer>> = Arc::new(Mutex::new(Ok(None)));
+    let gives = Arc::clone(&answer);
+    updates::fetched_by(&mut window.hands.app, Arc::new(move || gives.lock().expect("an answer").clone()));
+    let told = |window: &mut Window, says: Answer, asked: bool| {
+        *answer.lock().expect("an answer") = says;
+        updates::check(&mut window.hands.app, asked);
+        let until = Instant::now() + Duration::from_mins(1);
+        // It says that something came, or the window would not be drawn again.
+        while !updates::follow(&mut window.hands.app) {
+            assert!(Instant::now() < until, "it never came");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(!updates::checking(&window.hands.app));
+        window.settled();
+    };
+    told(&mut window, Ok(Some(release("0.4.1", "One line."))), false);
+    assert_eq!((window.has("shell:update"), window.hands.app.dialog_open(), note(&window).as_str()), (true, false, ""));
+    // Opened twice, it is one dialog.
+    updates::open(&mut window.hands.app);
+    updates::open(&mut window.hands.app);
+    window.settled();
+    window.click("update:later");
+    assert!(!window.hands.app.dialog_open());
+    // A failure without words has the app's own.
+    told(&mut window, Err(" ".into()), true);
+    assert_eq!(note(&window), "Update check failed: Could not reach GitHub");
+    assert!(window.has("shell:update"), "what was known stays");
+    window.hands.app.notes = Notes::default();
+    // Taken back by who published it.
+    told(&mut window, Ok(None), false);
+    assert!(!window.has("shell:update") && updates::available(&window.hands.app).is_none());
+    assert_eq!(note(&window), "");
+}
+
 /// The phone's menu opened, and run up by a finger until its last row is in sight.
 fn more(window: &mut Window) {
     window.tap("action:more");
@@ -1142,6 +1189,31 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
 }
 
+/// Claude at the desk may be installing the same version: the installer it goes back with, and the one it is about to run, are not the
+/// person's download's to take away. What is older than both is.
+#[test]
+fn a_download_leaves_what_an_update_by_claude_goes_back_with() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    let (update, bytes) = with_installer(true);
+    updates::installers_by(&mut window.hands.app, Arc::new(move |_, _, on_piece| on_piece(0, &bytes)));
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.create_dir("updates").expect("made");
+    for name in ["neue-rs-0.3.0.msi", "neue-rs-0.4.0.msi", "neue-rs-0.5.0.msi.part", "neue-rs-0.5.0.msi"] {
+        root.write(&format!("updates/{name}"), b"made up").expect("written");
+    }
+    updates::offer(&mut window.hands.app, update);
+    window.settled();
+    window.click("update:install");
+    waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+    let mut there = root.list("updates").expect("listed");
+    there.sort();
+    assert_eq!(
+        there,
+        ["neue-rs-0.4.0.msi", "neue-rs-0.5.0.msi", "neue-rs-0.5.0.msi.part", "neue-rs-preview-0.5.0.msi"]
+    );
+}
+
 /// Where the app puts the newer version over itself, it says so before it is asked to: it closes once the installer is here.
 #[test]
 fn an_update_that_goes_by_itself_says_so() {
@@ -1228,16 +1300,16 @@ fn on_a_taken_folder(folder: &std::path::Path, form: Form, size: (i32, i32), den
     window
 }
 
-/// A row that holds something this version does not know is never saved over: each start says so, before anything is changed.
+/// A row that does not read here is never saved over: each start says so, before anything is changed. One that holds something this
+/// version does not know is, with that in it still, so nothing is said of it (B1531).
 #[test]
 fn what_is_not_kept_is_said_as_the_app_opens() {
-    let newer = r#"{"aLaterBuildsKey":1}"#;
-    let opens = |rows: &[&str], used: bool| {
+    let holding = |text: &str, rows: &[&str], used: bool| {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let root = DataRoot::open_taken_at(dir.path()).expect("a made-up one");
         let library = neue_store::open(&root).expect("a database");
         for key in rows {
-            neue_store::prefs::upsert(&library, key, newer).expect("written");
+            neue_store::prefs::upsert(&library, key, text).expect("written");
         }
         drop((library, root));
         std::fs::create_dir_all(dir.path().join("backups")).expect("made");
@@ -1247,6 +1319,7 @@ fn what_is_not_kept_is_said_as_the_app_opens() {
         }
         note(&on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0))
     };
+    let opens = |rows: &[&str], used: bool| holding("[1]", rows, used);
     let rest = "hold something this version cannot read, as a newer Neue writes it. They are left as they are, and what you change in \
                 them is not kept once Neue closes.";
     assert_eq!(opens(&["neue.prep"], true), format!("Your events and games {rest}"));
@@ -1254,6 +1327,7 @@ fn what_is_not_kept_is_said_as_the_app_opens() {
     assert!(all.starts_with("This is the new Neue. "), "{all}");
     assert!(all.ends_with(&format!(" Your settings, webs and events and games {rest}")), "{all}");
     assert_eq!(opens(&[], true), "");
+    assert_eq!(holding(r#"{"aLaterBuildsKey":1}"#, &["neue.ui", "neue.webs", "neue.prep"], true), "");
 }
 
 /// A deck's groups that do not read are said this once, so the first start's own words stand beside them, and a crash's with its
@@ -1337,8 +1411,14 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
 
         let mut window = on_a_taken_folder(dir.path(), form, size, density);
         let words = note(&window);
-        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Data & offline \u{203a} Backups & restore.";
-        assert_eq!(words, unread);
+        let new = "This is the new Neue. Your 2 decks are here. Everything as it was is kept too, in Settings \u{203a} Data & offline \u{203a} Backups & restore.";
+        let unread = "One file could not be read and was left as it is, in duel.";
+        assert_eq!(words, format!("{new} {unread}"));
+        // The note of a crash at the same start stands beside it with its press, and takes the place of nothing (B1644).
+        let crash = Note::new("It closed after an error.").with("Copy report", |_| ()).lasting(20_000).staying();
+        window.hands.app.notes.beside(crash);
+        assert_eq!(note(&window), format!("{new} {unread} It closed after an error."));
+        assert!(window.hands.app.notes.said().is_some_and(Note::acts));
 
         neue_store::decks::save(
             window.hands.app.library.as_deref().expect("it"),
@@ -1547,13 +1627,13 @@ fn a_pool_that_has_not_come_yet_says_so() {
     let empty = || neue_core::search::card_index::CardIndex::build(Vec::new());
     window.hands.app.builder.renew_pool(empty());
     window.settled();
-    assert!(window.says("No card pool yet"), "{:?}", window.said());
+    assert!(window.says("No cards yet"), "{:?}", window.said());
     window.hands.app.syncing = true;
     window.settled();
-    assert!(window.says("Fetching the card pool") && !window.says("No card pool yet"), "{:?}", window.said());
+    assert!(window.says("Fetching the cards") && !window.says("No cards yet"), "{:?}", window.said());
     window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
     window.settled();
-    assert!(!window.says("Fetching the card pool") && window.mentions("Search 60 cards"), "{:?}", window.said());
+    assert!(!window.says("Fetching the cards") && window.mentions("Search 60 cards"), "{:?}", window.said());
 }
 
 /// B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back.

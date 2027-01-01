@@ -36,7 +36,8 @@ pub struct Asked {
 /// `Rust.heard(number, kind, value, words)`, read; none for a kind there is not.
 pub fn told(kind: i32, value: f32, words: String) -> Option<Told> {
     Some(match kind {
-        0 => Told::Listens,
+        // Anything but a plain yes is the ordinary one, of which the page says more.
+        0 => Told::Listens { own: value > 0.5 },
         1 => Told::Refused,
         2 => Told::Decibels(value),
         3 => Told::Partial(words),
@@ -155,7 +156,7 @@ mod tests {
         let words = || "some".to_string();
         let all: Vec<_> = (0..8).map(|kind| told(kind, 7.0, words())).collect();
         let expected = [
-            Told::Listens,
+            Told::Listens { own: true },
             Told::Refused,
             Told::Decibels(7.0),
             Told::Partial(words()),
@@ -165,6 +166,8 @@ mod tests {
             Told::Read,
         ];
         assert_eq!(all, expected.map(Some));
+        // Where Java does not say that it is the device's own, it is not.
+        assert_eq!(told(0, 0.0, String::new()), Some(Told::Listens { own: false }));
         assert_eq!((told(8, 0.0, words()), told(-1, 0.0, words())), (None, None));
     }
 

@@ -73,6 +73,7 @@ fn opened() -> (Table, Door) {
     let (mut t, door) = page();
     t.window.keep("mine", "Mine", &(0..40).collect::<Vec<usize>>(), None);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     assert!(t.window.says("The Lounge") && !t.window.says("Shuffle and draw"), "{:?}", t.window.said());
     t.click("loungedesk:open");
@@ -113,6 +114,11 @@ fn dealt() -> (Table, Door, Friend, Friend) {
     mira.says(&LoungeWire::Ready(Ready { deck }));
     tick(&mut t);
     (t, door, mira, kim)
+}
+
+/// Whether anything said has these words in it.
+fn part(t: &Table, words: &str) -> bool {
+    t.window.said().iter().any(|said| said.contains(words))
 }
 
 fn roll(t: &mut Table, mira: &Friend) {
@@ -370,6 +376,50 @@ fn a_combo_under_way_is_not_played_on_at_a_table_of_others() {
     assert_eq!(t.state().seats[0].lp, life);
 }
 
+/// At the desk the lobby is a window of its own: a duel that is over has the press that opens it, and what was said of its end is not at the
+/// top of the next one's log.
+#[test]
+fn a_duel_that_is_over_leads_to_the_lobby_and_leaves_nothing_in_the_next() {
+    let (mut t, _door, mira, _kim) = dealt();
+    roll(&mut t, &mira);
+    let slip = "The game is over. If that was a slip";
+    assert!(!part(&t, slip) && !t.window.has("duel:over:lobby"));
+    let gives = DuelAction::Concede(neue_core::duel::action::Concede { seat: 0 });
+    t.duels(|d, app| assert!(d.do_one(app, gives)));
+    tick(&mut t);
+    let logged = |t: &mut Table| {
+        t.window.hands.lay_out();
+        part(t, slip)
+    };
+    assert!(logged(&mut t) && t.window.says("End it in the lobby to play again."), "{:?}", t.window.said());
+    t.click("duel:over:lobby");
+    t.click("lounge:end");
+    tick(&mut t);
+    let deck = client(&t).decks[0].id.clone();
+    t.window.hands.app.with(|client: &mut Client, _| client.ask(LoungeWire::Ready(Ready { deck })));
+    mira.deck(&monsters(&t));
+    tick(&mut t);
+    let deck =
+        mira.told().0.into_iter().rev().find_map(|w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
+    mira.says(&LoungeWire::Ready(Ready { deck: deck.unwrap() }));
+    tick(&mut t);
+    assert!(t.state().opening.is_some() && !logged(&mut t), "another is dealt");
+}
+
+/// A friend brings a deck on a page of theirs; at the desk it is done above the lobby.
+#[test]
+fn whoever_has_no_deck_here_is_told_where_this_page_brings_one() {
+    let (mut t, _door) = opened();
+    t.window.hands.app.with(|client: &mut Client, _| {
+        client.ask(LoungeWire::Create(Create { name: "Locals".into() }));
+        client.ask(LoungeWire::Sit(Sit { seat: 0, room: None }));
+    });
+    tick(&mut t);
+    t.window.hands.lay_out();
+    assert!(client(&t).decks.is_empty());
+    assert!(t.window.says("No decks here yet: bring one under Bring a deck."), "{:?}", t.window.said());
+}
+
 #[test]
 fn closing_says_goodbye_and_keeps_the_duel() {
     let (mut t, door, mira, _kim) = dealt();
@@ -446,6 +496,7 @@ fn its_dialog_does_not_open_it_without_a_passcode() {
     let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
     center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     let open = t.window.hands.page.presses().into_iter().find(|(press, _)| press.name == "loungedesk:open").unwrap().0;
     assert!(open.off && open.reason.as_deref() == Some("Set a passcode first"));
@@ -730,6 +781,7 @@ fn the_door_hands_out_the_cards_the_app_has_now_and_the_window_knows_its_decks()
     assert_eq!(client(&t).decks.len(), 1);
     t.click("loungedesk:close");
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
     tick(&mut t);
@@ -744,6 +796,7 @@ fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
     secrets.put(PASSCODE, "made-up").unwrap();
     center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
     assert_eq!(center(&t).tunnel.as_deref(), Some("No tunnel token yet: friends can only come in on this network"));
@@ -775,6 +828,7 @@ fn the_host_sends_a_friend_away_and_never_themselves() {
     t.click("loungedesk:close");
     if t.window.hands.page.press_at("loungedesk:open").is_none() {
         t.click("duel:bar:new");
+        t.click("duel:setup:who:3");
         t.click("duel:setup:where:3");
     }
     t.click("loungedesk:open");
@@ -793,6 +847,7 @@ fn the_decks_to_bring_are_in_the_order_they_were_last_changed() {
         neue_store::decks::put(library, &deck).unwrap();
     }
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
     t.click("loungedesk:bring");
@@ -816,7 +871,7 @@ fn ai_is_let_into_a_room_and_sat_across_from_the_person() {
     t.click("lounge:hard:2");
     assert_eq!(client(&t).room().unwrap().ai_strength, "max");
     t.click("lounge:ai-sits:1");
-    assert!(part(&t, "The deck Ai plays") && part(&t, "No decks here yet: bring one in Your decks, and Ai"));
+    assert!(part(&t, "The deck Ai plays") && part(&t, "No decks here yet: bring one under Bring a deck, and Ai"));
     t.click("loungedesk:bring");
     t.click("lounge:ai-plays:0");
     assert!(client(&t).room().unwrap().seats[1].ai, "{:?}", client(&t).problem);
@@ -992,6 +1047,7 @@ fn an_evening_from_table_to_table_shows_no_card_that_was_not_shown() {
     mira.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
     tick(&mut t);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     hides(&t, "the Lounge opened over the table");
     t.click("lounge:go:0");
@@ -1045,7 +1101,7 @@ fn a_guest_is_let_go_of_from_the_settings() {
     t.window.click("settings:lounge:guests:all");
     assert!(t.window.says("Friend 0"), "{:?}", t.window.said());
     t.window.click("settings:lounge:guest:0");
-    assert!(t.window.mentions("Let go of Friend 9 and one deck here? It cannot be undone."));
+    assert!(t.window.mentions("Remove Friend 9 and one deck here? It cannot be undone."));
     t.window.click("settings:lounge:guests:no");
     assert!(t.window.says("Friend 9") && !t.window.mentions("cannot be undone"));
     t.window.click("settings:lounge:guest:0");

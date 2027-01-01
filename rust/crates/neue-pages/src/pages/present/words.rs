@@ -7,8 +7,9 @@ use neue_core::present::present_codec::geometry;
 use neue_core::present::present_model::{Element, Presentation};
 use neue_core::present::stage::webcam_layout::Box;
 use neue_core::present::themes;
-use neue_kit::text::Raster;
+use neue_kit::text::{Caret, Raster};
 
+use super::canvas;
 use crate::letters;
 use crate::present::actions;
 use crate::present::holder::Presentations;
@@ -70,6 +71,20 @@ impl Words {
     /// What they say.
     pub(super) fn said(&self) -> &str {
         &self.said
+    }
+
+    /// What a reader knows them by, what they say, and where the caret is in that, in bytes.
+    pub(super) fn told(&self) -> (String, String, Caret) {
+        let byte = |unit: usize| {
+            let mut units = 0;
+            let letter = self.said.char_indices().find(|(_, c)| {
+                units += c.len_utf16();
+                units > unit
+            });
+            letter.map_or(self.said.len(), |(at, _)| at)
+        };
+        let caret = Caret { at: byte(self.at), from: byte(self.from) };
+        (format!("{}{}", canvas::ITEM, self.id), self.said.clone(), caret)
     }
 
     /// Reads them again.

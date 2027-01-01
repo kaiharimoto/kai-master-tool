@@ -16,8 +16,10 @@ use super::hands::{set_open, set_up};
 use super::notice;
 use super::state::{AiState, Ends};
 use super::voice::Voice;
+use crate::chessy::stage;
+use crate::pages::duel::duels::Duels;
 use crate::shell::{App, Field, Held};
-use crate::sound::{Deaf, Downloading, Listening, Reading, Sound};
+use crate::sound::{Deaf, Downloading, Listening, ORDINARY, Ordinary, Reading, Sound};
 
 /// `Hints.prompt`'s room, and `Spoken.of`'s, in UTF-16 units.
 const HINTS: usize = 700;
@@ -116,6 +118,8 @@ struct Coming {
 pub(crate) struct Hearing {
     speaking: Option<Speaking>,
     mouth: Mouth,
+    /// A reader is told of it once a conversation.
+    ordinary: Ordinary,
     level: f32,
     talk: bool,
     reading: Option<Reading>,
@@ -144,6 +148,11 @@ impl Hearing {
     /// The microphone is open.
     pub fn hears(&self) -> bool {
         self.mouth == Mouth::Open
+    }
+
+    /// It is open to the system's ordinary recogniser, which may send what is said to its maker ([`ORDINARY`]).
+    pub fn goes_out(&self) -> bool {
+        self.hears() && self.ordinary.listens
     }
 
     /// What was said is being written out.
@@ -188,6 +197,32 @@ pub fn stand(app: &mut App, listening: bool, level: f32, talk: bool, aloud: bool
 /// What the memory guard waits for: the microphone, talk mode, an answer read aloud, and the speech model on its way.
 pub fn microphone(app: &App) -> bool {
     app.held::<Hearing>().is_some_and(|h| h.mouth != Mouth::Shut)
+}
+
+/// Whether something of the window's own stands over what the page shows: a dialog, a menu, the palette, the card opened large, zen, or
+/// Chessy. What a box says is then said by the window.
+pub(crate) fn behind(app: &App) -> bool {
+    app.overlaid() || app.desk.viewing.is_some() || app.zen.stands() || stage::covers(app)
+}
+
+/// Whether the table's box says that the system's ordinary recogniser listens.
+pub(crate) fn table_says(app: &App, duels: &Duels) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
+    duels.voice.goes_out() && !behind(app) && !app.under_ai()
+}
+
+/// What the window says where no box in sight does: the system's ordinary recogniser listens, for Ai or for the table. `bare`, the page has
+/// the whole window and no panel stands by it.
+pub(crate) fn unsaid(app: &App, bare: bool) -> Option<&'static str> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
+    let ai =
+        app.held::<Hearing>().is_some_and(Hearing::goes_out) && (bare || behind(app) || !super::panel::has_box(app));
+    let of = |duels: &Duels| duels.voice.goes_out() && (duels.spot.open.is_none() || !table_says(app, duels));
+    (ai || app.held::<Duels>().is_some_and(of)).then_some(ORDINARY)
 }
 
 /// See [`microphone`].
@@ -293,7 +328,9 @@ fn listen(app: &mut App, sends: bool) {
         Ok(listening) => app.with(|h: &mut Hearing, app| {
             let words = app.with(|ai: &mut AiState, _| HeardWords::over(ai.draft.text()));
             h.speaking = Some(Speaking { listening, sends, words });
-            (h.mouth, h.level) = (Mouth::Open, 0.0);
+            (h.mouth, h.level, h.ordinary.listens) = (Mouth::Open, 0.0, false);
+            // Talk mode listens at every turn, and a reader hears of it at the first.
+            h.ordinary.told &= sends;
         }),
         Err(Deaf::NoMicrophone) => deaf(app, "No microphone could be found"),
         Err(Deaf::Taken(_)) => deaf(app, "A seminar is recording: the microphone is its until it stops"),
@@ -323,7 +360,7 @@ pub(super) fn toggle_talk(app: &mut App) {
         ai.notice =
             (!speaks).then(|| "This computer has no voice to speak with, so replies stay on screen.".to_string());
         // What was answered before it began is not read.
-        app.with(|h: &mut Hearing, _| (h.talk, h.ends) = (true, ai.ends));
+        app.with(|h: &mut Hearing, _| (h.talk, h.ends, h.ordinary.told) = (true, ai.ends, false));
     });
     listen(app, true);
 }
@@ -444,6 +481,11 @@ fn heard(app: &mut App) -> bool {
             break;
         };
         match heard {
+            Heard::Ordinary => {
+                if app.with(|h: &mut Hearing, _| h.ordinary.begins()) {
+                    app.says(ORDINARY);
+                }
+            }
             Heard::Level(level) => app.with(|h: &mut Hearing, _| h.level = level),
             Heard::Transcribing => app.with(|h: &mut Hearing, _| h.mouth = Mouth::Writing),
             Heard::Partial(words) => {

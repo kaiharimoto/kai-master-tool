@@ -27,6 +27,8 @@ use neue_net::live::Stop;
 use crate::awake::BEAT;
 use crate::traces::Clock;
 
+use super::handing::Handing;
+
 /// What a crew asks of whoever hosts it.
 pub trait Works: Send + Sync {
     /// A task's work, on a thread of its own, to its end.
@@ -78,6 +80,8 @@ struct Held {
     looked: (i64, Instant),
     /// The board's changes the others were told of.
     rung: u64,
+    /// What each of the crew was handed of the reports and messages for it.
+    handing: BTreeMap<String, Handing>,
 }
 
 impl std::fmt::Debug for Crew {
@@ -128,6 +132,7 @@ impl Crew {
             timed: false,
             looked: (now, Instant::now()),
             rung: 0,
+            handing: BTreeMap::new(),
         };
         let crew = Self(Arc::new(Inner { clock, works, board, ring, held: Mutex::new(held), bell: Condvar::new() }));
         crew.with(|_, _| ());
@@ -475,12 +480,18 @@ impl Crew {
     /// The notes to `task` from `sender` that it has not read.
     #[must_use]
     pub fn unread_from(&self, task: &str, sender: &str) -> usize {
-        self.held().engine.unread_from(task, sender)
+        let held = self.held();
+        held.engine.unread_from(task, sender) + held.handing.get(task).map_or(0, |all| all.left_from(sender))
     }
 
     /// `inbox(task)`: its messages not yet read, marked read.
     pub fn inbox(&self, task: &str) -> Vec<CrewEntry> {
         self.with(|engine, _| engine.inbox(task))
+    }
+
+    /// What `task` was handed of the reports and messages for it, looked at or added to.
+    pub(super) fn handing<R>(&self, task: &str, what: impl FnOnce(&mut Handing) -> R) -> R {
+        what(self.held().handing.entry(task.to_string()).or_default())
     }
 
     /// `waiting(task, question)`: it waits on the person in the Questions tray.
@@ -653,7 +664,8 @@ impl Task {
     /// `unread()`: how many of its messages it has not read.
     #[must_use]
     pub fn unread(&self) -> usize {
-        self.crew.held().engine.unread(self.id())
+        let held = self.crew.held();
+        held.engine.unread(self.id()) + held.handing.get(self.id()).map_or(0, Handing::left)
     }
 
     /// `inbox()`: them, marked read.

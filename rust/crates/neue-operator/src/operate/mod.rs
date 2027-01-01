@@ -32,7 +32,7 @@ use crate::center::{Center, held};
 use crate::desk::Desk;
 use crate::keys::Keys;
 use crate::window::Late;
-use crate::words::take;
+use crate::words::{NOTE, quote, take};
 
 mod campaign;
 mod crew;
@@ -191,6 +191,9 @@ impl Center {
     }
 
     fn once(&self, name: &str, input: &Object) -> Operated {
+        if name == names::CREW {
+            crew::names_one(input)?;
+        }
         let reach = operator_lock::reach_of(name, input);
         if operator_lock::acts(reach) {
             // The lock, with whatever holds it handed over: a client that has no desk_inbox is never held without end.
@@ -207,7 +210,12 @@ impl Center {
         if operator_lock::acts(reach) || name == names::NOTE {
             // Kotlin writes a call down once it has ended: one that brings the app down is in neither log.
             // What it was asked with is in the operator's own log: this one may be sent to somebody, and names no deck.
-            let what = ["op", "tool", "action"].into_iter().find_map(|key| trimmed(input, key));
+            let key = match name {
+                names::ACTION => "action",
+                names::AI_TOOL => "tool",
+                _ => "op",
+            };
+            let what = trimmed(input, key);
             // The app's own words for these are single words, so nothing else a call held there is written.
             let plain = |what: &&str| what.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && what.len() <= 40;
             let what = what.filter(plain).map(|what| format!(" ({what})")).unwrap_or_default();
@@ -400,6 +408,11 @@ fn late(late: Late) -> String {
     .to_string()
 }
 
+/// What the app says in the window, which may name a deck or a page.
+fn says(note: &str) -> String {
+    format!("{SAYS}{}", quote(note, NOTE))
+}
+
 /// The palette's groups none of whose commands asks a model.
 const ASKS_NOBODY: [&str; 4] = ["App", "Cards", "Deck", "Seminar"];
 
@@ -409,16 +422,16 @@ fn run_command(host: &mut Host, words: &str) -> Operated {
         return Err(DISMISS_FIRST.to_string());
     }
     let label = host.command(words, |app, row| match row.action {
-        _ if row.kais.is_some() => row.kais.map(|why| format!("\u{201c}{}\u{201d} is not run here. {why}", row.label)),
+        _ if row.kais.is_some() => row.kais.map(|why| format!("{} is not run here. {why}", quote(&row.label, NOTE))),
         // Run by its name, an action meets the lock and the law that hold it.
         Some(action) => {
-            Some(format!("\u{201c}{}\u{201d} is the action {}: run it by that name.", row.label, action.name()))
+            Some(format!("{} is the action {}: run it by that name.", quote(&row.label, NOTE), action.name()))
         }
         None if ASKS_NOBODY.contains(&row.group.as_str()) => None,
         None => shell_refusal(&app.settings().ai, &row.label, &[]),
     })?;
-    let says = host.app.notes.said().map(|note| format!(" The app says: {}", note.words())).unwrap_or_default();
-    Ok(format!("Ran \u{201c}{label}\u{201d}.{says}"))
+    let says = host.app.notes.said().map(|note| says(note.words())).unwrap_or_default();
+    Ok(format!("Ran {}.{says}", quote(&label, NOTE)))
 }
 
 /// `runAction(target, name)`: in the window it is asked of, and whatever it changes of the settings held to the 30-day law. Every action
@@ -463,6 +476,9 @@ fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     }
     // The builder's undo or redo, read against what the person decided of the deck; the other two pages' are their own.
     let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
+    if steps && let Some(why) = tools::steps_nothing(host.app.page()) {
+        return Err(format!("{} {why}", action.name()));
+    }
     if steps
         && !matches!(host.app.page(), PageId::Present | PageId::Duel)
         && let Some(why) = tools::steps_refused(&host.app, law, action == DeskAction::Redo, 1)
@@ -482,7 +498,7 @@ fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     } else {
         host.act(action).ok_or("No window is open, so nothing was done.")?;
     }
-    let says = host.app.notes.said().map(|note| format!("{SAYS}{}", note.words())).unwrap_or_default();
+    let says = host.app.notes.said().map(|note| says(note.words())).unwrap_or_default();
     Ok(format!("Ran {}.{says}", action.name()))
 }
 

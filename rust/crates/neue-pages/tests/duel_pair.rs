@@ -93,9 +93,17 @@ fn does(t: &mut Table, o: &Value) -> bool {
         there
     };
     match text("do").as_str() {
-        "host" => press(t, "duel:bar:new") && press(t, "duel:setup:where:1") && press(t, "duel:setup:open"),
+        "host" => {
+            press(t, "duel:bar:new")
+                && press(t, "duel:setup:who:3")
+                && press(t, "duel:setup:where:1")
+                && press(t, "duel:setup:open")
+        }
         "join" => {
-            let typed = press(t, "duel:bar:new") && press(t, "duel:setup:where:2") && press(t, "duel:setup:code");
+            let typed = press(t, "duel:bar:new")
+                && press(t, "duel:setup:who:3")
+                && press(t, "duel:setup:where:2")
+                && press(t, "duel:setup:code");
             t.window.hands.typed(&text("code"));
             typed && press(t, "duel:setup:join")
         }

@@ -22,6 +22,9 @@ use neue_operator::files::Files;
 use neue_operator::keys::{Keys, WITHHELD};
 use neue_operator::tools::served;
 
+#[path = "../../../shipped.rs"]
+mod sources_own;
+
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
 }
@@ -34,7 +37,10 @@ fn shipped() -> Vec<(String, String)> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && path.file_name().is_some_and(|n| n != "tests.rs")
+                && !path.to_string_lossy().ends_with("_tests.rs")
+            {
                 out.push(path);
             }
         }
@@ -53,7 +59,7 @@ fn shipped() -> Vec<(String, String)> {
     let read = |path: PathBuf| {
         let name = path.strip_prefix(crates()).expect("inside").to_string_lossy().replace('\\', "/");
         let text = fs::read_to_string(&path).expect("a source");
-        let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        let text = sources_own::own(&text);
         let code: Vec<&str> = text.lines().filter(|l| !l.trim_start_matches(' ').starts_with("//")).collect();
         (name, code.join("\n"))
     };
@@ -80,8 +86,8 @@ fn its_tools_are_not_ais() {
     assert!(names::served().iter().all(|t| !ai.contains(&t.name.as_str())), "an operator tool is one of Ai's");
     assert!(names::all().iter().all(|t| t.read_only && !t.destructive), "the read side only reads");
     assert!(
-        names::operate().iter().all(|t| t.destructive && !t.read_only),
-        "every operate tool says it changes things"
+        names::operate().iter().all(|t| t.destructive != (t.name == names::NOTE) && !t.read_only),
+        "every operate tool says it changes things, but a note, which changes nothing"
     );
     // Those of this version, in Kotlin's order, each as Kotlin says it.
     let acts = served().into_iter().filter(|t| !t.read_only).collect::<Vec<_>>();
@@ -465,7 +471,7 @@ fn a_part_of_a_kept_value_is_withheld_too() {
             let lines: Vec<String> = entries.iter().map(|e| crew_log::line(e).expect("a line") + "\n").collect();
             desk.write("ai/crews/c1/log-1000.jsonl", lines.concat());
             let crew = asked(names::RUNS, r#"{"id":"c1"}"#);
-            assert!(crew.contains("brief: xxx"), "{crew}");
+            assert!(crew.contains("brief: \u{201c}xxx"), "{crew}");
             clean(&crew);
             for (tool, input) in [
                 (names::RUNS, "{}"),

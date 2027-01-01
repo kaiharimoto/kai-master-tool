@@ -203,7 +203,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(path, rule, b)) {",
+        from: "if !bytes.as_deref().map_or(Ok(true), read)? {",
         to: "if false {",
         what: "what does not read is written over what does",
     },

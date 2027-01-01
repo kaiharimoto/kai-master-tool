@@ -33,11 +33,13 @@ use neue_core::ai::crew::crew_clearing::EndedCrew;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{BOOK, CrewWrite};
 use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::goal::manager::{self, GoalRun, Turn};
 use neue_core::ai::goal::record::{CLAUDE, PERSON, Piece};
+use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::remote::remote_feed::Ask;
 use neue_core::ai::remote::remote_messages::Decide;
@@ -200,13 +202,7 @@ impl App for Window {
     }
 
     fn report(&self, conversation: &str, words: &str, now: i64) {
-        let (talks, conversation, words) = (self.talks.clone(), conversation.to_string(), words.to_string());
-        self.wishes.make(Wish::Does(Box::new(move |app| {
-            let there = app.with(|ai: &mut AiState, app| ai.takes_report(app, &conversation, &words, now));
-            if !there && let Some(run) = talks.stored(&conversation) {
-                talks.save(&schedules::reported(&run, &words, now));
-            }
-        })));
+        puts_in(&self.wishes, self.talks.clone(), (conversation.to_string(), words.to_string(), now), AGAIN);
     }
 
     fn saved(&self) {
@@ -621,6 +617,43 @@ impl Runs {
     }
 }
 
+/// How often a scheduled run's report is put in once more where its conversation does not read, and how long after.
+const AGAIN: u32 = 5;
+const A_MOMENT: Duration = Duration::from_secs(1);
+
+/// A scheduled run's report put into its conversation on the window's thread, `again` more times where that does not read: another program may hold
+/// the file. Then it is said where the report stands, for it is lost to nobody.
+fn puts_in(wishes: &Wishes, talks: Talks, (conversation, words, now): (String, String, i64), again: u32) {
+    let next = wishes.clone();
+    wishes.make(Wish::Does(Box::new(move |app| {
+        if app.with(|ai: &mut AiState, app| ai.takes_report(app, &conversation, &words, now)) {
+            return;
+        }
+        if let Some(run) = talks.stored(&conversation) {
+            return talks.save(&schedules::reported(&run, &words, now));
+        }
+        // One that the person deleted wants no report.
+        if !talks.unread(&conversation) {
+            return;
+        }
+        if again > 0 {
+            return away("neue-report-again", move || {
+                thread::sleep(A_MOMENT);
+                puts_in(&next, talks, (conversation, words, now), again - 1);
+            });
+        }
+        // Its id has the schedule's in it, and its crew goes by the same.
+        let place = format!("ai/{}/{}", crew_log::FOLDER, ai_memory::safe_id(&conversation));
+        event(&format!("schedules: the report of {conversation} was not put in, for its conversation does not read; it is in {place}"));
+        // With Ai turned off meanwhile nothing speaks of it: the log has it.
+        if app.settings().ai.enabled {
+            app.note(format!(
+                "A scheduled run ended, and its report could not be put into its conversation, whose file does not read. The report is in {place}, in the app's folder."
+            ));
+        }
+    })));
+}
+
 /// `does` on a thread of its own, that nobody waits for.
 pub fn away(name: &str, does: impl FnOnce() + Send + 'static) {
     if let Err(why) = thread::Builder::new().name(name.to_string()).spawn(does) {
@@ -729,6 +762,10 @@ impl page::Engine for Runs {
         self.crews.reviews().outside_waits()
     }
 
+    fn proved(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.crews.reviews().proved()
+    }
+
     fn knows(&self, conversation: &str) -> bool {
         self.crews.reviews().is_known(conversation)
     }
@@ -747,6 +784,10 @@ impl page::Engine for Runs {
 
     fn taken_back(&self, resource: &str) -> Option<Vec<String>> {
         self.crews.reviews().taken_back(resource)
+    }
+
+    fn waits_for_later(&self, conversation: &str, n: i32) -> bool {
+        self.crews.reviews().waits_for_later(conversation, n)
     }
 
     fn review(&self, conversation: &str) -> Option<Vec<CrewWrite>> {
@@ -770,7 +811,7 @@ impl page::Engine for Runs {
     }
 
     fn keep(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.crews.reviews().keep(conversation, n, "")?;
+        self.crews.reviews().keep_pressed(conversation, n)?;
         self.window.beat.changed();
         Ok(())
     }

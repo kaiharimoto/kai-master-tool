@@ -85,7 +85,7 @@ pub(super) fn body(
         return Node::space();
     }
     if present.library.is_empty() {
-        let line = "Start with your saved groups, card counts and guide. Or import an assistant outline (.json or .zip) or \
+        let line = "Start with your saved groups, card counts and guide. Or import an outline (.json or .zip) or \
                     an editable travel copy (.neuepresent).";
         let does = vec![makes(kit, "New deck profile", NEW, true), makes(kit, "Import", IMPORT, false)];
         let does = kit.across(0, does).outside(vec![kit.flush_start()]);
@@ -242,6 +242,7 @@ fn delete(app: &mut App, p: &Arc<Presentation>) {
         does: "Delete it",
         deed: Box::new(move |app: &mut App| {
             app.with(|present: &mut Presentations, _| present.delete(&id));
+            crate::drafts::forget(app, &id);
             app.with(|takes: &mut Takes, app| takes.delete_all(app, &id));
         }),
     });

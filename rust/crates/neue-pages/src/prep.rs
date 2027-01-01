@@ -15,6 +15,7 @@ use neue_core::duel::coach::misplay_drills::{self, Item};
 use neue_core::duel::coach::review;
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::record::duel_results;
+use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
@@ -23,13 +24,15 @@ use neue_core::prep::drill::{self, Score};
 use neue_core::prep::event_odds::{self, Reading};
 use neue_core::prep::ledger_record::Record;
 use neue_core::prep::matchup_ledger;
+use neue_core::prep::next_round::{self, NextRound};
 use neue_core::prep::opponent_match::{self, Folded, Opponent};
 use neue_core::prep::prep_plan;
 use neue_core::prep::test_stats::{Prior, Rate, match_against};
 use neue_core::siding::deck_siding;
 use neue_core::stored::generated::{DeckWeb, DrillStat, PrepDoc, PrepEvent, PrepProfile, TestGame};
 use neue_core::world::match_math::{self, FieldDraws};
-use neue_store::decks::StoredDeck;
+use neue_profile::DataRoot;
+use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::shelf::{Answer, Asked};
 
@@ -71,6 +74,8 @@ impl Tab {
 
 /// `ALL_VERSIONS`: the version filter's word for none.
 pub const ALL_VERSIONS: &str = "*";
+/// What an event is called until it is given its name.
+pub const NEW_EVENT: &str = "New event";
 /// `EventOdds.read`'s draws.
 const DRAWS: i32 = 4_000;
 
@@ -176,6 +181,24 @@ impl<K, V> Default for Memo<K, V> {
     }
 }
 
+/// Whether `typed` is the deck called `name`: a phone's keyboard puts a space after a word it finishes, and no capital letter is asked for.
+pub(crate) fn called(name: &str, typed: &str) -> bool {
+    kotlin::equals_ignore_case(kotlin::trim(name), kotlin::trim(typed))
+}
+
+/// How far a small file is from what the window has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Owed {
+    /// It says the same.
+    No,
+    /// It does not, and the window was not told.
+    New,
+    /// The window was told, and writes it in a moment.
+    Told,
+    /// The disk refused it: tried again with the next thing written.
+    Refused,
+}
+
 /// The document, and what is worked out from it.
 #[allow(clippy::struct_excessive_bools)] // Each a fact of the document or the page, read alone.
 pub struct Prep {
@@ -191,6 +214,10 @@ pub struct Prep {
     told: bool,
     /// Who the next round is against, and the event it is of: kept while a siding plan is looked up.
     against: (String, String),
+    /// Who that is while the same words are lent to a round being mended; none while they are not.
+    waits: Option<String>,
+    /// Whether [`next_round::PATH`] is still to say so.
+    round: Owed,
     /// The page's tab, kept while another page is looked at.
     pub tab: Tab,
     /// The Drills tab shows the drills from one's own mistakes rather than the siding plans.
@@ -223,6 +250,8 @@ impl Held for Prep {
             typed: false,
             told: false,
             against: (String::new(), String::new()),
+            waits: None,
+            round: Owed::No,
             tab: Tab::Plan,
             drill_mistakes: false,
             clock: now,
@@ -239,6 +268,7 @@ impl Held for Prep {
         if prep.active().is_some_and(|event| event.date == prep.today()) {
             prep.tab = Tab::Day;
         }
+        prep.next_round_read(app);
         prep
     }
 }
@@ -326,11 +356,14 @@ impl Prep {
     /// `newEvent`: a fortnight out, on the web and the deck in view.
     pub fn new_event(&mut self, app: &mut App) {
         let today = prep_plan::epoch_day(Some(&self.today())).unwrap_or(0);
-        let web = app.held::<Webs>().and_then(|webs| webs.selected().cloned());
+        // Never on the field of another event: a deck written on the one would be on the other too. That field can still be
+        // chosen by its name.
+        let taken = |id: &str| self.doc.events.iter().any(|e| e.web_id.as_deref() == Some(id));
+        let web = app.held::<Webs>().and_then(|webs| webs.selected().filter(|w| !taken(&w.id)).cloned());
         let starred = web.as_ref().and_then(|w| w.entries.iter().find(|e| e.mine)).map(|e| e.deck_id.clone());
         let event = PrepEvent {
             id: self.new_id("ev"),
-            name: "New event".to_string(),
+            name: NEW_EVENT.to_string(),
             date: prep_plan::iso_of(today + 14),
             web_id: web.map(|w| w.id),
             deck_id: starred.or_else(|| app.builder.deck_id.clone()),
@@ -338,6 +371,7 @@ impl Prep {
         };
         self.put_event(app, event, true, false);
         self.tab = Tab::Plan;
+        app.says("New event, a fortnight out.");
     }
 
     /// `select(id)`.
@@ -379,6 +413,99 @@ impl Prep {
     /// The next round is against `who`.
     pub fn set_against(&mut self, who: &str) {
         self.against = (self.active().map(|event| event.id.clone()).unwrap_or_default(), who.to_string());
+        if self.waits.is_none() {
+            self.round = Owed::New;
+        }
+    }
+
+    /// The next round is against `who`, whatever is being mended meanwhile.
+    pub fn next_against(&mut self, who: &str) {
+        if let Some(waits) = &mut self.waits {
+            *waits = who.to_string();
+            self.round = Owed::New;
+        } else {
+            self.set_against(who);
+        }
+    }
+
+    /// The words are `who`'s of a round being mended, until [`Prep::mended`]. What is kept for a phone that ends the app is who is next.
+    pub fn mends(&mut self, who: &str) {
+        let waits = self.waits.take().unwrap_or_else(|| self.against().to_string());
+        self.waits = Some(waits);
+        self.set_against(who);
+    }
+
+    /// No round is being mended any more: the words are the next one's again.
+    pub fn mended(&mut self) {
+        if let Some(waits) = self.waits.take() {
+            self.set_against(&waits);
+        }
+    }
+
+    /// Who is next, and the event it is of.
+    fn who_is_next(&self) -> (String, String) {
+        let (event, against) = &self.against;
+        (event.clone(), self.waits.as_ref().unwrap_or(against).clone())
+    }
+
+    /// Who the next round was against when the app was last there, where it is still to be played.
+    fn next_round_read(&mut self, app: &App) {
+        let Some(Ok(bytes)) = app.folder.as_ref().map(|root| root.read(next_round::PATH)) else { return };
+        let Some(kept) = String::from_utf8(bytes).ok().and_then(|text| next_round::read(&text)) else { return };
+        let event = self.doc.event(Some(&kept.event));
+        // Its web as the library has it: the page's own may not be read yet.
+        let webs = app.library.as_deref().filter(|_| kept.deck.is_some()).and_then(|library| prefs::webs(library).ok());
+        let web = webs.as_ref().and_then(|read| read.value.by_id(event?.web_id.as_deref()));
+        if self.unread || kept.stands(event, &self.today(), web) {
+            // The deck may have another name by now, and a round is written of the deck of that name.
+            let deck = kept.deck.as_deref().zip(app.library.as_deref());
+            let deck = deck.and_then(|(id, library)| decks::by_id(library, id).ok().flatten());
+            self.against = (kept.event, deck.map_or(kept.against, |deck| deck.entry.name));
+        } else {
+            self.round = Owed::New;
+        }
+    }
+
+    /// The same written down, or taken away once there is nobody. A file that is there and does not read is a later build's, and is left.
+    fn next_round_kept(&mut self, app: &mut App) {
+        let Some(root) = app.folder.clone().filter(|_| self.round != Owed::No) else { return };
+        let nobody = neue_core::kotlin::is_blank(&self.who_is_next().1);
+        let text = root.read(next_round::PATH).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+        let kept = if !root.is_none(next_round::PATH) && text.and_then(|text| next_round::read(&text)).is_none() {
+            if !nobody {
+                let path = next_round::PATH;
+                app.note(format!("Who the round is against is not kept if the app ends: {path} does not read, and is not written over"));
+            }
+            true
+        } else if nobody {
+            root.remove_file(next_round::PATH).is_ok()
+        } else {
+            self.next_round_write(app, &root)
+        };
+        self.round = if kept { Owed::No } else { Owed::Refused };
+    }
+
+    fn next_round_write(&self, app: &mut App, root: &DataRoot) -> bool {
+        let (event, against) = self.who_is_next();
+        let web = self.doc.event(Some(&event)).and_then(|event| event.web_id.as_deref());
+        let deck = app.held::<Webs>().and_then(|webs| {
+            // One the page has not read yet, where the disk is slow, is asked of the library.
+            let kept = |id: &String| decks::by_id(app.library.as_deref()?, id).ok().flatten();
+            let named = |id: &String| {
+                let name = webs.deck(id).map(|deck| deck.entry.name.clone()).or_else(|| Some(kept(id)?.entry.name));
+                name.is_some_and(|name| called(&name, &against))
+            };
+            webs.library().by_id(web)?.entries.iter().map(|entry| &entry.deck_id).find(|id| named(id)).cloned()
+        });
+        let text = match next_round::write(&NextRound { event, against, deck }) {
+            Ok(text) => text,
+            // The same the next time too: said once, and what the file holds is left.
+            Err(why) => {
+                app.note(format!("Who the round is against is not kept if the app ends: {why}"));
+                return true;
+            }
+        };
+        root.create_dir(next_round::FOLDER).and_then(|()| root.write(next_round::PATH, text.as_bytes())).is_ok()
     }
 
     /// `check(event, item, on)`.
@@ -684,9 +811,14 @@ pub fn start(app: &mut App) {
 /// Whether something was typed since this was last asked that is still to be written: the window writes it a moment after the
 /// last key ([`keep`]).
 pub fn typed(app: &mut App) -> bool {
-    let fresh = app.held::<Prep>().is_some_and(|prep| prep.typed && !prep.told);
+    let fresh = app.held::<Prep>().is_some_and(|prep| (prep.typed && !prep.told) || prep.round == Owed::New);
     if fresh {
-        app.with(|prep: &mut Prep, _| prep.told = true);
+        app.with(|prep: &mut Prep, _| {
+            prep.told = true;
+            if prep.round == Owed::New {
+                prep.round = Owed::Told;
+            }
+        });
     }
     fresh
 }
@@ -698,7 +830,8 @@ pub fn owes(app: &App) -> bool {
 
 /// Whether anything typed is not in the library yet, for whatever reason.
 pub fn owed(app: &App) -> bool {
-    app.held::<Prep>().is_some_and(|of| of.typed || of.writing.is_some())
+    let waits = |of: &Prep| matches!(of.round, Owed::New | Owed::Told);
+    app.held::<Prep>().is_some_and(|of| of.typed || of.writing.is_some() || waits(of))
 }
 
 /// Whether a write is under way.
@@ -722,6 +855,9 @@ pub fn keep(app: &mut App) -> bool {
     let owed = app.held::<Prep>().is_some_and(|prep| prep.typed);
     if owed {
         app.with(|prep: &mut Prep, app| prep.write(app));
+    }
+    if app.held::<Prep>().is_some_and(|prep| prep.round != Owed::No) {
+        app.with(|prep: &mut Prep, app| prep.next_round_kept(app));
     }
     owed
 }

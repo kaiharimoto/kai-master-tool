@@ -380,6 +380,21 @@ mod made_up {
         assert_eq!((source(), asked(&dir).len()), (Next::Picture(b"abc".to_vec()), 1));
     }
 
+    /// And one that takes longer than cameras do is asked no second time; whoever wants it no more waits no longer (B1606).
+    #[test]
+    fn one_that_takes_its_time_is_not_asked_again() {
+        let (dir, program) = program(&format!("sleep 6\n{PICTURE}\nexec sleep 30"));
+        let mut source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
+        assert_eq!((source(), asked(&dir).len()), (Next::Picture(b"abc".to_vec()), 1));
+        quick(Duration::from_secs(5), || {
+            let began = Instant::now();
+            let given =
+                program.camera(encoder_pick::LINUX, "/dev/video0", &|| began.elapsed() < Duration::from_millis(200));
+            assert!(given.is_err());
+            began.elapsed()
+        });
+    }
+
     #[test]
     fn linux_is_asked_for_its_cameras_itself() {
         let (dir, program) = program("exit 0");
@@ -437,4 +452,53 @@ exit 1"#;
         assert_eq!(cameras, [("Made-up eye", "video=Made-up eye")]);
         assert_eq!(asked(&dir), ["-hide_banner -nostdin -f dshow -list_devices true -i dummy"]);
     }
+}
+
+/// The first picture of a new stretch may be one that was held up: what the last stretch knew still says so.
+#[test]
+fn a_picture_held_up_as_a_stretch_begins_is_still_late() {
+    let mut pictures: Vec<_> = (0..155).map(|n| (n * 100 / 3, n * 100 / 3 + 40)).collect();
+    pictures[150].1 += 200;
+    let late = late(&pictures);
+    assert_eq!((late[149], late[150], late[151]), (0, 200, 0));
+}
+
+#[test]
+fn a_take_that_ended_keeps_no_picture_put_past_its_end() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (path, other) = (dir.path().join("camera.frames"), dir.path().join("other.frames"));
+    let (hand, source) = hand();
+    let camera = Camera::new("Made-up eye", source, quiet()).expect("open");
+    for (path, end, kept) in [(&path, 1_010, 1), (&other, 1_040, 2)] {
+        let (now, moment) = clock();
+        now.store(1_000, Ordering::SeqCst);
+        camera.record(path, moment).expect("begun");
+        let before = camera.picture().map_or(0, |it| it.number);
+        // Two at a time: the second is put into the place after the first's.
+        for n in 1..=2 {
+            hand.send(Next::Picture(vec![n])).expect("sent");
+        }
+        until("both", || camera.picture().is_some_and(|it| it.number == before + 2));
+        camera.stop_recording_at(end);
+        assert_eq!(Reader::open(path).expect("whole").entries().len(), kept, "ended at {end}");
+    }
+}
+
+#[test]
+fn somebody_is_told_once_of_what_a_camera_does() {
+    let told = Arc::new(AtomicUsize::new(0));
+    let (own, times) = (Arc::clone(&told), || told.load(Ordering::SeqCst));
+    let (hand, source) = hand();
+    let woken: Woken = Arc::new(move || {
+        own.fetch_add(1, Ordering::SeqCst);
+    });
+    let camera = Camera::stalling("Eye", source, woken, Duration::from_millis(50)).expect("open");
+    until("it sends nothing", || camera.error().is_some());
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(times(), 1, "that it sends nothing is told once");
+    hand.send(Next::Stalls("another app has it".into())).expect("sent");
+    until("told", || times() == 2);
+    assert_eq!(camera.error().as_deref(), Some("another app has it"));
+    drop(hand);
+    until("told", || times() == 3);
 }

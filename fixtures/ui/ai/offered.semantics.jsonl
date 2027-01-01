@@ -144,7 +144,7 @@
 {"bounds":[1448.0,65.0,1462.0,79.0],"props":{"ContentDescription":"[Ai]"}}
 {"bounds":[1467.0,64.0,1479.0,80.0],"props":{"Text":"[Ai]"}}
 {"bounds":[1491.0,64.0,1579.0,80.0],"props":{"Text":"[paper-lamp-2…]"}}
-{"bounds":[1668.0,64.0,1697.0,80.0],"props":{"Text":"[≈43k]"}}
+{"bounds":[1662.0,64.0,1697.0,80.0],"props":{"Text":"[Cost…]"}}
 {"bounds":[1717.0,62.0,1749.0,82.0],"props":{"Text":"[Chat]"}}
 {"bounds":[1765.0,62.0,1813.0,82.0],"props":{"Text":"[Groups]"}}
 {"bounds":[1829.0,62.0,1872.0,82.0],"props":{"Text":"[More...]"}}
@@ -170,7 +170,7 @@
 {"bounds":[1448.0,582.0,1512.0,675.0],"props":{"ContentDescription":"[Made-up Orchard]"}}
 {"bounds":[1516.0,582.0,1580.0,675.0],"props":{"ContentDescription":"[Made-up Ledger]"}}
 {"bounds":[1448.0,685.0,1704.0,705.0],"props":{"Text":"[1 Normal Monster has no effect to write.]"}}
-{"bounds":[1448.0,715.0,1880.0,755.0],"props":{"Text":"[4 cards to write, about 24,000 tokens each (measured on this connection over 6 cards), ≈ $0.42 at list prices, Nov 2026]"}}
+{"bounds":[1448.0,715.0,1880.0,755.0],"props":{"Text":"[4 cards to write, about 24,000 tokens each (measured on this connection over 6 cards), ≈ $0.42 at list prices, 1 January 2027]"}}
 {"bounds":[1448.0,767.0,1502.0,787.0],"props":{"Text":"[Not now]"}}
 {"bounds":[1518.0,767.0,1606.0,787.0],"props":{"Text":"[Write these 4]"}}
 {"bounds":[1448.0,956.0,1492.0,1000.0],"props":{"ContentDescription":"[Ai, idle]"}}

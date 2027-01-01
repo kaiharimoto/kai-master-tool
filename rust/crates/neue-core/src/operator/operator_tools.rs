@@ -277,7 +277,7 @@ fn report() -> ToolSpec {
 fn decisions() -> ToolSpec {
     reading(
         DECISIONS,
-        "The decision log (G2), read off the stores that keep each decision — never a second copy: proposals applied or declined (ai/proposals/), Heavy Swarm's journal (ai/swarm/<campaign>/journal.jsonl), a crew's writes kept or undone (ai/crews/<conversation>/wrote.json), a campaign started, paused, gone on with, ended or marked (ai/swarm/<campaign>/log.jsonl), the owner's answers to the questions held for them (ai/questions/), a deck's goals set or ended (ai/goals/) and your own settings changes (operator/log.jsonl). Each row names who its record says decided — the owner, Claude for the owner, the app's code or advisor, or no one (read as the owner's) — and its file and id, to check. The 30-day law: you never reverse a decision of the owner's within 30 days of it; such a call is refused, and the owner is asked; an answer to a question is not checked against your calls, so hold to it yourself. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        "The decision log (G2), read off the stores that keep each decision — never a second copy: proposals applied or declined (ai/proposals/), Heavy Swarm's journal (ai/swarm/<campaign>/journal.jsonl), a crew's writes kept or undone (ai/crews/<conversation>/wrote.json), a campaign started, paused, gone on with, ended or marked (ai/swarm/<campaign>/log.jsonl), the owner's answers to the questions held for them (ai/questions/), a deck's goals set or ended (ai/goals/) and your own settings changes (operator/log.jsonl). Each row names who its record says decided — the owner, Claude for the owner, the app's code or advisor, or no one (read as the owner's) — and its file and id, to check. The 30-day law: you never reverse a decision of the owner's within 30 days of it; such a call is refused, and the owner is asked; an answer to a question is not checked against your calls, but for a Keep of what a crew wrote, so hold to it yourself. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
         schema(|b| {
             b.integer("days", "How far back, in days (default 30, at most 365).", false, Some(1), Some(365));
             b.enumeration("kind", "Only this kind.", decision_log::KINDS, false);
@@ -364,10 +364,15 @@ fn ai_tool() -> ToolSpec {
     )
 }
 
+/// What Kotlin's `desk_set_prefs` does not say, for it cannot: a connection's model may be chosen (IMPROVEMENTS 2).
+pub const MODELS: &str = " One thing of a connection may change: the model it asks, by the connection's id, {\"ai\":{\"connections\":{\"<id>\":{\"model\":\"<model>\"}}}}. With anything else of a connection beside it the whole patch is refused. A model that reads the web by itself is refused where the present one does not. A dearer model costs the owner more, and nothing but their budget holds it. The owner is told from what to what.";
+
 fn set_prefs() -> ToolSpec {
     operating(
         SET_PREFS,
-        "Changes settings with a JSON merge-patch into the app's settings (NeuePreferences, Ai's under \"ai\"): objects merge, null resets a field, anything else replaces. Decoded whole before it is applied, so a field the settings do not have is refused, never half written. Refused: this server's own switches (it may only turn itself off, {\"operator\":{\"on\":false}}, and set Keep Neue running, {\"operator\":{\"keepRunning\":true}} or false), world, mapperTrain, lab, ai.connections, ai.courseBrowser, sync's service and addresses, lounge.address.",
+        &["Changes settings with a JSON merge-patch into the app's settings (NeuePreferences, Ai's under \"ai\"): objects merge, null resets a field, anything else replaces. Decoded whole before it is applied, so a field the settings do not have is refused, never half written. Refused: this server's own switches (it may only turn itself off, {\"operator\":{\"on\":false}}, and set Keep Neue running, {\"operator\":{\"keepRunning\":true}} or false), world, mapperTrain, lab, ai.connections, ai.courseBrowser, sync's service and addresses, lounge.address.",
+            MODELS
+        ].concat(),
         schema(|b| {
             b.any("patch", "The merge-patch, an object.", true);
         }),
@@ -442,14 +447,16 @@ fn goal() -> ToolSpec {
     )
 }
 
+/// `desk_note` says something and changes nothing, so that it is the one of these that is not marked as destructive (IMPROVEMENTS 7).
 fn note() -> ToolSpec {
-    operating(
+    let spec = operating(
         NOTE,
         "Puts a note in the app from Claude (\"Claude: …\"), shown as the app's notes are and kept in this server's log: how Claude advises the owner in the app itself.",
         schema(|b| {
             b.string("text", "What to say, briefly.", true);
         }),
-    )
+    );
+    ToolSpec { destructive: false, ..spec }
 }
 
 fn update() -> ToolSpec {

@@ -38,8 +38,11 @@ const HERE: &str = "settings:schedule:here:";
 const MINUTES_OFFERED: [i32; 7] = [5, 10, 20, 30, 60, 120, 240];
 const DOLLARS_OFFERED: [f64; 6] = [0.0, 0.25, 0.5, 1.0, 2.0, 5.0];
 /// What a sleep may propose: what it is called, whether it merges and whether it distils.
-const WAYS: [(&str, bool, bool); 3] =
-    [("Merges and distils", true, true), ("Merges only", true, false), ("Distils only", false, true)];
+const WAYS: [(&str, bool, bool); 3] = [
+    ("Joins and shortens", true, true),
+    ("Joins notes that say the same", true, false),
+    ("Shortens long notes", false, true),
+];
 
 /// What an action of a schedule asks of the engine, given its id.
 type Does = fn(&dyn Engine, &str) -> Result<(), String>;
@@ -319,6 +322,11 @@ pub(super) fn settle(app: &mut App, topic: SettingsTopic) -> bool {
 /// Whether a route's model has the keys.
 pub(super) fn typing(app: &App) -> bool {
     app.held::<Typed>().is_some_and(|typed| typed.0.is_some())
+}
+
+/// What it is called, where one of these has the keys.
+pub(super) fn name(app: &App) -> Option<&str> {
+    app.held::<Typed>()?.0.as_ref().map(|writing| writing.name.as_str())
 }
 
 /// What it says.

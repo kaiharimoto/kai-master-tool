@@ -54,7 +54,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `ai/schedules.json` | Work set to start by itself | yes | yes | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal, and `day-stop.json`: the amount a day at which one stops | no | in part | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | no | no | `neue-ai/src/swarm/files.rs` |
-| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | no | no | `neue-ai/src/crews/start.rs` |
+| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and what is half written in a dialog, whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | no | no | `neue-ai/src/crews/start.rs` |
 | `ai/remote/started.json` | What paired phones started here of late, so that a second press begins nothing twice | no | no | `neue-ai/src/remote/desk.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | no | no | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | no | yes | `neue-pages/src/pages/duel/duels.rs` |
@@ -71,6 +71,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `duel/puzzles/*.json` | Positions saved as puzzles | yes | yes | `neue-pages/src/mapper/puzzles.rs` |
 | `duel/net/current.json` | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | no | no | `neue-pages/src/pages/duel/net_again.rs` |
 | `duel/net/seat-*.txt` | The seat held at somebody's table | no | no | `neue-pages/src/pages/duel/net.rs` |
+| `duel-here/cover.json` | Whether the table is covered as it turns between two people at one screen; this device's own, and Rust alone | no | no | `neue-pages/src/pages/duel/cover.rs` |
 | `effects/*.js, *.json, asked.json, played.json` | Card effects written, asked for and marked | yes | yes | `neue-pages/src/effects/mod.rs` |
 | `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | yes | yes | `neue-pages/src/effects/goldfish.rs` |
 | `effects/mapper/*/presets.json` | The boards a person asked for, and how they weigh them | yes | yes | `neue-pages/src/mapper/mod.rs` |
@@ -83,6 +84,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `present/*.json, media/` | Presentations and their pictures | yes | yes | `neue-pages/src/present/files.rs` |
 | `present/*/takes/` | Recordings: the camera, the sound and what happened | no | no | `neue-pages/src/present/takes.rs` |
 | `world/*/` | Ai's worlds: files, desk, boards, apps and log | yes | yes | `neue-pages/src/world/files.rs` |
+| `prep/next-round.json` | Who the next round of an event is against, on this device alone; gone once it is written down | no | no | `neue-core/src/prep/next_round.rs` |
 | `companion/match.json` | The Duel Companion's match | no | no | `neue-host/src/companion.rs` |
 | `seminar-audio/*/` | The sound of a seminar, and one not finished | no | no | `neue-pages/src/seminars/files.rs` |
 | `lab/` | Trials of Ai's own workings | no | no | `neue-pages/src/lab/files.rs` |

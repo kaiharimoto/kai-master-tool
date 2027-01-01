@@ -2,10 +2,12 @@
 //! written itself goes in, the rest is one question, a yes keeps it and a no takes it out.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use neue_ai::crews::reviews::{BookWrite, Writer};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
 use neue_core::ai::crew::proven_alone;
+use neue_core::ai::questions::reading;
 use neue_core::ai::questions::tray::{self, Question, State, Tray};
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckEntry;
@@ -16,7 +18,10 @@ use neue_store::decks::{self, StoredDeck};
 
 use crate::crews::tests::{Room, Says};
 
+mod help_tests;
 mod one_evening_tests;
+mod ten_nights_tests;
+mod waiting_noes_tests;
 
 const DECK: &str = "deck-1";
 const GUIDE: &str = "ai/guides/deck-1.md";
@@ -25,6 +30,7 @@ const WORKER: Writer<'static> = Writer { crew: "s", task: "t1", role: "worker" }
 /// Three Harbours in forty.
 const OWN: &str = "Opening hand, going first: at least 1 of \u{201c}Made-up Harbour\u{201d}, 33.8% of the time.";
 const QUOTE: &str = "Made-up Harbour: \u{201c}Draw 1 card.\u{201d}";
+const QUOTE_OF_THE_MOTH: &str = "Made-up Moth: \u{201c}Banish 1 card.\u{201d}";
 const WORDS: &str = "Always side the Harbour out, 33.8% or not.";
 
 fn card(id: i32, name: &str, text: &str) -> Card {
@@ -63,6 +69,14 @@ fn read(room: &Room, path: &str) -> String {
     room.root.read(path).map(|b| String::from_utf8(b).expect("text")).unwrap_or_default()
 }
 
+/// The hour of a write, never the same twice: the app tells two writes apart by it.
+fn hour() -> i64 {
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    let now = crate::talk::now();
+    LAST.fetch_max(now - 1, Ordering::Relaxed);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 /// The guide written with `entries` as an agent's tool writes it, each with what was asked for its number.
 fn writes(room: &Room, crew: &'static str, entries: &[&str]) {
     let reviews = room.runs.crews().reviews();
@@ -80,7 +94,7 @@ fn writes(room: &Room, crew: &'static str, entries: &[&str]) {
         .collect();
     put(room, &format!("ai/evidence/{DECK}.json"), &format!("[{}]", proofs.join(",")));
     reviews
-        .wrote(Writer { crew, ..WORKER }, ("memory", "Wrote what the page says"), &before, None, 7)
+        .wrote(Writer { crew, ..WORKER }, ("memory", "Wrote what the page says"), &before, None, hour())
         .expect("put down");
 }
 
@@ -734,4 +748,193 @@ fn a_line_with_no_room_is_followed_once() {
         line.con.iter().any(|p| p.text.contains("The Harbour opens")),
         "what the engine found is with it: {line:?}"
     );
+}
+
+/// Every line on show, once `words` is one of them.
+fn shows(room: &mut Room, words: &str) -> Vec<String> {
+    room.until(words, |room| {
+        let all = told(room);
+        all.iter().any(|line| line == words).then_some(all)
+    })
+}
+
+fn told(room: &mut Room) -> Vec<String> {
+    let Some(drawn) = room.host.lay_out() else { return Vec::new() };
+    drawn.placed.readings().into_iter().map(|r| r.value).collect()
+}
+
+/// What went in by itself is told over the question of the rest, and its Undo takes out that and nothing else.
+#[test]
+fn the_question_says_how_many_are_in_and_undo_takes_those_out() {
+    let mut room = room();
+    writes(&room, "s", &[OWN, WORDS, QUOTE]);
+    let q = asked(&mut room);
+    assert_eq!(q.changes, "It is in the guide already. Yes keeps it. No takes it out again.");
+    press(&mut room, "ai:tray");
+    shows(&mut room, "2 were proved and stay in. The rest is in too, until you say.");
+    // One of the two is changed by the person since: it stays, and is named.
+    put(&room, GUIDE, &read(&room, GUIDE).replace(OWN, "At least one Harbour, a third of the time."));
+    press(&mut room, "tray:out:");
+    shows(
+        &mut room,
+        &format!(
+            "1 taken out again. 1 is not as written any more, so it stays as it is: {}.",
+            reading::quote(OWN, 160)
+        ),
+    );
+    let guide = read(&room, GUIDE);
+    assert!(guide.contains("a third of the time") && guide.contains(WORDS) && !guide.contains(QUOTE), "{guide}");
+    assert_eq!(review(&room).iter().map(|w| w.state.as_str()).collect::<Vec<_>>(), [PENDING, UNDONE]);
+    assert_eq!(trays(&room).open().len(), 1, "the question waits as before");
+}
+
+/// Where nothing of it is left to ask it is told all the same, with its Undo.
+#[test]
+fn what_went_in_whole_is_told_where_nothing_waits() {
+    let mut room = room();
+    writes(&room, "s", &[OWN, QUOTE]);
+    room.until("in", |room| review(room).iter().any(proven_alone::proved).then_some(()));
+    // Nothing waits, so nothing leads there but the panel's own list.
+    press(&mut room, "ai:more");
+    let row = room.until("its row", |room| {
+        let all = room.host.lay_out()?.placed.readings();
+        all.into_iter().find(|r| r.value == "Your yes or no").map(|r| r.exact)
+    });
+    room.click(row);
+    let all = shows(&mut room, "2 were proved and are in.");
+    assert!(all.iter().any(|line| line == "What a swarm wrote of Lanterns:"), "{all:?}");
+    press(&mut room, "tray:out:");
+    shows(&mut room, "2 taken out again.");
+    assert!(!read(&room, GUIDE).contains("Harbour"));
+    // Taken out by the person, it does not go in again.
+    room.ticks(20);
+    assert!(review(&room).iter().all(|w| w.state == UNDONE));
+}
+
+/// What was proven and found no room is asked, and the head says why.
+#[test]
+fn what_a_run_has_no_room_for_waits_and_the_head_says_why() {
+    let mut room = room();
+    let long: Vec<String> = (0..26).map(|n| format!("Line {n} of it.")).collect();
+    let cards = vec![card(1, "Made-up Harbour", &long.join("\n")), card(2, "Made-up Moth", "Banish 1 card.")];
+    let cards = Arc::new(CardIndex::build(cards));
+    room.host.app.builder.cards = cards.clone();
+    let lines: Vec<String> = long.iter().map(|line| format!("Made-up Harbour: \u{201c}{line}\u{201d}")).collect();
+    writes(&room, "s", &lines.iter().map(String::as_str).collect::<Vec<_>>());
+    asked(&mut room);
+    press(&mut room, "ai:tray");
+    let head = "20 were proved and stay in. The rest is in too, until you say. Of that, 6 were proved as well: a run keeps 20 at most by itself.";
+    shows(&mut room, head);
+    // Taken out, they make no room for the others: not when the app begins again, nor for what the same swarm writes later.
+    press(&mut room, "tray:out:");
+    shows(&mut room, "20 taken out again.");
+    let mut room = room.cut();
+    opens(&mut room, 3);
+    room.host.app.builder.cards = cards;
+    room.runs.crews().reviews().outside().mark_here("s");
+    writes(&room, "s", &[QUOTE_OF_THE_MOTH]);
+    room.until("both are asked", |room| (trays(room).open().len() == 2).then_some(()));
+    room.ticks(20);
+    assert!(!review(&room).iter().any(|w| w.state == KEPT), "{:?}", review(&room));
+    assert_eq!(review(&room).iter().filter(|w| w.pending()).map(|w| w.added.len()).collect::<Vec<_>>(), [6, 1]);
+}
+
+/// A night's: what the person takes out by any Undo makes room for nothing else of that swarm, whatever it writes until morning. Another swarm's work is
+/// another's.
+#[test]
+fn an_undo_of_the_persons_makes_no_room_for_others() {
+    let mut room = room();
+    let long: Vec<String> = (0..30).map(|n| format!("Line {n} of it.")).collect();
+    let cards = vec![card(1, "Made-up Harbour", &long.join("\n")), card(2, "Made-up Moth", "Banish 1 card.")];
+    let cards = Arc::new(CardIndex::build(cards));
+    room.host.app.builder.cards = cards.clone();
+    let lines: Vec<String> = long.iter().map(|line| format!("Made-up Harbour: \u{201c}{line}\u{201d}")).collect();
+    let some = |of: std::ops::Range<usize>| lines[of].iter().map(String::as_str).collect::<Vec<_>>();
+    let inside = |room: &Room| {
+        let all = review(room);
+        all.iter().filter(|w| proven_alone::proved(w)).map(|w| w.added.len()).sum::<usize>()
+    };
+    writes(&room, "s", &some(0..12));
+    room.until("twelve", |room| {
+        on_show(room);
+        (inside(room) == 12).then_some(())
+    });
+    writes(&room, "s", &some(12..24));
+    room.until("twenty", |room| {
+        on_show(room);
+        (inside(room) == 20 && trays(room).open().len() == 1).then_some(())
+    });
+    // By the Undo in the chat's review, of the first write alone.
+    Engine::undo(&*room.runs, "s", 1).expect("taken back");
+    room.ticks(20);
+    assert_eq!((inside(&room), trays(&room).open().len()), (8, 1));
+    writes(&room, "s", &some(24..27));
+    room.until("asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == 2).then_some(())
+    });
+    let mut room = room.cut();
+    opens(&mut room, 3);
+    room.host.app.builder.cards = cards;
+    let outside = room.runs.crews().reviews().outside();
+    for of in ["s", "r"] {
+        outside.mark_here(of);
+        outside.taint(of, "t1", &["web_fetch a page".to_string()]).expect("kept");
+    }
+    room.ticks(20);
+    assert_eq!((inside(&room), trays(&room).open().len()), (8, 2));
+    writes(&room, "r", &some(27..30));
+    room.until("the other's", |room| {
+        on_show(room);
+        let all = room.runs.crews().reviews().of("r");
+        all.iter().any(|w| proven_alone::proved(w) && w.added.len() == 3).then_some(())
+    });
+    assert_eq!(inside(&room), 8);
+}
+
+/// A list with one thing added, one changed and one taken out says of none that it is in, and a no puts each back as it stood.
+#[test]
+fn a_no_to_all_kinds_puts_each_back_and_says_so() {
+    let mut room = room();
+    let stood = "- Hold the Moth.\n- Never open slow.\n";
+    put(&room, GUIDE, stood);
+    writes(&room, "s", &[OWN, WORDS]);
+    let rewrites = |room: &Room, from: &str, to: &str| {
+        let reviews = room.runs.crews().reviews();
+        let before = reviews.snapshot("memory", &[format!("guide:{DECK}")]).expect("read");
+        put(room, GUIDE, &read(room, GUIDE).replace(from, to));
+        reviews.wrote(WORKER, ("memory", "Wrote what the page says"), &before, None, 7).expect("put down");
+    };
+    rewrites(&room, "- Hold the Moth.\n", "- Hold two Moths.\n");
+    rewrites(&room, "- Never open slow.\n", "");
+    room.until("three", |room| {
+        on_show(room);
+        (trays(room).open().len() == 3).then_some(())
+    });
+    let changes: Vec<String> = trays(&room).open().iter().map(|q| q.changes.clone()).collect();
+    assert_eq!(
+        changes,
+        [
+            "It is in the guide already. Yes keeps it. No takes it out again.",
+            "It is changed in the guide already. Yes keeps the change. No puts back what stood before.",
+            "It is out of the guide already. Yes leaves it out. No puts it back.",
+        ]
+    );
+    press(&mut room, "ai:tray");
+    let all = shows(&mut room, "They are done already. Yes leaves them as they are. No undoes them.");
+    for words in [
+        "1 was proved and stays in. The other 3 are done too, until you say.",
+        "In the guide: \u{201c}Always side the Harbour out, 33.8% or not.\u{201d}",
+        "Changed in the guide: \u{201c}Hold two Moths.\u{201d}",
+        "Taken out of the guide: \u{201c}Never open slow.\u{201d}",
+    ] {
+        assert!(all.iter().any(|line| line == words), "{words}: {all:?}");
+    }
+    press(&mut room, "tray:no:");
+    let guide = read(&room, GUIDE);
+    for (words, there) in
+        [("Hold the Moth.", true), ("Never open slow.", true), (OWN, true), ("two Moths", false), (WORDS, false)]
+    {
+        assert_eq!(guide.contains(words), there, "{words}: {guide}");
+    }
 }

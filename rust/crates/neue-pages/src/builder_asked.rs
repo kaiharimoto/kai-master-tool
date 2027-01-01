@@ -244,7 +244,9 @@ impl<'a> Played<'a> {
     }
 
     fn said(&mut self) -> Value {
-        let Some(toast) = self.app.builder.toast.take() else { return Value::Null };
+        // That a card added is not legal is said here and not there ([`BuilderState::tell_barred`]).
+        let toast = self.app.builder.toast.take().filter(|toast| !toast.words.starts_with("Added. "));
+        let Some(toast) = toast else { return Value::Null };
         let said = json!([toast.words, toast.undo()]);
         if toast.undo() {
             self.notes.push(toast);

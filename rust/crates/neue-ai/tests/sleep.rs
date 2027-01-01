@@ -20,6 +20,7 @@ use neue_core::ai::chat::Part;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::evidence::ledger;
+use neue_core::ai::exam::author_exam;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::playbook::playbook::{self, Confidence, Kind, Play, Playbook, Source};
 use neue_core::json::{self, Element};
@@ -138,6 +139,34 @@ fn a_light_sleep_is_kept_as_its_record_and_each_change_is_the_persons() {
     assert_eq!(bed.sleep.light(deck).expect("another").n, 2);
     let why = bed.sleep.decide(deck, 1, merge.n, true).expect_err("folded in");
     assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
+}
+
+/// The sleeps are listed newest first, whatever else lies in their folder, and each says what the deck's latest exam came to: a
+/// sitting with nothing learned is none.
+#[test]
+fn the_sleeps_are_newest_first_and_say_the_exam_they_began_from() {
+    let (bed, deck) = (bed(), "sleep-deck");
+    bed.book(deck, vec![principle("principle-1", "Go second into floodgates", "chapter 1")]);
+    let first = bed.sleep.light(deck).expect("a sleep");
+    assert_eq!((first.exam_before.as_str(), first.exam_at), ("", 0));
+    let answer = |id: &str, first: bool| {
+        format!(r#"{{"id":"{id}","replay":1,"game":1,"turn":1,"target":["A made-up card"],"first":{first}}}"#)
+    };
+    let sat = |at: i64, control: bool, answers: &[String]| {
+        format!(r#"{{"at":{at},"deckId":"{deck}","control":{control},"answers":[{}]}}"#, answers.join(","))
+    };
+    let runs = [
+        sat(20, false, &[answer("a", true), answer("b", false), answer("c", true)]),
+        sat(10, false, &[answer("a", false)]),
+        sat(30, true, &[answer("a", false)]),
+    ];
+    let files = &bed.brains.files;
+    files.write(&author_exam::path(deck), Some(&format!("[{}]", runs.join(",")))).expect("written");
+    let second = bed.sleep.light(deck).expect("another");
+    assert_eq!((second.exam_before.as_str(), second.exam_at), ("2 of 3 first choices", 20));
+    let copy = sleep::write_record(&sleep::SleepRecord { n: 9, ..first.clone() }).expect("words");
+    files.write(&format!("{}/a copy.txt", sleep::sleeps_path(deck)), Some(&copy)).expect("written");
+    assert_eq!(bed.sleep.sleeps(deck), [second, first]);
 }
 
 /// `ChecksBeforeCardsTest.aSleepIsNeitherMadeNorKept`: before the app has read its cards every item reads as stale.
@@ -351,6 +380,56 @@ fn ai_proposes_with_one_tool_and_writes_nothing() {
     }
 }
 
+/// A merge and a distil of one sleep: each has a number of its own, in order after the code's, and is kept by it; a profile without
+/// distils asks for none.
+#[test]
+fn a_merge_and_a_distil_each_have_a_number_of_their_own() {
+    let (bed, deck) = (bed(), "sleep-both");
+    bed.book(deck, alike());
+    let old = ["open with the engine first.", "lead with the engine.", "start with the engine when you can."];
+    let entries = old.map(|e| format!("Game plan: {e}")).to_vec();
+    let guide = ai_memory::path(MemoryKind::Guide, Some(deck));
+    let doc = MemoryDoc { preamble: Vec::new(), entries }.render();
+    bed.brains.files.write(&guide, Some(&doc)).expect("kept");
+    let systems: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = systems.clone();
+    bed.room.mind(move |_, request, _| {
+        held(&seen).push(request.system.clone());
+        if !answered(request).is_empty() {
+            return vec![answers("Proposed.")];
+        }
+        let asked = request.history[0].text();
+        let with = if asked.contains("Distil the guide's \"Game plan\"") {
+            r#"{"action":"distil","why":"one thing said three ways","entries":["Game plan: open with the engine."],
+                "carries":["1:1","2:1","3:1"]}"#
+        } else {
+            assert!(asked.contains("Merge these 2"), "{asked}");
+            r#"{"action":"merge","why":"they say the same","title":"Save Made Fusion for going second",
+                "body":"Best answer to a board."}"#
+        };
+        let mut one = call("s1", sleep_brief::TOOL, &[]);
+        if let (Part::ToolUse(one), Element::Object(with)) = (&mut one, json::parse(with).expect("json")) {
+            one.input = with;
+        }
+        vec![round(vec![one], used(10, 5, None))]
+    });
+    let without = bed.sleep.with_ai(deck, 5, &SleepProfile { distils: false, ..profile() }, &Stop::new());
+    assert_eq!(without.expect("a sleep").ai_shown, 1, "no label is shown where the profile leaves distils out");
+    let r = bed.sleep.with_ai(deck, 5, &profile(), &Stop::new()).expect("a sleep");
+    assert_eq!((r.ai_shown, r.not_reached), (2, 0));
+    assert!(held(&systems).iter().all(|s| s.contains("You tidy one deck's notes")));
+    let numbers: Vec<i32> = r.ops.iter().map(|o| o.n).collect();
+    let mut each = numbers.clone();
+    each.sort_unstable();
+    each.dedup();
+    assert_eq!(numbers, each, "in order, and none twice");
+    let of_ai: Vec<_> = r.ops.iter().filter(|o| o.by == AI).map(|o| (o.kind.as_str(), o.status.as_str())).collect();
+    assert_eq!(of_ai, [(MERGE, PROPOSED), (DISTIL, PROPOSED)], "{:?}", r.ops);
+    let distil = r.ops.iter().find(|o| o.kind == DISTIL).expect("it").n;
+    bed.sleep.decide(deck, r.n, distil, true).expect("kept");
+    assert_eq!((bed.guide(deck), bed.read(deck).entries.len()), (vec!["Game plan: open with the engine.".into()], 2));
+}
+
 /// A second proposal in one ask, and any other tool, are refused in words.
 #[test]
 fn a_sleep_takes_one_proposal_an_ask_and_nothing_else() {
@@ -533,6 +612,7 @@ fn a_deep_sleep_cut_off_asks_only_what_is_missing() {
 #[test]
 fn a_batch_waits_in_the_record_and_is_resumed_by_its_id_and_keys() {
     let bed = deep_bed();
+    bed.on("c-priced", "anthropic", "claude-opus-5-5");
     let made = Arc::new(Made::default());
     *held(&bed.brains.batches) = Some(made.clone());
     let of = made.clone();
@@ -562,9 +642,15 @@ fn a_batch_waits_in_the_record_and_is_resumed_by_its_id_and_keys() {
     // Every ask but the one that failed twice is answered; that one counts neither way.
     assert_eq!(done.answers.as_ref().map(|a| a.not_answered), Some(1), "{:?}", done.answers);
     assert_eq!(bed.sleep.sleeps(DECK), std::slice::from_ref(&done));
+    // What the batch answered is one run in the traces, and all of them together cost what the sleep says it did.
+    let batches = || bed.room.crews.traces().recent().iter().filter(|t| t.rounds.len() > 10).count();
+    assert_eq!(batches(), 1);
+    let traced: f64 = bed.room.crews.traces().recent().iter().filter_map(|t| t.cost_usd).sum();
+    assert!(done.spent > 0.0 && (traced - done.spent).abs() < 1e-9, "{traced}, and the sleep says {}", done.spent);
     // Finished, it is not read again.
     held(&made.asked).clear();
     assert_eq!(resume(), done);
+    assert_eq!(batches(), 1);
     assert_eq!(bed.sleep.resume("no such deck", &Stop::new()), Ok(None));
 }
 
@@ -819,6 +905,60 @@ fn a_brain_that_cannot_be_read_whole_is_not_slept_on() {
     assert_eq!(bed.read(deck), book, "nothing was written");
     assert_eq!(bed.sleep.sleeps(deck), std::slice::from_ref(&r), "nothing was decided");
     bed.sleep.decide(deck, r.n, op, true).expect("kept");
+}
+
+/// What a run found is kept in the brain's own checks when the person keeps it, and what stood there before comes back with an Undo.
+#[test]
+fn a_check_run_again_is_written_as_it_is_kept_and_taken_back_as_it_is_undone() {
+    let (bed, deck) = (bed(), "sleep-restate");
+    let entry =
+        Play { kind: Kind::Card, cards: vec!["Made Fusion".into()], ..principle("card-1", "Made Fusion", "chapter 3") };
+    bed.book(deck, vec![entry.clone()]);
+    let check = |at: i64, why: &str| brain_checks::BrainCheck {
+        item: "p:card-1".into(),
+        kind: "card".into(),
+        print: "made-up".into(),
+        deck: "made-up".into(),
+        state: "stale".into(),
+        why: why.into(),
+        at,
+        ..plain(r#"{"item":"","kind":"","print":"","state":"","why":"","at":0}"#)
+    };
+    let (was, now) = (check(5, "older"), check(9, "run again"));
+    let write = |path: &str, text: &str| bed.brains.files.write(path, Some(text)).expect("written");
+    write(&brain_checks::path(deck), &brain_checks::write(std::slice::from_ref(&was)));
+    let mut record = sleep::SleepRecord::new(1, deck, 5);
+    record.ops = vec![SleepOp {
+        revs: Map(vec![("p:card-1".into(), sleep::rev(&bed.read(deck).entries[0]))]),
+        before: vec![entry],
+        records: vec![now.clone()],
+        records_before: vec![was.clone()],
+        ..SleepOp::new(1, sleep::RESTATE, vec!["p:card-1".into()])
+    }];
+    write(&sleep::record_path(deck, 1), &sleep::write_record(&record).expect("words"));
+    let said =
+        || brain_checks::read_or_none(bed.brains.files.read(&brain_checks::path(deck)).as_deref()).expect("read");
+    bed.sleep.decide(deck, 1, 1, true).expect("kept");
+    assert_eq!(said(), [now]);
+    bed.sleep.decide(deck, 1, 1, false).expect("undone");
+    assert_eq!(said(), [was]);
+}
+
+/// What Sleep runs on: this device's own choice, else what an older build wrote, else the panel's.
+#[test]
+fn sleep_runs_on_the_connection_chosen_for_it() {
+    let bed = bed();
+    {
+        let mut prefs = held(&bed.room.desk.prefs);
+        prefs.connections = ["c-1", "c-2", "c-3"].map(connection).to_vec();
+        prefs.active = Some("c-1".into());
+    }
+    let on = |here: &str, older: &str| {
+        held(&bed.room.desk.prefs).sleep_connection = here.into();
+        let profile = SleepProfile { connection: older.into(), ..profile() };
+        bed.sleep.connection(&profile).expect("one").id
+    };
+    assert_eq!([on("c-2", "c-3"), on(" ", "c-3"), on("", ""), on("gone", "c-3")], ["c-2", "c-3", "c-1", "c-1"]);
 }
 
 /// B1141: the folder of a deck's sleeps does not list, though they stand in it. None is written over one.

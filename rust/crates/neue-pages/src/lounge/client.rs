@@ -7,6 +7,7 @@ use neue_core::duel::lounge::lounge_wire::{Checked, Deck, DeckInfo, LoungeWire, 
 use neue_core::duel::lounge::rooms::{Lounge, Member, Room};
 use neue_core::duel::record::duel_results;
 
+use super::host::{SLIP, TABLE};
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::room::Talk;
 use crate::shell::App;
@@ -18,6 +19,7 @@ const AFTER: &str = "End it in the room's page (Lobby) to play again.";
 
 /// `LoungeClient`.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // Facts of the page's side, each read alone.
 pub struct Client {
     /// Who this member is, once let in.
     pub me: Option<String>,
@@ -49,6 +51,8 @@ pub struct Client {
     pub problem: Option<String>,
     /// Turned away for good, and why.
     pub rejected: Option<String>,
+    /// The connection is gone, and being tried again: nothing said now would come to anyone.
+    pub(super) away: bool,
     /// Whether the lobby has asked if the duel is left, and is not answered.
     pub leaving: bool,
     /// The duel at the room's table is over, and no game of a match is to follow: nothing is lost by leaving it.
@@ -56,7 +60,26 @@ pub struct Client {
     asks: Vec<LoungeWire>,
 }
 
+/// Said of what cannot be done while the page has no connection.
+pub(super) const AWAY: &str = "Not connected to the host's computer just now";
+/// Said once something of the lobby's or a room's was pressed meanwhile.
+const UNSENT: &str = ": nothing was sent. Press it again once it is back.";
+
 impl Client {
+    /// Whether nothing can be sent just now, which whoever pressed is told.
+    pub(super) fn waits(&mut self) -> bool {
+        if self.away {
+            self.problem = Some(format!("{AWAY}{UNSENT}"));
+        }
+        self.away
+    }
+
+    /// The connection is back, and what was said of its being gone is put away.
+    pub(super) fn is_back(&mut self) {
+        self.away = false;
+        self.problem.take_if(|why| why.starts_with(AWAY));
+    }
+
     /// This member, as the Lounge has them.
     pub fn member(&self) -> Option<&Member> {
         self.lounge.member(self.me.as_deref()?)
@@ -182,7 +205,11 @@ impl Client {
             let held = room.seats.get(seat).and_then(|s| self.lounge.member(s.member.as_deref()?));
             format!("{} {why}", held.map_or(nobody, |m| m.nick.as_str()))
         });
-        let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
+        // Of a game that is over and can be taken back: once it was, or another is dealt, that is not said any more.
+        let ended = duels.state().is_some_and(|s| duel_results::ending(s).is_some());
+        let stale = |s: &Said| !ended && s.from == TABLE && s.text.starts_with(SLIP);
+        let lines = self.said.iter().filter(|s| !stale(s));
+        let said = lines.map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
         // Its End is the players' to press, not who watches'.
         let after = (!in_match && !duels.watching()).then_some(AFTER);
         duels.room_is(&room.name, said, after, self.asks_first(), absent);

@@ -4,6 +4,8 @@
 use neue_core::ai::crew::crew_review::{self, CrewWrite, PENDING};
 use neue_core::ai::crew::proven_alone::{self, Here, Parted};
 use neue_core::ai::evidence::ledger::{Proof, Proven, Status};
+use neue_core::ai::questions::asking::{self, Ask, Held, Here as At};
+use neue_core::ai::questions::tray::{Asker, Deed, Tray};
 use neue_core::json::{self, Element};
 use neue_core::operator::operator_keep;
 
@@ -77,7 +79,7 @@ fn the_apps_own_sentence_goes_in_and_no_other_does() {
         &format!(" {OWN}"),
     ] {
         assert!(verified(other), "Claude, who has read it, may keep it: {other}");
-        assert_eq!(parted(&write(&[other]), &[]), Parted { proven: vec![], rest: vec![other.to_string()] });
+        assert_eq!(parted(&write(&[other]), &[]), Parted { proven: vec![], rest: vec![other.to_string()], over: 0 });
     }
 }
 
@@ -176,7 +178,10 @@ fn what_takes_anothers_place_is_the_persons_to_say() {
 fn one_that_is_not_proven_holds_no_other_back() {
     let quote = "Made-up Moth: \u{201c}Draw 2 cards.\u{201d}";
     let judged = parted(&write(&[OWN, "It beats everything.", quote]), &[]);
-    assert_eq!(judged, Parted { proven: vec![OWN.into(), quote.into()], rest: vec!["It beats everything.".into()] });
+    assert_eq!(
+        judged,
+        Parted { proven: vec![OWN.into(), quote.into()], rest: vec!["It beats everything.".into()], over: 0 }
+    );
 }
 
 /// So many lines of one card's text, each another.
@@ -193,6 +198,8 @@ fn a_night_puts_no_more_in_by_itself_than_a_person_would_look_over() {
     let judged = |room| proven_alone::guide(&many, &|_| Vec::new(), (room, false), &here);
     assert_eq!((judged(99).proven.len(), judged(99).rest.len()), (proven_alone::MOST, 25 - proven_alone::MOST));
     assert_eq!((judged(1).proven.len(), judged(0).proven.len()), (1, 0));
+    // Those that found no room are counted: they are asked about, and were proven all the same.
+    assert_eq!((judged(99).over, judged(1).over, judged(0).over), (5, 24, 25));
 }
 
 /// The same twice is one, and what stands there already is neither put in nor asked about.
@@ -200,7 +207,7 @@ fn a_night_puts_no_more_in_by_itself_than_a_person_would_look_over() {
 fn an_entry_goes_in_once() {
     assert_eq!(
         parted(&write(&[OWN, OWN, "It wins.", "It wins."]), &[]),
-        Parted { proven: vec![OWN.into()], rest: vec!["It wins.".into()] }
+        Parted { proven: vec![OWN.into()], rest: vec!["It wins.".into()], over: 0 }
     );
     let stood = [OWN.to_string(), "It wins.".to_string()];
     let here = Here { stood: &stood, ..here(&[]) };
@@ -265,4 +272,66 @@ fn a_write_is_parted_and_nothing_of_it_is_lost() {
     assert_eq!(proven_alone::part(&all, 9, &[OWN.to_string()], "so"), all);
     let decided = [CrewWrite { state: "undone".into(), ..w }];
     assert_eq!(proven_alone::part(&decided, 1, &[OWN.to_string()], "so"), decided);
+}
+
+/// One the app had kept and the person took back is known for that, and for nothing else: a no to one that waited is another thing.
+#[test]
+fn what_was_taken_back_is_known_for_it() {
+    let of = |state: &str, why: &str| CrewWrite { state: state.into(), why: why.into(), ..write(&[OWN]) };
+    let proved = format!("{}again", proven_alone::PROVED);
+    assert!(proven_alone::taken_back(&of("undone", proven_alone::TAKEN)));
+    for other in [of("undone", ""), of("undone", &proved), of("kept", proven_alone::TAKEN), of("pending", "")] {
+        assert!(!proven_alone::taken_back(&other), "{other:?}");
+    }
+}
+
+/// A question about a write, answered with a no where `no`, and its id.
+fn answered(kind: &str, of: &str, data: &str, no: bool) -> (Tray, String) {
+    let ask = Ask {
+        claim: format!("What a worker wrote is right: {of}"),
+        why: "It did not say.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "It is in the guide already.".into(),
+        does: Some(Deed {
+            kind: kind.into(),
+            of: of.into(),
+            data: data.into(),
+            key: of.into(),
+            was: String::new(),
+            deck: String::new(),
+        }),
+        by: Asker { who: "crew".into(), run: String::new(), task: String::new() },
+        outside: vec!["web_fetch a page".into()],
+        unlike: String::new(),
+    };
+    let Held::New(tray, id) = asking::hold(&Tray::of("d-1"), &ask, 5) else { panic!("not held") };
+    let print = tray.get(&id).expect("there").print();
+    let here = At { now: 6, on: "desk-1", via: "desk" };
+    (asking::answer(&tray, &id, &print, !no, "", &here).expect("taken"), id)
+}
+
+/// A no is to the one write, and to the same entry in another of the same place, until it is taken back.
+#[test]
+fn a_no_is_known_by_its_write_and_by_what_it_said() {
+    let (wrote, data) = (proven_alone::KIND, r#"{"resource":"guide:d1","added":["The lanterns go last."]}"#);
+    let (tray, id) = answered(wrote, "c1/7", data, true);
+    let to = |tray: &Tray, of: &str, n: i32| proven_alone::no_to(tray, of, n).is_some();
+    assert!(to(&tray, "c1", 7));
+    assert!(!to(&tray, "c1", 8) && !to(&tray, "c2", 7) && !to(&Tray::of("d1"), "c1", 7));
+    assert!(!to(&answered(wrote, "c1/7", data, false).0, "c1", 7), "a yes is no no");
+    assert!(!to(&answered("siding", "c1/7", data, true).0, "c1", 7), "nor is a no to another kind of thing");
+    let same = |tray: &Tray, w: &CrewWrite| proven_alone::no_to_the_same(tray, w).is_some();
+    assert!(same(&tray, &write(&["Another.", "the lanterns go last"])), "in other capitals, among others");
+    assert!(!same(&tray, &write(&["The lanterns go first."])));
+    assert!(!same(&tray, &CrewWrite { resource: "guide:d2".into(), ..write(&["The lanterns go last."]) }));
+    assert!(!same(&answered(wrote, "c1/7", "nothing that reads", true).0, &write(&["The lanterns go last."])));
+    // Asked again by the app, for it could not be carried out: their word is a no still, until they say another.
+    let again = asking::reopen(&tray, &id, 8);
+    assert!(again != tray && to(&again, "c1", 7) && same(&again, &write(&["The lanterns go last."])));
+    let q = again.get(&id).expect("there");
+    let yes = asking::answer(&again, &id, &q.print(), true, "", &At { now: 9, on: "desk-1", via: "desk" });
+    assert!(!to(&yes.expect("taken"), "c1", 7));
+    let back = asking::take_back(&tray, &id, &At { now: 9, on: "desk-1", via: "desk" }).expect("taken back");
+    assert!(!to(&back, "c1", 7) && !same(&back, &write(&["The lanterns go last."])));
 }

@@ -496,13 +496,13 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
         let pool = window.hands.app.builder.cards.cards().to_vec();
         window.hands.app.builder.renew_pool(CardIndex::build(Vec::new()));
         window.settled();
-        assert_eq!(window.hands.app.builder.standing(), ("No card pool yet".to_string(), None));
+        assert_eq!(window.hands.app.builder.standing(), ("No cards yet".to_string(), None));
         if form == Form::Desk {
             let tip = window.does("action:legality").concat();
             assert!(tip.contains("The deck is checked once the card pool is here."), "{tip}");
         } else {
             window.tap("action:more");
-            assert!(window.menu().contains(&"Legality | No card pool yet".to_string()), "{:?}", window.menu());
+            assert!(window.menu().contains(&"Legality | No cards yet".to_string()), "{:?}", window.menu());
             window.hands.app.menu = None;
         }
         window.hands.shell.run(
@@ -511,7 +511,7 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
             DeskAction::Issues,
         );
         window.settled();
-        says(&window, "No card pool yet.");
+        says(&window, "No cards yet.");
         assert!(!window.mentions("issue") && !window.mentions("Passcode") && !window.says("Not legal"));
         // One the pool lacks is told once the pool is there.
         window.hands.app.builder.deck.main[0] = CardId(900_009_999);
@@ -587,4 +587,44 @@ fn a_card_shown_is_seen_on_a_phone_whose_pool_covers_the_deck() {
         assert_eq!(state.prefs.dock, then, "{at:?}");
         assert_eq!(phone::stop_of(&window.hands.app.settings().phone_dock_stop), then, "{at:?}, kept");
     }
+}
+
+/// A card that is not legal at all is known as one before it is in the deck: three rounds of a stranger's went on finding out.
+#[test]
+fn a_card_that_is_not_legal_says_so_in_the_search_and_as_it_goes_in() {
+    let mut w = desk();
+    let mut cards: Vec<Card> = w.hands.app.builder.cards.cards().to_vec();
+    let deck = w.hands.app.builder.deck.clone();
+    let shown = |w: &Window, at: usize| w.hands.app.builder.results().0[at].id;
+    let (far, near) = (shown(&w, 0), shown(&w, 1));
+    assert!(!deck.main.contains(&far) || !deck.main.contains(&near), "{deck:?}");
+    let place = cards.iter().position(|c| c.id == far).expect("in the pool");
+    (cards[place].formats, cards[place].tcg_date) = (vec!["OCG".into()], None);
+    cards[place].ocg_date = Some("2020-01-01".into());
+    cards[place].absent_from = ["TCG".to_string()].into();
+    w.hands.app.builder.renew_pool(CardIndex::build(cards));
+    w.hands.app.builder.deck = Deck::default();
+    w.settled();
+    let card = w.hands.app.builder.cards.by_id(far).expect("a card").clone();
+    let legal = w.hands.app.builder.cards.by_id(near).expect("a card").clone();
+    let called = |w: &Window, name: &str| w.hands.page.said().all().iter().any(|said| said.name == name);
+    assert!(called(&w, &format!("{}, not legal", card.name)) && called(&w, &legal.name), "{:?}", w.said());
+    let told = "Added. Not released in the TCG: it is not legal there.";
+    let state = &mut w.hands.app.builder;
+    assert!(state.add_card(&card, card.required_section()));
+    assert_eq!(state.said(), Some(told));
+    // Once is enough: whoever adds the second knows.
+    state.say("Something else");
+    assert!(state.add_card(&card, card.required_section()));
+    assert_eq!(state.said(), Some("Something else"));
+    assert!(state.add_card(&legal, legal.required_section()));
+    assert_eq!(state.said(), Some("Something else"));
+    // Where it is out, it is a card like any other.
+    state.format = Format::Ocg;
+    state.deck = Deck::default();
+    assert!(state.add_card(&card, card.required_section()));
+    assert_eq!(state.said(), Some("Something else"));
+    w.settled();
+    assert!(!called(&w, &format!("{}, 1 in the deck, not legal", card.name)));
+    assert!(called(&w, &format!("{}, 1 in the deck", card.name)));
 }

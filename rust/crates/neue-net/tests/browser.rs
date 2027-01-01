@@ -51,6 +51,30 @@ var xhr = new XMLHttpRequest(); xhr.open("POST", "/view-replay?id=1-11", true);
 xhr.onreadystatechange = function () { if (xhr.readyState == 4) document.body.insertAdjacentHTML('beforeend', '<p>Loaded.</p>') };
 xhr.send(new FormData()); }, 1500)</script></body></html>"#;
 
+/// Logins that no field and no English word of the page itself shows, and pages that only look like one.
+const LOGINS: [(&str, &str, bool); 8] = [
+    (
+        "/in/shadow",
+        "<div id=a></div><script>a.attachShadow({mode: 'open'}).innerHTML = '<input type=password>'</script>",
+        true,
+    ),
+    ("/in/frame", "<iframe src=/login width=400 height=300></iframe>", true),
+    ("/in/words", "<p>Bienvenido.</p><button> Iniciar sesión </button>", true),
+    ("/in/ja", "<a href=/login>ログイン</a>", true),
+    ("/in/member", "<a href=/login>ログイン</a><button style='display:none'>ログアウト</button>", false),
+    ("/in/hidden", "<iframe src=/login width=400 height=300 style='display:none'></iframe><p>A guide.</p>", false),
+    ("/in/told", "<p>Log in</p><a href=/guide>How to log in to the lantern</a>", false),
+    ("/in/away", "<iframe src=OTHER/account/sign-in width=400 height=300></iframe>", true),
+];
+
+/// A page whose next part comes a moment after its end is reached: five parts, or without an end.
+const GROWS: &str = r"<html><head><title>Grows</title></head><body><div id=all></div><script>
+let n = 0, busy = false; const last = location.search ? 1e9 : 5;
+const more = () => { n++; all.insertAdjacentHTML('beforeend', `<div style='height:1500px'><p>Part ${n}.</p><a href='/part/${n}'>Lesson ${n}</a></div>`); busy = false; };
+more();
+addEventListener('scroll', () => { if (busy || n >= last || innerHeight + scrollY < document.body.scrollHeight - 50) return; busy = true; setTimeout(more, 400); });
+</script></body></html>";
+
 /// A page that has loaded, and then shows a picture which takes its time.
 const LATE: &str = r"<html><head><title>Late</title></head><body><p>A picture is on its way.</p><script>
 addEventListener('load', () => setTimeout(() => { const i = new Image(200, 200); i.src = '/late.svg'; document.body.append(i) }, 100))
@@ -70,6 +94,12 @@ const r = new MediaRecorder(s, {mimeType: 'video/webm'}), all = []; r.ondataavai
 r.onstop = () => { clearInterval(draws); const v = document.createElement('video'); v.width = 320; v.height = 200;
 v.src = URL.createObjectURL(new Blob(all, {type: 'video/webm'})); document.body.append(v); document.body.append('Ready.') };
 r.start(); setTimeout(() => r.stop(), 7000) })()</script></body></html>";
+/// Six seconds of a drawn picture and no sound, and pages that show it: as their own, and as another site's.
+const SILENT: &[u8] = include_bytes!("silent.webm");
+const SHOWN: [(&str, &str); 2] = [
+    ("/silent", "<video src=/silent.webm width=320 height=200></video>"),
+    ("/apart", "<video src=OTHER/silent.webm width=320 height=200></video>"),
+];
 const PICTURE: &str =
     r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200"/></svg>"#;
 
@@ -98,6 +128,7 @@ impl Pages {
             ("/film", ("text/html", FILM)),
             ("/big.svg", ("image/svg+xml", PICTURE)),
             ("/late", ("text/html", LATE)),
+            ("/grows", ("text/html", GROWS)),
             ("/late.svg", ("image/svg+xml", PICTURE)),
         ]);
         thread::spawn(move || {
@@ -143,12 +174,18 @@ fn serve(mut guest: TcpStream, pages: &HashMap<&str, (&str, &str)>) {
     if path == "/late.svg" {
         thread::sleep(Duration::from_secs(4));
     }
+    // The same place under its other name is another site.
+    let port = guest.local_addr().expect("its place").port();
+    let shown = LOGINS.map(|(at, page, _)| (at, page)).into_iter().chain(SHOWN).find(|(at, _)| *at == path);
+    let shown = shown.map(|(_, page)| page.replace("OTHER", &format!("http://localhost:{port}")));
     let (kind, page) = pages.get(path.as_str()).copied().unwrap_or(("text/html", "<html><body>Nothing</body></html>"));
+    let page = shown.as_deref().unwrap_or(page).as_bytes();
+    let (kind, page) = if path == "/silent.webm" { ("video/webm", SILENT) } else { (kind, page) };
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         page.len()
     );
-    let _ = guest.write_all(head.as_bytes()).and_then(|()| guest.write_all(page.as_bytes()));
+    let _ = guest.write_all(head.as_bytes()).and_then(|()| guest.write_all(page));
 }
 
 fn chrome() -> Option<PathBuf> {
@@ -318,6 +355,60 @@ fn course() -> Course {
     neue_core::kotlinx::constant(r#"{"id":"c","start":"https://guides.example/x"}"#)
 }
 
+/// A login in a part of the page that is its own, in a frame, and in another language; and what is none.
+#[test]
+fn a_login_is_seen_wherever_it_stands() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), &never());
+    for (path, _, asks) in LOGINS {
+        b.open(&format!("{}{path}", pages.base), None).expect("a page");
+        assert_eq!(b.asks_login(), Ok(asks), "{path}");
+    }
+}
+
+/// A page that brings its next part as its end is reached is read whole, its links and its words; one without an end is left.
+#[test]
+fn a_page_that_grows_as_it_is_scrolled_is_read_to_its_end() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), &never());
+    b.open(&format!("{}/grows", pages.base), None).expect("a page");
+    let links = b.links().expect("asked");
+    assert_eq!(
+        links.iter().map(|(words, _)| words.as_str()).collect::<Vec<_>>(),
+        ["Lesson 1", "Lesson 2", "Lesson 3", "Lesson 4", "Lesson 5"]
+    );
+    let began = Instant::now();
+    assert_eq!(b.links().expect("asked").len(), 5);
+    assert!(began.elapsed() < Duration::from_secs(1), "scrolled once");
+    b.open(&format!("{}/grows", pages.base), None).expect("a page");
+    b.pictures();
+    assert!(b.marked_html().expect("asked").contains("Part 5."));
+    b.open(&format!("{}/grows?ever", pages.base), None).expect("a page");
+    let began = Instant::now();
+    assert!(b.links().expect("asked").len() > 5);
+    assert!(began.elapsed() < Duration::from_secs(28), "{:?}", began.elapsed());
+}
+
+/// A person may open a tab of their own over the study's page: it is in view to itself all the same, or it would not grow as it is scrolled.
+#[test]
+fn a_page_behind_another_tab_is_read_whole_too() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), &never());
+    b.open(&format!("{}/grows", pages.base), None).expect("a page");
+    let mut said = [0; 15];
+    let port = std::fs::read_to_string(folder.path().join("profile/DevToolsActivePort")).expect("the port");
+    let mut asks = TcpStream::connect(("127.0.0.1", port.lines().next().expect("a port").parse().expect("a number")))
+        .expect("the browser");
+    asks.write_all(b"PUT /json/new?about:blank HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .expect("asked");
+    asks.read_exact(&mut said).expect("answered");
+    assert_eq!(&said, b"HTTP/1.1 200 OK", "a tab over it");
+    assert_eq!(b.links().expect("asked").len(), 5);
+}
+
 #[test]
 fn what_a_page_itself_receives_is_kept_and_a_login_and_a_player_are_seen() {
     let Some(program) = chrome() else { return };
@@ -371,6 +462,27 @@ fn a_videos_sound_is_recorded_as_it_plays() {
     b.stop_listening().expect("stopped");
     let frame = b.video_frame(1.0).expect("asked").expect("a picture of it");
     assert!(frame.starts_with(b"\xff\xd8\xff"));
+}
+
+/// A film with no sound is played for its pictures, and so is one whose sound the browser may not have.
+#[test]
+fn a_film_whose_sound_cannot_be_had_is_played_all_the_same() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), &never());
+    for (path, says) in [("/silent", "silent"), ("/apart", "unheard: SecurityError")] {
+        b.open(&format!("{}{path}", pages.base), None).expect("a page");
+        let said = b.listen(1.5).expect("asked");
+        assert!(said.starts_with(says), "{path}: {said}");
+        let until = Instant::now() + Duration::from_secs(30);
+        while b.video().expect("asked").expect("a film").time < 1.0 {
+            assert!(Instant::now() < until, "{path} does not play");
+            thread::sleep(Duration::from_millis(200));
+        }
+        assert!(b.video_frame(1.0).expect("asked").is_some(), "{path}");
+        b.stop_listening().expect("stopped");
+        assert_eq!(b.take_sound(), Ok(Vec::new()));
+    }
 }
 
 #[test]

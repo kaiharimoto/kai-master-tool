@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use crate::ai::goal::judge;
 use crate::ai::goal::record::{AI, APP, CLAUDE, Goal, GoalBook, OPEN, PERSON, Wanted};
+use crate::ai::operator_words;
 use crate::ai::take;
 use crate::ai::web::one_line;
 use crate::kotlin;
@@ -22,6 +23,9 @@ const WHY: usize = 300;
 const WORDS: usize = 600;
 /// So many refusals are shown, the newest first.
 const REFUSED: usize = 8;
+
+/// Who marked a part where the owner did not.
+const AT_THE_DESK: &str = "Claude, who works for the owner from outside the app and is not the owner,";
 
 /// What a unit is for.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -100,13 +104,17 @@ impl For {
         out.extend(said("Work on", &self.target, WHY));
         out.extend(said("Why now, in the planner's words, a model's and not the owner's", &self.why, WHY));
         for (mark, words) in &self.marks {
-            let words = take(kotlin::trim(words), WORDS);
+            let words = kotlin::trim(words);
+            // What Claude put on it says so at the front of its words (B1690).
+            let claudes = words.strip_prefix(kotlin::trim(operator_words::LEAD));
+            let (who, words) = claudes.map_or(("The owner", words), |rest| (AT_THE_DESK, kotlin::trim(rest)));
+            let words = take(words, WORDS);
             let words = if words.is_empty() {
                 String::new()
             } else {
                 format!(", and said: {}", one_line::of(&words, WORDS, true))
             };
-            out.push(format!("The owner marked it \u{201c}{}\u{201d}{words}", kotlin::lowercase(mark)));
+            out.push(format!("{who} marked it \u{201c}{}\u{201d}{words}", kotlin::lowercase(mark)));
         }
         let list = |head: &str, lines: &[String]| {
             let lines: Vec<String> = lines.iter().map(|l| format!("- {}", one_line::of(l, WHY, true))).collect();

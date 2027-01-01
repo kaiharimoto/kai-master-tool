@@ -330,21 +330,14 @@ fn save_edits_held(app: &App, deck: &str, edits: &[(Edit, Draft)], chapter: Opti
     }
     // What a pass of Ai's suggested is picked by the person, and is Ai's wording all the same.
     if chapter.is_none() {
-        note_own(app, deck, edits)?;
+        note_own(app, deck, &changed(edits))?;
     }
     shelf::write(app, &file, &result)
 }
 
-/// What the person wrote, noted as their own before the guide has it: a note of words that never came to stand says nothing. One that a later
-/// app wrote is left as it is.
-fn note_own(app: &App, deck: &str, edits: &[(Edit, Draft)]) -> Result<(), String> {
-    let path = own_words::path(deck);
-    let text = shelf::read(app, &path);
-    if text.is_none() && shelf::there(app, &path) {
-        return Err("Which words of this guide are yours could not be read, so nothing was saved. Try again.".into());
-    }
-    let Some(was) = own_words::read(text.as_deref()) else { return Ok(()) };
-    let mut own = was.clone();
+/// The places and the words of `edits` that the person changed.
+fn changed(edits: &[(Edit, Draft)]) -> Vec<(Spot, &str)> {
+    let mut all = Vec::new();
     for (base, draft) in edits {
         let place = &base.place;
         let spot = match (place.chapter.as_str(), place.section.as_str(), place.block.as_str()) {
@@ -354,12 +347,22 @@ fn note_own(app: &App, deck: &str, edits: &[(Edit, Draft)]) -> Result<(), String
             (_, section, "") => Spot::Section(section.to_string()),
             (.., block) => Spot::Block(block.to_string()),
         };
-        for part in &base.parts {
-            if let Some(said) = typed(draft, &part.key).filter(|said| *said != part.value) {
-                own = own.noted(&spot, said, shelf::now());
-            }
-        }
+        let said = base.parts.iter().filter_map(|p| typed(draft, &p.key).filter(|said| *said != p.value));
+        all.extend(said.map(|said| (spot.clone(), said)));
     }
+    all
+}
+
+/// What the person wrote, noted as their own before the guide has it: a note of words that never came to stand says nothing. One that a later
+/// app wrote is left as it is.
+pub(super) fn note_own(app: &App, deck: &str, wrote: &[(Spot, &str)]) -> Result<(), String> {
+    let path = own_words::path(deck);
+    let text = shelf::read(app, &path);
+    if text.is_none() && shelf::there(app, &path) {
+        return Err("Which words of this guide are yours could not be read, so nothing was saved. Try again.".into());
+    }
+    let Some(was) = own_words::read(text.as_deref()) else { return Ok(()) };
+    let own = wrote.iter().fold(was.clone(), |own, (spot, said)| own.noted(spot, said, shelf::now()));
     if own == was {
         return Ok(());
     }
@@ -394,7 +397,7 @@ fn patched(source: &Element, book: &GuideBook, base: &Edit, draft: &Draft) -> Re
 }
 
 /// `updatedAt`: now, and always later than it was.
-fn stamp(root: &mut Object, book: &GuideBook) {
+pub(super) fn stamp(root: &mut Object, book: &GuideBook) {
     root.put("updatedAt", Element::literal(shelf::now().max(book.updated_at.wrapping_add(1)).to_string()));
 }
 

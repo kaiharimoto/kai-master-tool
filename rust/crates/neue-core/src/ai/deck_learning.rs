@@ -104,10 +104,11 @@ pub fn sitting(deck_id: &str, path: &str) -> bool {
 }
 
 /// `DeckLearning.carried(from, to)`: what a copy of a deck takes with it, `from` path to `to` path: its guide, reader's
-/// guide, marks and suggestions, reports, proofs and playbook, the rules made of Ai's mistakes, and which words are the person's own.
+/// guide, marks and suggestions, reports, proofs and playbook, the rules made of Ai's mistakes, which words are the person's own, and
+/// which entries of the guide's memory are Ai's (B1678).
 #[must_use]
 pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
-    let each: [fn(&str) -> String; 10] = [
+    let each: [fn(&str) -> String; 11] = [
         |d| ai_memory::path(MemoryKind::Guide, Some(d)),
         guide_book::path,
         book_notes::path,
@@ -118,6 +119,7 @@ pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
         playbook_words,
         rule::path,
         own_words::path,
+        |d| remembered::path(&ai_memory::path(MemoryKind::Guide, Some(d))),
     ];
     each.iter().map(|f| (f(from), f(to))).collect()
 }

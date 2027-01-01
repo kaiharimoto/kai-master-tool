@@ -18,6 +18,8 @@ mod brains;
 mod checks_tests;
 #[cfg(test)]
 mod claude_tests;
+#[cfg(test)]
+mod crew_checks_tests;
 mod crew_tools;
 pub mod crews;
 #[cfg(test)]
@@ -31,6 +33,10 @@ mod goals_tests;
 mod learning;
 pub mod machine;
 mod model;
+#[cfg(test)]
+mod opened_tests;
+#[cfg(test)]
+mod pairs_tests;
 #[cfg(test)]
 mod proving_tests;
 #[cfg(test)]

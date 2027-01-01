@@ -25,9 +25,13 @@ fn file(name: &str) -> Value {
 
 /// The window the shot called `name` is of, once what it reads has been read.
 fn shown(name: &str, at: (Form, (i32, i32), f32)) -> (Window, Made) {
+    showing(&file(name), at)
+}
+
+fn showing(talk: &Value, at: (Form, (i32, i32), f32)) -> (Window, Made) {
     let (mut w, made) = open(at);
     library::save_builder(&mut w.hands.app).expect("saved");
-    put(&file(name), &mut w.hands.app);
+    put(talk, &mut w.hands.app);
     w.settled();
     w.settled();
     (w, made)
@@ -149,13 +153,26 @@ fn a_long_study_keeps_its_latest_and_no_more_of_each() {
     assert_eq!((m.written.len(), m.written[0].place.as_str(), m.written[0].text.len()), (300, "10", 6_000));
 }
 
+/// A video that was not heard is told to the person too, and not to Ai alone.
+#[test]
+fn a_course_says_which_videos_were_not_heard() {
+    let said = "Chapter 1's video was not heard, so its notes come from the page alone. Its sound could not be read.";
+    let mut talk = file("course");
+    let place = "ai/courses/lanterns/course.json";
+    let mut course: Value = serde_json::from_str(talk["files"][place].as_str().expect("the course")).expect("json");
+    (course["chapters"][0]["watched"], course["chapters"][0]["videoNote"]) = (true.into(), said.into());
+    talk["files"][place] = course.to_string().into();
+    let (w, _) = showing(&talk, DESK);
+    assert!(w.says(said), "{:?}", w.said());
+}
+
 #[test]
 fn a_paused_course_says_where_it_is_and_what_is_kept() {
     let (mut w, made) = shown("course", DESK);
     assert!(w.says("Studying \u{b7} Lanterns from the beginning"));
     assert!(w.says("Paused. \u{b7} 2 of 4 chapters \u{b7} 2 of 3 replays"), "{:?}", w.said());
     assert!(w.says("Kept on this computer: 3 of 4 pages, 6 pictures, 2 replays."));
-    assert!(w.mentions("Last exam: ") && w.mentions("1 chapter video without captions wait for the voice model"));
+    assert!(w.mentions("Last exam: ") && w.mentions("1 chapter video without captions waits to be heard"));
     for name in ["resume", "exam", "control", "replays", "copy", "stop"] {
         assert!(w.has(&format!("ai:course:{name}")), "{name}");
     }
@@ -221,7 +238,7 @@ fn what_can_be_done_follows_what_the_study_is_doing() {
     );
     assert!(w.says("Stop the exam") && !w.has("ai:course:exam") && !w.mentions("Last exam"));
     with(&mut w, &|s| (s.exam.control, s.exam.line) = (true, "Position 3 of 12".into()));
-    assert!(w.says("Stop the control") && w.says("Position 3 of 12"));
+    assert!(w.says("Stop the exam") && w.says("Position 3 of 12"));
     with(&mut w, &|s| s.exam = study::Sat::default());
     with(&mut w, &|s| (s.awaiting_login, s.line) = (true, " ".into()));
     assert!(w.has("ai:course:begin") && !w.has("ai:course:resume") && w.mentions("Ready \u{b7} 2 of 4 chapters"));

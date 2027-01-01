@@ -26,9 +26,10 @@ use super::archive::{self, Input, Talk};
 use super::files::{Files, media_name};
 use super::holder::Presentations;
 use super::out::safe_name;
+use super::stand;
 use crate::library::now;
 use crate::shell::App;
-use crate::{faces, markers, own_art};
+use crate::{art_library, faces, markers, own_art};
 
 /// The largest a print may be, in bytes.
 const LARGEST: usize = 16_777_216;
@@ -99,6 +100,13 @@ impl Source {
     }
 }
 
+/// What a profile of the deck `name` is called until somebody says otherwise: a deck called "Lamp deck" does not say it twice.
+#[must_use]
+pub fn titled(name: &str) -> String {
+    let says = name.rsplit(' ').next().is_some_and(|last| last.eq_ignore_ascii_case("deck"));
+    if says { format!("{name} profile") } else { format!("{name} deck profile") }
+}
+
 /// The library's deck called `id`.
 pub fn saved(app: &App, id: &str) -> Option<Source> {
     let stored = neue_store::decks::by_id(app.library.as_deref()?, id).ok()??;
@@ -165,6 +173,15 @@ pub fn attach(p: Presentation, files: &Files, prints: &Prints) -> Result<Present
         }
     }
     Ok(Presentation { card_media: Map(media), ..p })
+}
+
+/// `wantArt(p)`: the originals of every card `p` draws are fetched before the rest of the library, but of those whose print is with
+/// it. Until the library is whole, a card drawn large came first as its small render, slide after slide.
+pub fn wants_art(app: &App, p: &Presentation) {
+    let arts = p.deck.as_ref().map(|deck| deck.arts.0.as_slice()).unwrap_or_default();
+    let with_it = |id: &i32| p.card_media.0.iter().any(|(of, _)| of == id);
+    let cards = picture_cards(p).into_iter().filter(|id| !with_it(id)).map(|id| (id, stand::printed(arts, id)));
+    art_library::asks(app, &cards.collect::<Vec<_>>());
 }
 
 /// How many of the prints it draws are not with it.
@@ -282,8 +299,8 @@ pub fn live_deck(app: &App, id: &str) -> Option<Live> {
 pub fn outline(app: &App, present: &mut Presentations, brief: bool) {
     let Some(p) = present.open().cloned() else { return };
     let live = live(app, &p);
-    present.job("Preparing a starting outline", move || {
-        let live = live.ok_or("An assistant outline needs a saved deck. Save or sync the deck first.")?;
+    present.job("Preparing an outline", move || {
+        let live = live.ok_or("An outline needs a saved deck. Save or sync the deck first.")?;
         let text = live.read(|data| written(&p, data, brief))??;
         let kind = if brief { "brief" } else { "profile" };
         Ok(Made::File(format!("{}.{kind}.json", safe_name(&p.name)), text.into_bytes()))
@@ -435,5 +452,17 @@ pub fn compiling(
         let card = |id: i32| cards.by_id(CardId(id));
         let data = ProfileInputs::new(deck, guide.as_ref(), &card).map_err(|why| why.to_string())?;
         attach(data.compile(&plan, &id, now(), &Map::default(), &mut random)?, &files, &prints)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::titled;
+
+    #[test]
+    fn a_profile_says_deck_once() {
+        assert_eq!(titled("Lamp of Tin"), "Lamp of Tin deck profile");
+        assert_eq!((titled("deck"), titled("Lamp Deck")), ("deck profile".into(), "Lamp Deck profile".into()));
+        assert_eq!(titled("Sundeck"), "Sundeck deck profile");
     }
 }

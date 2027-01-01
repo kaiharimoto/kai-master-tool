@@ -16,44 +16,48 @@
 {"bounds":[42.0,847.0,105.0,900.0],"props":{"Text":"[2-1]"}}
 {"bounds":[231.0,805.0,342.0,847.0],"props":{"Text":"[Rounds]"}}
 {"bounds":[231.0,847.0,325.0,900.0],"props":{"Text":"[3 of 7]"}}
-{"bounds":[42.0,926.0,163.0,968.0],"props":{"Text":"[Round 4]"}}
-{"bounds":[205.0,926.0,1038.0,968.0],"props":{"Text":"[report it within 5 minutes]"}}
-{"bounds":[42.0,1031.0,251.0,1084.0],"props":{"Text":"[Marsh Choir]"}}
-{"bounds":[293.0,1031.0,499.0,1084.0],"props":{"Text":"[Glass Heron]"}}
-{"bounds":[42.0,1157.0,1017.0,1210.0],"props":{"Text":"[Tin Orchard, the list from the winter regional and a name long enough to wrap]"}}
-{"bounds":[42.0,1283.0,286.0,1336.0],"props":{"Text":"[Quiet Harbour]"}}
-{"bounds":[42.0,1435.0,221.0,1488.0],"props":{"Text":"[Their deck]"}}
-{"bounds":[42.0,1398.0,987.0,1524.0],"props":{"EditableText":""}}
-{"bounds":[51.0,1587.0,117.0,1640.0],"props":{"Text":"[2–0]"}}
-{"bounds":[177.0,1587.0,243.0,1640.0],"props":{"Text":"[2–1]"}}
-{"bounds":[303.0,1587.0,369.0,1640.0],"props":{"Text":"[1–2]"}}
-{"bounds":[429.0,1587.0,495.0,1640.0],"props":{"Text":"[0–2]"}}
-{"bounds":[546.0,1587.0,634.0,1640.0],"props":{"Text":"[Draw]"}}
-{"bounds":[676.0,1587.0,763.0,1640.0],"props":{"Text":"[Time]"}}
-{"bounds":[42.0,1739.0,229.0,1792.0],"props":{"Text":"[Siding plan]"}}
-{"bounds":[310.0,1739.0,517.0,1792.0],"props":{"Text":"[Round clock]"}}
-{"bounds":[42.0,1854.0,1038.0,1960.0],"props":{"Text":"[6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
-{"bounds":[42.0,2028.0,137.0,2070.0],"props":{"Text":"[R1]"}}
-{"bounds":[137.0,2023.0,195.0,2076.0],"props":{"Text":"[W]"}}
-{"bounds":[195.0,2023.0,783.0,2076.0],"props":{"Text":"[Marsh Choir · 2–1]"}}
-{"bounds":[783.0,2028.0,912.0,2070.0],"props":{"Text":"[said 70%]"}}
-{"bounds":[912.0,1986.0,1038.0,2112.0],"props":{"ContentDescription":"[Remove]"}}
-{"bounds":[965.0,2023.0,985.0,2076.0],"props":{"Text":"[×]"}}
-{"bounds":[42.0,2180.0,137.0,2222.0],"props":{"Text":"[R2]"}}
-{"bounds":[137.0,2175.0,195.0,2228.0],"props":{"Text":"[L]"}}
-{"bounds":[195.0,2175.0,783.0,2228.0],"props":{"Text":"[Glass Heron · 1–2]"}}
-{"bounds":[783.0,2180.0,912.0,2222.0],"props":{"Text":"[said 30%]"}}
-{"bounds":[912.0,2138.0,1038.0,2253.0],"props":{"ContentDescription":"[Remove]"}}
-{"bounds":[965.0,2175.0,985.0,2228.0],"props":{"Text":"[×]"}}
+{"bounds":[42.0,926.0,458.0,979.0],"props":{"Text":"[Press a round to mend it.]"}}
+{"bounds":[42.0,1005.0,163.0,1047.0],"props":{"Text":"[Round 4]"}}
+{"bounds":[205.0,1005.0,1038.0,1047.0],"props":{"Text":"[report it within 5 minutes]"}}
+{"bounds":[42.0,1110.0,251.0,1163.0],"props":{"Text":"[Marsh Choir]"}}
+{"bounds":[293.0,1110.0,499.0,1163.0],"props":{"Text":"[Glass Heron]"}}
+{"bounds":[42.0,1236.0,1017.0,1289.0],"props":{"Text":"[Tin Orchard, the list from the winter regional and a name long enough to wrap]"}}
+{"bounds":[42.0,1362.0,286.0,1415.0],"props":{"Text":"[Quiet Harbour]"}}
+{"bounds":[42.0,1514.0,221.0,1567.0],"props":{"Text":"[Their deck]"}}
+{"bounds":[42.0,1477.0,987.0,1603.0],"props":{"EditableText":""}}
+{"bounds":[51.0,1666.0,117.0,1719.0],"props":{"Text":"[2–0]"}}
+{"bounds":[177.0,1666.0,243.0,1719.0],"props":{"Text":"[2–1]"}}
+{"bounds":[303.0,1666.0,369.0,1719.0],"props":{"Text":"[1–2]"}}
+{"bounds":[429.0,1666.0,495.0,1719.0],"props":{"Text":"[0–2]"}}
+{"bounds":[546.0,1666.0,634.0,1719.0],"props":{"Text":"[Draw]"}}
+{"bounds":[676.0,1666.0,763.0,1719.0],"props":{"Text":"[Time]"}}
+{"bounds":[42.0,1818.0,229.0,1871.0],"props":{"Text":"[Siding plan]"}}
+{"bounds":[310.0,1818.0,517.0,1871.0],"props":{"Text":"[Round clock]"}}
+{"bounds":[42.0,1933.0,415.0,1986.0],"props":{"Text":"[Win all 4 left for Top 8.]"}}
+{"bounds":[42.0,2012.0,704.0,2138.0],"props":{"ContentDescription":"[Mend round 1]"}}
+{"bounds":[42.0,2054.0,137.0,2096.0],"props":{"Text":"[R1]"}}
+{"bounds":[137.0,2049.0,195.0,2102.0],"props":{"Text":"[W]"}}
+{"bounds":[195.0,2049.0,704.0,2102.0],"props":{"Text":"[Marsh Choir · 2–1]"}}
+{"bounds":[704.0,2054.0,912.0,2096.0],"props":{"Text":"[odds said 70%]"}}
+{"bounds":[912.0,2012.0,1038.0,2138.0],"props":{"ContentDescription":"[Remove]"}}
+{"bounds":[965.0,2049.0,985.0,2102.0],"props":{"Text":"[×]"}}
+{"bounds":[42.0,2164.0,704.0,2253.0],"props":{"ContentDescription":"[Mend round 2]"}}
+{"bounds":[42.0,2206.0,137.0,2248.0],"props":{"Text":"[R2]"}}
+{"bounds":[137.0,2201.0,195.0,2253.0],"props":{"Text":"[L]"}}
+{"bounds":[195.0,2201.0,704.0,2253.0],"props":{"Text":"[Glass Heron · 1–2]"}}
+{"bounds":[704.0,2206.0,912.0,2248.0],"props":{"Text":"[odds said 30%]"}}
+{"bounds":[912.0,2164.0,1038.0,2253.0],"props":{"ContentDescription":"[Remove]"}}
+{"bounds":[965.0,2201.0,985.0,2253.0],"props":{"Text":"[×]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Mend round 3]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[R3]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[W]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Paper Comet · 2–0]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[said 42%]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[odds said 42%]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Remove]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[×]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[After each round, take the side cards back out: the deck must match its registered list at the start of every match.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[What the odds said, scored]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Brier]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Score]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0.170]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A coin's]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0.25]"}}
@@ -61,53 +65,53 @@
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[3]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Too few rounds yet to say whether the odds beat a coin.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Glass Heron]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1 round · said 30% · won 0% · Brier 0.093]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1 round · said 30% · won 0% · score 0.093]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Marsh Choir]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1 round · said 70% · won 100% · Brier 0.087]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1 round · said 70% · won 100% · score 0.087]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Paper Comet]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1 round · said 42% · won 100% · Brier 0.331]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Calibration — said 0%–35%: won 0% of 1 · said 35%–50%: won 100% of 1 · said 65%–100%: won 100% of 1]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[1 round · said 42% · won 100% · score 0.331]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[When it said so, how often it was so: said 0%–35%: won 0% of 1 · said 35%–50%: won 100% of 1 · said 65%–100%: won 100% of 1]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Bring and do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Decklist printed and filled in]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Decklist printed and filled in]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Photo ID and your CARD GAME ID]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Photo ID and your CARD GAME ID]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The deck, matching the registered list]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[The deck, matching the registered list]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Sleeves, identical across Main and Side, and spares]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Sleeves, identical across Main and Side, and spares]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A die, a coin and counters]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[A die, a coin and counters]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Tokens, clearly labelled]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Tokens, clearly labelled]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Pen and paper for Life Points]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Pen and paper for Life Points]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Printouts of any errata you rely on]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Printouts of any errata you rely on]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Water and something to eat between rounds]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Water and something to eat between rounds]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Checked in on time]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Checked in on time]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[On]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Off]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Done]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[21.0,2253.0,181.0,2400.0],"props":{"ContentDescription":"[Builder]"}}
 {"bounds":[82.0,2285.0,120.0,2327.0],"props":{"Text":"[01]"}}
 {"bounds":[49.0,2327.0,153.0,2369.0],"props":{"Text":"[Builder]"}}

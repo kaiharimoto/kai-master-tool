@@ -151,6 +151,7 @@ fn hosted() -> Table {
 
 fn hosts(t: &mut Table) {
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     t.click("duel:setup:open");
 }
@@ -302,6 +303,8 @@ fn a_guest_is_sent_each_line_once_and_all_of_them_when_it_is_back() {
 fn a_seat_is_nobody_elses() {
     let (mut t, token) = seated(duel_wire::OFF);
     let id = t.duel().game.as_ref().expect("a duel").header.id.clone();
+    // Heard from since it sat down, so it had its token (`a_guest_whose_welcome_never_came_has_its_seat`).
+    say(&mut t, &Wire::Look(Look { open: false }));
     ends(&mut t);
     for other in [None, Some("another".to_string())] {
         arrives(&mut t);
@@ -471,6 +474,57 @@ fn a_setting_said_again_writes_nothing() {
     assert!(std::fs::read_to_string(&kept).expect("kept again").contains(duel_wire::ALWAYS));
 }
 
+/// The line went before the welcome came: the guest has no token to come back by, and has its seat all the same. Nobody else has, nor
+/// has it once it was heard from, or while its first link still stands.
+#[test]
+fn a_guest_whose_welcome_never_came_has_its_seat() {
+    let (mut t, token) = seated(duel_wire::OFF);
+    let duel = |t: &Table| (t.log(), t.duel().game.as_ref().expect("a duel").header.id.clone());
+    let was = duel(&t);
+    let came = hello(&t);
+    let comes = |t: &mut Table, hello: &Hello| {
+        arrives(t);
+        say(t, &Wire::Hello(hello.clone()));
+        words()
+    };
+    let full = rejected("A duel is in play at this table.");
+    let first = FAR.with_borrow_mut(|far| far.hears.take());
+    assert_eq!(comes(&mut t, &came), full, "its first link still stands");
+    first.expect("its link")(Err("gone".into()));
+    heard(&mut t);
+    for other in [
+        Hello { name: "Robin".into(), ..came.clone() },
+        Hello { main: came.main[1..].to_vec(), ..came.clone() },
+        Hello { deck_name: "Lantern Parade".into(), ..came.clone() },
+        Hello { side: Some(Vec::new()), ..came.clone() },
+        Hello { token: Some("made up".into()), ..came.clone() },
+    ] {
+        assert_eq!(comes(&mut t, &other), full);
+    }
+    // What it waits for may be another thing by now.
+    arrives(&mut t);
+    say(&mut t, &Wire::Hello(Hello { windows: duel_wire::ALWAYS.into(), ..came.clone() }));
+    let told = said();
+    assert_eq!((welcomed(&told).token, updates(&told).len()), (token, 1));
+    assert_eq!(updates(&told)[0].lines.len(), t.entries(), "the whole log");
+    assert_eq!(duel(&t), was, "the same duel");
+    // Heard from, it has its token.
+    say(&mut t, &Wire::Look(Look { open: false }));
+    ends(&mut t);
+    assert_eq!(comes(&mut t, &came), full);
+    // So has one that came back by it, whatever it said since.
+    let (mut t, token) = seated(duel_wire::OFF);
+    let came = hello(&t);
+    ends(&mut t);
+    arrives(&mut t);
+    say(&mut t, &Wire::Hello(Hello { token: Some(token.clone()), ..came.clone() }));
+    assert_eq!(welcomed(&said()).token, token);
+    ends(&mut t);
+    arrives(&mut t);
+    say(&mut t, &Wire::Hello(came));
+    assert_eq!(words(), rejected("A duel is in play at this table."));
+}
+
 /// What holds the table for the guest is the guest's own to say, when it sits down and after.
 #[test]
 fn the_guest_says_what_waits_for_it() {
@@ -504,6 +558,7 @@ fn a_yes_is_only_an_answer() {
     let yes = Wire::TakeBack(TakeBack::new(false, true));
     let no = Wire::TakeBack(TakeBack::new(false, false));
     let (mut t, _) = seated(duel_wire::OFF);
+    t.played("lp -50");
     t.played("lp -100");
     let _ = said();
     let was = t.log();
@@ -518,7 +573,10 @@ fn a_yes_is_only_an_answer() {
     let after = update();
     assert_eq!((after.cursor, after.take_back_from), (asked.cursor - 1, None));
     assert_eq!(kept(&t), count - 1);
-    // Once.
+    // Once: the same yes come twice, and one after another move.
+    let was = t.log();
+    say(&mut t, &yes);
+    assert_eq!(t.log(), was);
     t.played("lp -200");
     let was = t.log();
     say(&mut t, &yes);
@@ -570,6 +628,35 @@ fn a_guest_takes_back_only_its_own() {
     t.click("duel:net:allow");
     assert_eq!(t.duel().game.as_ref().expect("a duel").cursor, stood);
     assert_eq!(t.state().seat(1).expect("a seat").lp, 8_000);
+}
+
+/// Asked again on another link while the first was being allowed, it is about a move that is back already: nobody is asked for
+/// the move before it.
+#[test]
+fn an_ask_of_before_a_move_was_taken_back_is_not_put_again() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    say(&mut t, &intent(1, lp(1, -100)));
+    say(&mut t, &intent(2, lp(1, -200)));
+    let heard = |sent: Vec<Option<Wire>>| {
+        let told =
+            sent.into_iter().rev().find_map(|w| if let Some(Wire::Update(u)) = w { Some(u.taken) } else { None });
+        told.expect("the table")
+    };
+    let asks = |taken| Wire::TakeBack(TakeBack { taken, ..TakeBack::new(true, false) });
+    let first = heard(said());
+    assert_eq!(first, Some(0));
+    say(&mut t, &asks(first));
+    t.click("duel:net:allow");
+    assert_eq!(t.state().seat(1).expect("a seat").lp, 7_900);
+    let now = heard(said());
+    say(&mut t, &asks(first));
+    assert!(t.duel().net.asked.is_none() && !t.window.has("duel:net:allow"), "that one is back already");
+    // Asked at the table as it is now, it is the move before, and one from an app that does not say is asked as ever.
+    for taken in [now, None] {
+        say(&mut t, &asks(taken));
+        assert!(t.duel().net.asked.is_some(), "{taken:?}");
+        t.click("duel:net:refuse");
+    }
 }
 
 /// A puzzle is saved from no table of two people's, one that was left among them; a replay read over that one is this screen's.
@@ -628,6 +715,7 @@ fn code() -> String {
 fn joins(t: &mut Table) {
     let links = links();
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:2");
     t.click("duel:setup:code");
     t.window.hands.typed(&code());
@@ -1136,8 +1224,10 @@ fn the_row_says_what_there_is_to_say() {
     // What is said of joining is not said of hosting.
     let mut t = app();
     joins(&mut t);
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     assert!(!t.window.says("Joining\u{2026}") && t.window.has("duel:setup:open"));
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:2");
     assert!(t.window.says("Joining\u{2026}"));
 }

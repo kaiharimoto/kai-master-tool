@@ -60,6 +60,14 @@ pub struct ReplayInfo {
     pub duel: String,
 }
 
+/// The replay a duel was kept as when it was left, as it was written then: where the same duel is left again, it is that one.
+pub(super) struct Left {
+    duel: String,
+    id: String,
+    print: String,
+    name: String,
+}
+
 /// `Replay`: a replay open on the table, where it stands, and whether it is playing.
 pub struct Replay {
     /// Its id in the library.
@@ -362,8 +370,18 @@ impl Duels {
         self.load_replays();
         let print = DuelCodec::print(&record);
         if !self.library.replays.iter().any(|r| r.print == print) {
-            self.write_replay(&self.free_id(now), &record);
+            // A test hand gone back to and left again is the replay it was, unless the person has done something with that.
+            let duel = &record.header.id;
+            let was = self.left.iter().find(|left| from == 0 && left.duel == *duel).filter(|left| {
+                self.library.replays.iter().any(|r| (&r.id, &r.print, &r.name) == (&left.id, &left.print, &left.name))
+            });
+            let id = was.map_or_else(|| self.free_id(now), |left| left.id.clone());
+            self.write_replay(&id, &record);
             self.load_replays();
+            if from == 0 {
+                self.left.retain(|left| left.duel != *duel);
+                self.left.push(Left { duel: duel.clone(), id, print, name: record.name.clone() });
+            }
         }
     }
 
@@ -633,7 +651,10 @@ impl Duels {
         }
         let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
         match replays::branch(&r.record, at) {
-            Ok(game) => {
+            Ok(mut game) => {
+                // When it was made, which tells it from another what if of the same moment, and from its deal.
+                let dealt = game.entries.first().map_or(game.header.created, |e| e.at);
+                game.header.created = self.now().max(dealt.saturating_add(1));
                 self.keep_left(app);
                 self.attacking = None;
                 self.origin = Some((id, at));

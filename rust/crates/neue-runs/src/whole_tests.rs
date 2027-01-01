@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use neue_core::ai::chat::{AiSession, ChatTurn, Usage};
+use neue_core::ai::chat::{AiSession, ChatTurn, MODE_SEMINAR, Usage};
+use neue_core::ai::compaction::SUMMARY_ASK;
 use neue_core::ai::crew::crew_carry_on::{self, BY, SPENT};
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
@@ -14,13 +15,16 @@ use neue_core::ai::operator_words;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::DuelAction;
 use neue_core::kotlinx;
+use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_net::live::Stop;
 use neue_pages::ai::crews::Engine as _;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::Input;
+use neue_pages::library;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
+use neue_store::decks::{self, StoredDeck};
 
 use crate::crews::tests::{Room, Says, form};
 use crate::table_tests::{cards, table};
@@ -119,6 +123,78 @@ fn a_question_nobody_answered_is_asked_again_by_one_press() {
     assert_eq!(count(), 2);
     let said: Vec<String> = talk.turns.iter().flat_map(ChatTurn::person_words).collect();
     assert_eq!((said, talk.turns.len()), (vec!["Pick one for me.".to_string()], 2));
+}
+
+const SEMINAR: &str = "s1800000000000";
+
+/// A deck of made-up cards, open in the builder, and a seminar of it that was written out.
+fn taught(room: &mut Room) {
+    let app = &mut room.host.app;
+    app.builder.renew_pool(CardIndex::build(cards()));
+    let deck = Deck { main: cards().iter().take(4).map(|card| card.id).collect(), ..Deck::default() };
+    let (id, name) = ("lanterns".to_string(), "Lanterns".to_string());
+    let entry = DeckEntry { id, name, deck, created_at: 1, updated_at: 1, notes: String::new() };
+    decks::put(app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
+    assert!(library::load(app, "lanterns"));
+    let said = r#"{"from":1000,"to":4000,"text":"Three lanterns, because two burn out."}"#;
+    let text = format!(
+        r#"{{"id":"{SEMINAR}","deck":"lanterns","deckName":"Lanterns","durationMs":60000,"speech":[{said}],"transcription":{{"state":"done","upToMs":60000}}}}"#
+    );
+    if room.root.is_none(&format!("ai/seminars/lanterns/{SEMINAR}.json")) {
+        room.root.create_dir("ai/seminars/lanterns").expect("made");
+        room.root.write(&format!("ai/seminars/lanterns/{SEMINAR}.json"), text.as_bytes()).expect("kept");
+    }
+}
+
+/// Ended at each request of a lesson from a seminar: what it learned is in the guide once, and no more is asked again than the step
+/// that was under way.
+#[test]
+fn a_lesson_from_a_seminar_is_gone_on_from_wherever_the_app_was_ended() {
+    const STEPS: usize = 5;
+    for ends_at in 1..=STEPS {
+        // The one that was ended hears no more of its model.
+        let (_shut, waits) = door();
+        let count = Arc::new(AtomicUsize::new(0));
+        let own = count.clone();
+        let (mut room, _) = Room::new(move |body| {
+            // The made-up model has little room, and is asked to shorten what was said before the person's next word.
+            if body.contains(SUMMARY_ASK.lines().next().expect("words")) {
+                return Says::Words("A lesson from a seminar.");
+            }
+            if own.fetch_add(1, Ordering::SeqCst) + 1 == ends_at {
+                waits();
+            }
+            match heard(body) {
+                0 => Says::Calls("seminar_read", r#"{"id":"s1800000000000"}"#),
+                1 => Says::Calls(
+                    "memory",
+                    r#"{"action":"add","scope":"guide","text":"Three lanterns: two burn out (per seminar:s1800000000000@00:01)."}"#,
+                ),
+                2 => Says::Calls("seminar_read", r#"{"id":"s1800000000000","from":"0:30"}"#),
+                3 => Says::Calls(
+                    "memory",
+                    r#"{"action":"add","scope":"guide","text":"Hang the third one last (per seminar:s1800000000000@00:30)."}"#,
+                ),
+                _ => Says::Words("That is what you taught me."),
+            }
+        });
+        taught(&mut room);
+        hands::teach(&mut room.host.app, Some(MODE_SEMINAR));
+        room.press("ai:tune:start");
+        room.until("the step", |_| (count.load(Ordering::SeqCst) == ends_at).then_some(()));
+        ticks(&mut room, 100);
+        let mut after = ends(&mut room);
+        taught(&mut after);
+        opens_the_one(&mut after);
+        ticks(&mut after, 100);
+        after.says("Go on, please.");
+        after.answered();
+        let guide = String::from_utf8(after.root.read("ai/guides/lanterns.md").expect("the guide")).expect("text");
+        for line in ["Three lanterns: two", "Hang the third one"] {
+            assert_eq!(guide.matches(line).count(), 1, "ended at {ends_at}: {guide}");
+        }
+        assert!(count.load(Ordering::SeqCst) <= STEPS + 1, "ended at {ends_at}");
+    }
 }
 
 /// Ended while an agent waited for the person's yes: nothing is asked of a model until they have it go on, and then it asks again.

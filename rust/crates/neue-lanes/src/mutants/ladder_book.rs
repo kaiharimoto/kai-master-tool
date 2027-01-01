@@ -26,8 +26,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ladder-book",
         file: LADDER,
-        from: "g.pairing != PAIRING).cloned()",
-        to: "g.pairing == PAIRING).cloned()",
+        from: "!match_table::played_as_now(g.pairing)).cloned()",
+        to: "match_table::played_as_now(g.pairing)).cloned()",
         what: "the games of today said to be the earlier ones",
     },
     Mutant {

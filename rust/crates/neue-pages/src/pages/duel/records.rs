@@ -103,11 +103,8 @@ impl Duels {
         if self.waits_to_keep() {
             return;
         }
+        let Some(id) = self.result_id() else { return };
         let Some(g) = &self.game else { return };
-        let id = match &self.origin {
-            None => g.header.id.clone(),
-            Some((from, at)) => format!("{}-w{from}-{at}", g.header.id),
-        };
         let looked = (id, g.state.conceded, g.state.seats.iter().map(|s| s.lp).collect());
         if self.records.looked.as_ref() == Some(&looked) {
             return;
@@ -117,6 +114,20 @@ impl Duels {
         self.log_to_prep(app, &game, &looked.0);
         self.note_result(app, &game, &looked.0);
         self.records.looked = Some(looked);
+    }
+
+    /// `idOf(g, origin)`: what the result of the duel in play is kept under: its own name, and for a what if the replay and the
+    /// moment it was played on from, with when it was made (B1670): one moment may be played on from as often as one likes, and
+    /// each time is a result and a game on Prep of its own. One an older version began has the day of its deal in `created`, and
+    /// keeps the name it has there.
+    fn result_id(&self) -> Option<String> {
+        let g = self.game.as_ref()?;
+        let (own, created) = (&g.header.id, g.header.created);
+        let Some((from, at)) = &self.origin else { return Some(own.clone()) };
+        let old = format!("{own}-w{from}-{at}");
+        // Before the deal there is nothing to tell its age by, and a name of its own loses nothing.
+        let named = *at == 0 || g.entries.first().is_some_and(|dealt| created > dealt.at);
+        Some(if named { format!("{old}-{created}") } else { old })
     }
 
     /// `noteRead(g, origin)`: ended, its result is written, again only when it ended differently; no longer ended, it goes.

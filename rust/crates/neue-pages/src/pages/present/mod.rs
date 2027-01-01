@@ -2,6 +2,7 @@
 //!
 //! What it holds is [`Presentations`]'; this folder is how it is looked at and worked.
 
+mod aloud;
 mod ask;
 mod asked;
 mod bar;
@@ -39,6 +40,7 @@ use neue_core::kotlin;
 use neue_core::present::present_model::{Element, Fill, Presentation, Slide};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node};
+use neue_kit::text::Caret;
 
 use crate::brought::{self, For};
 use crate::desk::{Input, Outcome};
@@ -79,6 +81,8 @@ pub(super) struct Present {
     hands: show::Hands,
     hand: console::Hand,
     ticks: show::Ticks,
+    /// How far whoever listens has been told.
+    told: aloud::Told,
 }
 
 /// What a picture is asked of the system's picker for.
@@ -215,7 +219,7 @@ fn made(app: &mut App) -> bool {
             app.shut::<new::New>();
             app.update_settings(|s| s.present.open = Some(id));
             if lacks > 0 {
-                app.note(format!("{lacks} prints are missing. Use Check to attach them before recording."));
+                app.note(format!("{lacks} card pictures are missing. Use Check to attach them before recording."));
             }
         }
         Some(Ok(Made::Changed(from, next, label, said))) => {
@@ -402,14 +406,25 @@ impl Page for Present {
         !self.fills(app) && parts::edits(&mut self.writing, change)
     }
 
-    fn typing(&self) -> Option<&str> {
+    fn stands(&self, app: &App) -> Option<String> {
+        let present = app.held::<Presentations>().filter(|present| present.writing.is_none())?;
+        let [one] = &present.selection[..] else { return None };
+        (editing(app) && self.writing.is_none()).then(|| format!("{}{one}", canvas::ITEM))
+    }
+
+    fn written(&self, app: &App) -> Option<(String, String, Caret)> {
+        app.held::<Presentations>()?.writing.as_ref().filter(|_| self.writing.is_none() && !self.fills(app))?;
+        self.editor.written()
+    }
+
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.name.as_str())
     }
 
     /// Words written on the slide: the slide stands over the soft keyboard (B1298).
-    fn raised_for(&self, app: &App) -> Option<&str> {
+    fn raised_for<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         let slide = || app.held::<Presentations>().is_some_and(|present| present.writing.is_some());
-        self.typing().or_else(|| slide().then_some(canvas::CANVAS))
+        self.typing(app).or_else(|| slide().then_some(canvas::CANVAS))
     }
 
     fn many_lines(&self) -> bool {
@@ -453,6 +468,7 @@ impl Page for Present {
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         app.with(|present: &mut Presentations, _| present.fetch());
+        aloud::follow(app, &mut self.told);
         if self.fills(app) {
             return self.let_go(app);
         }
@@ -486,7 +502,11 @@ impl Page for Present {
         let down = matches!(input, Input::Pressed(..))
             || matches!(input, Input::Finger(finger) if finger.phase == FingerPhase::Down);
         let let_go = down && self.let_go(app);
-        if self.takes(app, &input) || editing(app) && self.editor.input(app, drawn, input, time) {
+        // In a field a bracket is a letter, which the window types once nobody has taken its key.
+        let steps = |app: &mut App| app.with(|present: &mut Presentations, app| Editor::steps(app, present, &input));
+        if self.takes(app, &input)
+            || editing(app) && (self.writing.is_none() && steps(app) || self.editor.input(app, drawn, input, time))
+        {
             return Outcome::done();
         }
         Outcome { redraw: let_go, ..Outcome::default() }

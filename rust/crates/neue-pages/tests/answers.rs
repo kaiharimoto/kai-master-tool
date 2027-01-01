@@ -44,6 +44,7 @@ impl Desk {
             faces: &app.faces,
             corner: &|_| None,
             phone: false,
+            pictured: false,
         };
         measure(
             &sheet.blocks(blocks, width),

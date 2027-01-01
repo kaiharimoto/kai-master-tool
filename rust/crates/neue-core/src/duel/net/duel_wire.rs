@@ -5,7 +5,7 @@
 //!
 //! Parity lanes: `duel-wire`, `duel-table`.
 
-use crate::duel::action::DuelAction;
+use crate::duel::action::{DuelAction, Place};
 use crate::duel::log::LenientAction;
 use crate::duel::lounge::lounge_match::MatchScore;
 use crate::duel::view::DuelView;
@@ -117,6 +117,8 @@ kotlinx_class! {
         "yes" => pub yes: bool = false,
         /// `game`: [`Update::game`] of the table it is about; none from an app that does not say.
         "game" => pub game: Option<i32> = None,
+        /// `taken`: [`Update::taken`] of the table it is asked at.
+        "taken" => pub taken: Option<i32> = None,
     }
 }
 
@@ -124,7 +126,7 @@ impl TakeBack {
     /// `Wire.TakeBack(ask, yes)`.
     #[must_use]
     pub fn new(ask: bool, yes: bool) -> Self {
-        Self { ask, yes, game: None }
+        Self { ask, yes, game: None, taken: None }
     }
 }
 
@@ -191,6 +193,9 @@ kotlinx_class! {
         /// `game`: which of the games dealt at this table it is, from 1, over every match; none from an app that deals one. What is made at a
         /// table says it back, since a card's number and the log's length mean another thing in the next game.
         "game" => pub game: Option<i32> = None,
+        /// `taken`: how many moves have been taken back at this table; none from an app that does not say. An ask says it back: one
+        /// made before the last was taken back is about that one, not about the move before it.
+        "taken" => pub taken: Option<i32> = None,
     }
 }
 
@@ -325,7 +330,11 @@ pub fn opens(actions: &[DuelAction], setting: &str) -> bool {
     }
     let activation = table.iter().any(|a| matches!(a, DuelAction::ChainAdd(_)));
     let summon = table.iter().any(|a| match a {
-        DuelAction::Move(m) => matches!(m.how.as_deref(), Some("normal" | "special" | "tribute")),
+        // A Tribute given is no Summon yet, one made with it is.
+        DuelAction::Move(m) => {
+            matches!(m.how.as_deref(), Some("normal" | "special"))
+                || m.how.as_deref() == Some("tribute") && matches!(m.to, Place::Zone(_))
+        }
         DuelAction::Token(_) => true,
         _ => false,
     });

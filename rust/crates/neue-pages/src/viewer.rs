@@ -131,7 +131,7 @@ fn chooses(kit: &Kit, app: &App, card: &Card) -> Modifier {
 fn art(kit: &Kit, app: &App, card: &Card) -> Node {
     let state = &app.builder;
     let art = state.artworks.get(&card.id.0).copied().unwrap_or_else(|| Artwork::printed(card));
-    inspector::art_switch(kit, art, state.form.touch())
+    inspector::artwork(kit, state, card, art)
 }
 
 /// `ViewerEffects`: the card's effect as code, or the way to have it written, while Ai is on; half a line of paper over it.

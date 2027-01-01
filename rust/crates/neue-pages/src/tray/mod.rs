@@ -134,14 +134,27 @@ pub(crate) fn turns(app: &App, questions: &[(&str, &str)]) -> usize {
 
 /// What is asked of at once, as this window and a phone show it: the question itself, or a list of them.
 pub(crate) fn shown(app: &App, of: &Of, all: &[&Question]) -> Shown {
+    // What the app proved of the same swarm's is said over it, and is no part of what is answered.
+    let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    let run = all.first().and_then(|q| writes::run(q));
+    let proved = count(run.map_or(0, |run| writes::inside(app, &run, &of.deck)));
+    let over = all.iter().map(|q| writes::over(q)).fold(0_i32, i32::saturating_add);
+    let mixed = all.iter().any(|q| writes::run(q).is_some() && !writes::adds(app, q));
     if let [q] = all {
-        return ask(app, of, q);
+        return Shown { proved, over, mixed, ..ask(app, of, q) };
     }
     Shown {
+        proved,
+        over,
+        mixed,
         deck: of.deck.clone(),
         deck_name: of.name.clone(),
         question: None,
-        change: "All of it stays where it is. A no takes all of it out again.".to_string(),
+        change: if mixed {
+            "They are done already. Yes leaves them as they are. No undoes them.".to_string()
+        } else {
+            "They are in already. Yes keeps them. No takes them out again.".to_string()
+        },
         earlier: Vec::new(),
         title: telling::several(all.len()),
         too_long: false,
@@ -178,6 +191,9 @@ fn ask(app: &App, of: &Of, q: &Question) -> Shown {
         title: writes::called(app, q).unwrap_or_default(),
         too_long: false,
         parts: Vec::new(),
+        proved: 0,
+        over: 0,
+        mixed: false,
     }
 }
 
@@ -229,10 +245,17 @@ pub fn decided(app: &mut App, said: &Decide, device: &str) -> Result<String, Str
         } else {
             format!("Your no is taken. What it was about still stands, as it could not be undone: {why}")
         }),
+        Err(why) if waits && !said.yes => Err(format!("Your no could not be carried out, so it is asked again: {why}")),
         Err(why) => Err(why),
         Ok(()) if said.yes => Ok("You said yes.".to_string()),
-        Ok(()) => Ok("You said no. It is not asked again.".to_string()),
+        Ok(()) => Ok(no(app, &said.deck, &said.id)),
     }
+}
+
+/// Said once the person has said no to `id`.
+fn no(app: &App, deck: &str, id: &str) -> String {
+    let waits = of(app, deck).is_ok_and(|tray| tray.get(id).is_some_and(|q| writes::waits(app, q)));
+    if waits { format!("You said no. {}", writes::WAITS) } else { "You said no. It is not asked again.".to_string() }
 }
 
 /// What the answers given on this device do.
@@ -282,7 +305,13 @@ pub(crate) fn waiting(app: &App) -> usize {
 
 /// Whether anything was ever asked that the person can still read.
 pub(crate) fn any(app: &App) -> bool {
-    app.held::<Trays>().is_some_and(|trays| !trays.all.is_empty())
+    // What went in by itself is told there too, where nothing was ever asked.
+    !writes::went_in(app).is_empty() || app.held::<Trays>().is_some_and(|trays| !trays.all.is_empty())
+}
+
+/// What there is to read where nothing waits.
+pub(crate) fn to_read(app: &App) -> &'static str {
+    if writes::went_in(app).is_empty() { "What you answered" } else { "What went in by itself, and what you answered" }
 }
 
 /// The tray of `deck`, an empty one where it has none; of what belongs to no deck, for an empty id.
@@ -366,7 +395,14 @@ pub(crate) fn answer(
     // Known here before it is said anywhere: an app that closes between the two still knows what it was told to do.
     let before = doings(app)?;
     let does = next.get(id).filter(|q| !deeds::is_word(q));
-    let taken = does.map_or_else(|| before.clone(), |q| before.took(deck, q));
+    let taken = does.map_or_else(
+        || before.clone(),
+        |q| {
+            // A no to what stands already is to be carried out, perhaps later: that is known here, and never read out of the tray's file.
+            let taken = before.took(deck, q);
+            if deeds::of(q).is_some_and(|kind| kind.refuses.is_some()) { taken.refused(deck, q) } else { taken }
+        },
+    );
     if taken != before {
         keep_doings(app, &taken)?;
     }
@@ -393,6 +429,8 @@ pub(crate) struct Did {
     pub others: usize,
     /// Whether it was taken back again.
     pub back: bool,
+    /// How many of its noes wait for a later change to be decided.
+    pub later: usize,
     /// What could not be done, by its name, and why.
     pub failed: Vec<String>,
 }
@@ -410,6 +448,12 @@ impl Did {
         if self.others > 0 {
             let (n, is) = (self.others, if self.others == 1 { "is" } else { "are" });
             said += &format!(" {n} of the list {is} not as you were shown any more, and {is} not part of it.");
+        }
+        if self.later > 0 {
+            let (n, is) = (self.later, if self.later == 1 { "is" } else { "are" });
+            said += &format!(
+                " {n} {is} taken out as soon as you have answered a later change to the same place, which waits too."
+            );
         }
         for why in &self.failed {
             said += &format!("\nNot done: {why}");
@@ -458,8 +502,9 @@ pub(crate) fn answer_all(
         for (q, name) in those {
             let answered = answer(app, (deck, &q.id, &q.print()), yes, why, hand);
             let tray = self::of(app, deck).ok();
-            if tray.is_some_and(|tray| tray.get(&q.id).and_then(Question::answer).is_some()) {
+            if let Some(q) = tray.as_ref().and_then(|tray| tray.get(&q.id)).filter(|q| q.answer().is_some()) {
                 did.ids.push(q.id.clone());
+                did.later += usize::from(writes::waits(app, q));
             }
             did.failed.extend(answered.err().map(|why| format!("{name}. {why}")));
         }
@@ -494,15 +539,26 @@ pub(crate) fn take_all_back(app: &mut App, deck: &str, ids: &[String], hand: &Ha
     failed
 }
 
-/// What a no does by itself, where the change stands already and waits for the person: it is taken back, and what came of that written under it.
+/// What a no does by itself, where the change stands already and waits for the person: it is taken back, and what came of that written under it. Where a
+/// later change has to be decided first it waits for that ([`writes::waits`]), and where what a swarm wrote cannot be taken out it is asked again.
 fn refuse(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
     let was = of(app, deck)?;
     let Some(q) = was.get(id).cloned() else { return Ok(()) };
     let Some(refuses) = deeds::of(&q).and_then(|kind| kind.refuses) else { return Ok(()) };
+    if writes::waits(app, &q) {
+        return Ok(());
+    }
     let did = refuses(app, deck, &q);
     let became = did.clone().map_or_else(Became::Failed, |()| Became::Undone);
     let (was, hand) = (of(app, deck)?, Hand::here(app));
-    keep(app, deck, &was, &asking::became(&was, id, &became, &hand.now()))?;
+    let asks = did.is_err() && q.does.as_ref().is_some_and(|deed| deed.kind == writes::KIND);
+    let next = if asks { asking::reopen(&was, id, hand.now().now) } else { was.clone() };
+    keep(app, deck, &was, &asking::became(&next, id, &became, &hand.now()))?;
+    let doing = doings(app)?;
+    let carried = doing.carried(deck, id);
+    if carried != doing {
+        keep_doings(app, &carried)?;
+    }
     did
 }
 

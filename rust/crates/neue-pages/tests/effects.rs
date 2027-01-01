@@ -408,12 +408,12 @@ fn the_cards_that_do_nothing_are_named_and_shown_and_folded_away() {
     assert!(!w.has("coverage:which"));
     // One: its copies, and "it".
     let mut w = covered(Form::Desk, &[HERON, KETTLE, KETTLE]);
-    says(&w, "1 of 2 cards play: 1 is played as inert, so every share is at least what it says.");
+    says(&w, "1 of 2 cards play: 1 is played as a blank, so every share is what it says or higher.");
     says(&w, "Which");
     assert!(!w.has(&format!("coverage:card:{KETTLE}")) && called(&w, "fx:write:").is_empty());
     w.click("coverage:which");
     says(&w, "Fold");
-    says(&w, "The deck, the inert cards dimmed");
+    says(&w, "The deck, the blanks dimmed");
     assert!(w.says(&format!("Most copies first: {} \u{d7}2", name(&w, KETTLE))), "{:?}", w.said());
     says(&w, "Write it");
     let at = |w: &Window, card: i32| w.at(&format!("coverage:card:{card}"));
@@ -430,7 +430,7 @@ fn the_cards_that_do_nothing_are_named_and_shown_and_folded_away() {
     let six: Vec<i32> = (900_000_011..900_000_017).collect();
     let mut w = covered(Form::Desk, &six);
     w.click("coverage:which");
-    says(&w, "0 of 6 cards play: 6 are played as inert");
+    says(&w, "0 of 6 cards play: 6 are played as blanks");
     let named: Vec<String> = six.iter().map(|card| format!("{} \u{d7}1", name(&w, *card))).collect();
     assert!(w.says(&format!("Most copies first: {}", named.join(", "))), "{:?}", w.said());
     says(&w, "Write these 6");

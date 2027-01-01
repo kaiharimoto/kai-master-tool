@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 
+use neue_core::ai::drafts::Draft as HalfWritten;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::report::book::guide_facts::GuideFacts;
 use neue_core::ai::report::book::guide_home::{self, GuideHome};
@@ -22,11 +23,12 @@ use super::exports::{self, Doing, Exports};
 use super::shelf::{self, Books};
 use crate::brought::{self, For};
 use crate::desk::Input;
+use crate::drafts;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
 
-const DESK_UPDATES: &str = "Your desk is updating this guide. Pause the campaign or edit on the desk.";
+pub(super) const DESK_UPDATES: &str = "Your desk is updating this guide. Pause the campaign or edit on the desk.";
 const CANCEL: &str = "editor:cancel";
 const SAVE: &str = "editor:save";
 const FIELD: &str = "editor:field:";
@@ -117,20 +119,42 @@ impl TextEditor {
         let version = app.held::<Books>().map_or(0, |b| b.version);
         let latest = Some(edit.clone());
         let base = edit.clone();
-        // At a desk whoever opens it types at once. On a phone the keyboard would stand over half of what they came to read.
-        let first = edit.parts.first().filter(|_| !app.builder.form.phone());
-        let writing = first.map(|p| Writing::new(&format!("{FIELD}{}", p.key), &p.value, !p.line));
-        TextEditor {
+        let mut editor = TextEditor {
             deck: deck.into(),
             original: edit,
             base,
             latest,
             draft,
-            writing,
+            writing: None,
             confirm: false,
             feedback: None,
             version,
+        };
+        // What was being written as the app was ended: over the words it was begun on, so that what was saved elsewhere since is asked
+        // about as it is while the editor is open.
+        if let Some(draft) = drafts::take(app, &editor.kept_by()) {
+            for part in &mut editor.base.parts {
+                if let Some(word) = draft.words.get(&part.key) {
+                    part.value.clone_from(&word.base);
+                }
+            }
+            for (key, word) in &draft.words {
+                editor.set(key, &word.text);
+            }
+            editor.follow(app);
         }
+        // At a desk whoever opens it types at once. On a phone the keyboard would stand over half of what they came to read.
+        let first = editor.base.parts.first().filter(|_| !app.builder.form.phone());
+        editor.writing = first.map(|p| Writing::new(&format!("{FIELD}{}", p.key), editor.drafted(&p.key), !p.line));
+        editor
+    }
+
+    /// What its draft is kept by.
+    fn kept_by(&self) -> String {
+        let at = &self.original.place;
+        let hand = at.hand.map(|hand| hand.to_string()).unwrap_or_default();
+        let whole = (at.style, at.methodology);
+        format!("text|{}|{}|{}|{}|{}|{hand}|{whole:?}", self.deck, at.chapter, at.section, at.block, at.card)
     }
 
     fn drafted(&self, key: &str) -> &str {
@@ -264,6 +288,10 @@ impl Dialog for TextEditor {
             column.push(words(DISCARD, false));
         }
         column.extend(self.problem().map(|problem| words(&problem, true)));
+        let signs = |part: &editing::Part| ["[[", "**"].iter().any(|sign| self.drafted(&part.key).contains(sign));
+        if !self.confirm && self.base.parts.iter().any(signs) {
+            column.push(words("[[ ]] around a card's name shows the card. ** ** around words makes them bold.", false));
+        }
         let conflicts = self.conflicts();
         column.extend(conflicts.iter().map(|part| Self::elsewhere(kit, part)));
         if self.latest.is_none() || self.feedback.is_some() || !conflicts.is_empty() {
@@ -342,6 +370,13 @@ impl Dialog for TextEditor {
 
     fn saves(&mut self, app: &mut App) -> Option<After> {
         Some(self.save(app))
+    }
+
+    fn out_of_sight(&mut self, app: &mut App) {
+        let of = HalfWritten::of(&self.deck);
+        let all =
+            self.base.parts.iter().fold(of, |all, part| all.with(&part.key, self.drafted(&part.key), &part.value));
+        drafts::put(app, &self.kept_by(), all);
     }
 
     fn typed(&mut self, _: &mut App, words: &str) -> bool {

@@ -7,6 +7,7 @@ use common::hands::Hands;
 use neue_core::ai::report::book::book_notes;
 use neue_core::ai::report::book::book_suggestions::{self, BookSuggestions, writer};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::own_words;
 use neue_core::kotlinx;
 use neue_core::model::card::{BanStatus, Card};
 use neue_core::search::card_index::CardIndex;
@@ -754,6 +755,17 @@ fn a_passage_s_editor_keeps_its_field_over_the_keyboard_lying_down() {
 }
 
 #[test]
+fn a_section_of_no_title_has_its_edit_above_its_first_words_and_not_on_them() {
+    const UNTITLED: &str = r#"{"title":"Lanterns","chapters":[{"id":"one","title":"One","sections":[
+        {"id":"one/only","title":"","blocks":[{"type":"text","id":"one/only/1","text":"Light the first lantern."}]}]}]}"#;
+    let mut reading = Reading::new(Form::Desk, (1920, 1080), 1.0, Some(UNTITLED));
+    reading.click("reader:edit");
+    let section = reading.hands.page.whole("reader:words:one/only/0").expect("its edit");
+    let words = reading.hands.page.whole("reader:words:one/only/1/0").expect("its words");
+    assert!(section[3] <= words[1] && section[3] - section[1] >= 32.0, "no room under it: {section:?}, {words:?}");
+}
+
+#[test]
 fn a_suggestion_half_written_is_there_again_however_the_reader_was_left() {
     let mut reading = marking(Reading::phone());
     let other = "another-deck";
@@ -1090,7 +1102,7 @@ fn a_mark_whose_part_has_gone_waits_at_the_end_until_it_is_removed() {
 #[test]
 fn every_control_of_the_bar_is_in_a_window_360_dp_wide() {
     let reading = Reading::new(Form::Phone { tall: true }, (720, 1_280), 2.0, Some(GUIDE));
-    for name in [page::CLOSE, page::INDEX, page::UPDATE, page::TOOLS] {
+    for name in [page::CLOSE, page::INDEX, "reader:edit", page::TOOLS] {
         let r = reading.hands.page.press_at(name).unwrap_or_else(|| panic!("{name}"));
         assert!(r[0] >= 0.0 && r[2] <= 720.0, "{name}: {r:?}");
     }
@@ -1203,6 +1215,54 @@ fn a_deck_with_no_guide_offers_another_s_and_turns_the_reader_alone() {
     assert_eq!(reading.hands.app.builder.deck_id, Some(deck));
 }
 
+#[test]
+fn a_guide_is_begun_by_hand_and_added_to_and_given_to_a_friend() {
+    let mut reading = Reading::desk();
+    let deck = reading.deck.clone();
+    reading.click(page::CLOSE);
+    let root = reading.hands.app.folder.clone().expect("the folder");
+    let file = format!("ai/{}", guide_book::path(&deck));
+    root.remove_file(&file).expect("gone");
+    reading.open();
+    assert!(reading.says("Write it myself"), "{:?}", reading.said());
+    reading.click("reader:begin");
+    reading.typed("Lamps first, kettles after.");
+    reading.click("adding:save");
+    // It goes on being written, with the ways to add to it under what is there.
+    assert!(reading.says("+ Add a paragraph") && reading.says("+ Add a chapter"), "{:?}", reading.said());
+    let made = guide_book::read(shelf::read(&reading.hands.app, &guide_book::path(&deck)).as_deref()).expect("a guide");
+    assert_eq!((made.chapters.len(), made.chapters[0].title.as_str()), (1, "How I play it"));
+    let id = made.chapters[0].id.clone();
+    reading.click(&format!("reader:add-paragraph:{id}"));
+    reading.typed("Never both in one turn.");
+    reading.click("adding:save");
+    reading.click("reader:add-chapter");
+    reading.typed("Going second");
+    reading.click("adding:text");
+    reading.typed("Wait for them.");
+    reading.click("adding:save");
+    let text = shelf::read(&reading.hands.app, &guide_book::path(&deck)).expect("the file");
+    let made = guide_book::read(Some(&text)).expect("a guide");
+    let blocks: Vec<usize> = made.chapters.iter().map(|c| c.sections[0].blocks.0.len()).collect();
+    assert_eq!((blocks, made.chapters[1].title.as_str()), (vec![2, 1], "Going second"));
+    // All of it is theirs from the first word, and Ai leaves it so (B1707).
+    let own = shelf::read(&reading.hands.app, &own_words::path(&deck)).expect("noted");
+    let own = own_words::read(Some(&own)).expect("reads").standing(&made.with_ids());
+    let said: Vec<&str> = own.iter().flat_map(|w| w.texts.iter().map(String::as_str)).collect();
+    let all =
+        ["How I play it", "Lamps first, kettles after.", "Never both in one turn.", "Going second", "Wait for them."];
+    assert_eq!(said, all);
+    // A file this version cannot read is never begun again over.
+    reading.click("reader:share");
+    assert!(reading.says("A file that opens in any browser") && reading.says("A PDF"), "{:?}", reading.said());
+    reading.click("share:close");
+    reading.click(page::CLOSE);
+    root.write(&file, b"{broken").expect("written");
+    shelf::changed(&mut reading.hands.app);
+    reading.open();
+    assert!(!reading.has("reader:begin"), "{:?}", reading.said());
+}
+
 // ---- writing in it by hand -------------------------------------------------------------------------------------------
 
 /// The reader with its edit mode on.
@@ -1226,14 +1286,15 @@ fn a_passage_is_chosen_written_in_and_saved() {
         assert!(!touched, "nothing in the words is touched while they are written in");
         reading.click("reader:words:start/why/0");
         reading.click("editor:field:text");
-        reading.typed("Say so. ");
+        reading.typed("**Say** so. ");
+        assert!(reading.says("[[ ]] around a card's name shows the card. ** ** around words makes them bold."));
         let before = reading.file(&guide_book::path(&reading.deck));
         reading.click("editor:cancel");
         assert!(reading.says("Discard your unsaved changes?"));
         reading.click("editor:keep");
         reading.click("editor:save");
         let after = reading.file(&guide_book::path(&reading.deck));
-        assert!(after != before && after.contains("Say so. "), "nothing was saved");
+        assert!(after != before && after.contains("**Say** so. "), "nothing was saved");
         assert!(!reading.has("editor:save") && reading.has(page::CLOSE));
         let book = guide_book::read(Some(&after)).expect("a guide");
         assert_eq!(book.chapters.len(), guide().chapters.len());
@@ -1648,9 +1709,9 @@ fn open_guide_shows_the_persons_marks() {
     assert!(html.contains("Zanzibar"));
 }
 
-/// Kotlin's print is told of the Extra and Side Decks of the deck on the builder alone.
+/// Kotlin's print was told of the Extra and Side Decks of the deck on the builder alone (B1781).
 #[test]
-fn a_print_of_a_deck_off_the_builder_leaves_out_its_other_zones() {
+fn a_print_of_a_deck_off_the_builder_has_its_other_zones() {
     let mut reading = Reading::desk();
     reading.click(page::TOOLS);
     let live = reading.kept("PDF").1;
@@ -1660,7 +1721,7 @@ fn a_print_of_a_deck_off_the_builder_leaves_out_its_other_zones() {
     page::open(&mut reading.hands.app, Some(&deck));
     reading.settle();
     reading.click(page::TOOLS);
-    assert_ne!(reading.kept("PDF").1.len(), live.len());
+    assert_eq!(reading.kept("PDF").1.len(), live.len());
 }
 
 #[test]

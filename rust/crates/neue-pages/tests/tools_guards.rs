@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use common::mapper::{asked, asking, came, until};
 use common::table::{Table, header};
 use common::window::Window;
-use neue_core::ai::asked::Said;
+use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::compaction::RESULT_CAP;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
@@ -18,6 +18,7 @@ use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 use neue_pages::tools::Host;
 use neue_pages::webs::Webs;
+use neue_pages::world::Worlds;
 
 const MINE: &str = "deck-of-ai";
 const THEIRS: &str = "deck-of-the-person";
@@ -308,6 +309,137 @@ fn a_hand_is_asked_with_what_is_drawn_and_looked_at_after_it() {
     assert!((share(&said) - (1.0 - none) * 100.0).abs() < 0.01, "{said}");
     let (refused, said) = odds(&mut w, "", &format!("look({name})>=1"));
     assert!(refused && said.contains("look does not say how many cards"), "{said}");
+}
+
+/// The card says the setting, what it is and what it would be, and what runs after the yes is just that.
+#[test]
+fn a_yes_is_to_what_the_card_says() {
+    let mut w = Window::desk(PageId::Builder);
+    let waiting = asking(&mut w, "set_setting", r#"{"key":"deckZoom","value":0.5}"#);
+    w.hands.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+    let card = |w: &mut Window| {
+        w.hands.app.with(|h: &mut Host, _| match h.asking() {
+            Some((id, Asked::Confirm { detail, .. })) => Some((id, detail.clone())),
+            _ => None,
+        })
+    };
+    let mut asked = None;
+    for _ in 0..2_000 {
+        w.settled();
+        asked = card(&mut w);
+        if asked.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let (id, said) = asked.expect("it asks");
+    assert!(
+        said.contains("Setting: \u{201c}deckZoom\u{201d}") && said.contains("It would be: \u{201c}0.5\u{201d}"),
+        "{said}"
+    );
+    assert!((w.hands.app.settings().deck_zoom - 1.0).abs() < 0.001, "nothing before the yes");
+    w.hands.app.with(|h: &mut Host, app| h.say(app, id, Said::Confirmed(true)));
+    assert!(!came(&mut w, "set_setting", &waiting).0);
+    assert!((w.hands.app.settings().deck_zoom - 0.5).abs() < 0.001);
+}
+
+/// A call that waits for the person's yes: its card, once it is there.
+fn card_of(w: &mut Window) -> (u64, String, String) {
+    for _ in 0..2_000 {
+        w.settled();
+        let asked = w.hands.app.with(|h: &mut Host, _| match h.asking() {
+            Some((id, Asked::Confirm { detail, whole, .. })) => Some((id, detail.clone(), whole.clone())),
+            _ => None,
+        });
+        if let Some(asked) = asked {
+            return asked;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    panic!("it asks: {:?}", w.said())
+}
+
+/// A yes to a file is to what it held when the person was asked, and so it is to those that it can bring in.
+#[test]
+fn a_yes_to_a_file_is_to_what_it_held() {
+    let run = |change: Option<(&str, &str)>, input: &str, on_it: &[&str]| {
+        let mut w = Window::desk(PageId::Builder);
+        assert!(!asked(&mut w, "world_new", r#"{"title":"Lamps"}"#).0);
+        for (path, text) in [("study.js", "ygo.print(1)"), ("study.py", "import other"), ("other.py", "a = 1")] {
+            let wrote = asked(&mut w, "world_write", &format!(r#"{{"path":"{path}","text":"{text}"}}"#));
+            assert!(!wrote.0, "{wrote:?}");
+        }
+        let id = w.hands.app.held::<Worlds>().and_then(|all| Some(all.open.as_ref()?.id.clone())).expect("open");
+        let waiting = asking(&mut w, "world_run", input);
+        w.hands.app.update_settings(|s| (s.ai.tiers.write, s.ai.tiers.outward) = ("ask".into(), "ask".into()));
+        let (at, detail, whole) = card_of(&mut w);
+        for words in on_it {
+            assert!(detail.contains(words), "{words}: {detail}");
+        }
+        assert!(detail.contains("It can bring in") == input.contains("py"), "{detail}");
+        assert!(whole.contains("The file holds:\n1. \u{201c}") == input.contains("path"), "{whole}");
+        assert!(!detail.contains("The file holds"), "{detail}");
+        if let Some((path, text)) = change {
+            let root = w.hands.app.folder.clone().expect("a folder");
+            root.write(&format!("world/{id}/files/{path}"), text.as_bytes()).expect("written");
+        }
+        w.hands.app.with(|h: &mut Host, app| h.say(app, at, Said::Confirmed(true)));
+        came(&mut w, "world_run", &waiting).1
+    };
+    let changed = |path: &str| format!("\u{201c}{path}\u{201d} changed since this was asked. Ask again.");
+    let (js, py) = (r#"{"path":"study.js"}"#, r#"{"path":"study.py"}"#);
+    let long = "The file now: 12 characters";
+    assert!(!run(None, js, &["Path: \u{201c}study.js\u{201d}", long]).contains("changed since"));
+    assert_eq!(run(Some(("study.js", "ygo.print(2)")), js, &[]), changed("study.js"));
+    let other = Some(("other.py", "a = 2"));
+    assert!(!run(other, js, &[]).contains("changed since"));
+    assert_eq!(run(other, py, &[long, "It can bring in: \u{201c}other.py\u{201d}"]), changed("other.py"));
+    // However its name is written, it is the file that the run opens.
+    for path in ["study.py ", "study.py/", " ./study.py"] {
+        let input = format!(r#"{{"path":"{path}"}}"#);
+        assert_eq!(
+            run(other, &input, &[long, "It can bring in: \u{201c}other.py\u{201d}"]),
+            changed("other.py"),
+            "{path}"
+        );
+    }
+    // A snippet of Python brings them in as a file does.
+    let snippet = r#"{"code":"import other","lang":"py"}"#;
+    assert_eq!(run(other, snippet, &["It can bring in: \u{201c}other.py, study.py\u{201d}"]), changed("other.py"));
+    assert!(!run(None, snippet, &[]).contains("changed since"));
+    assert!(!run(other, r#"{"code":"1"}"#, &[]).contains("changed since"));
+}
+
+/// An app of Ai's that is opened by its name is the one that stood there when the person was asked, and so for whatever else is done with it.
+#[test]
+fn a_yes_to_an_app_is_to_its_code_as_it_was() {
+    const TALLY: &str =
+        "function init() { return 0 }\\nfunction view(s) { return ui.text('n ' + s) }\\nfunction on(s) { return s }";
+    let run = |changes: bool, action: &str, slug: &str| {
+        let mut w = Window::desk(PageId::Builder);
+        assert!(!asked(&mut w, "world_new", r#"{"title":"Lamps"}"#).0);
+        let made = asked(&mut w, "world_app", &format!(r#"{{"action":"make","slug":"tally","code":"{TALLY}"}}"#));
+        assert!(!made.0, "{made:?}");
+        let id = w.hands.app.held::<Worlds>().and_then(|all| Some(all.open.as_ref()?.id.clone())).expect("open");
+        let waiting = asking(&mut w, "world_app", &format!(r#"{{"action":"{action}","slug":"{slug}"}}"#));
+        w.hands.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+        let (at, detail, whole) = card_of(&mut w);
+        assert!(detail.contains("The app now: ") && whole.contains("function on(s)"), "{detail} {whole}");
+        if changes {
+            let root = w.hands.app.folder.clone().expect("a folder");
+            let path = format!("world/{id}/apps/tally/main.js");
+            let was = String::from_utf8(root.read(&path).expect("its code")).expect("text");
+            root.write(&path, was.replace("'n '", "'m '").as_bytes()).expect("written");
+        }
+        w.hands.app.with(|h: &mut Host, app| h.say(app, at, Said::Confirmed(true)));
+        came(&mut w, "world_app", &waiting)
+    };
+    let changed = "\u{201c}apps/tally/main.js\u{201d} changed since this was asked. Ask again.";
+    for (action, slug) in [("open", "tally"), ("open", " Tally "), ("close", "tally")] {
+        assert_eq!(run(true, action, slug), (true, changed.to_string()), "{action} {slug}");
+    }
+    let opened = run(false, "open", "tally");
+    assert!(!opened.0 && opened.1.contains("Opened"), "{opened:?}");
 }
 
 /// A guide begun by hand, as the reader's own dialog writes it: short words, sections with no title, a number of the person's own. Ai goes on

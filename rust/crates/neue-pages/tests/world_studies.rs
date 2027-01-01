@@ -438,3 +438,58 @@ fn an_argument_is_worked_as_every_field_is_on_one_line_and_on_several() {
         w.works_as_a_field(field);
     }
 }
+
+/// In a window shorter than the form (B1725): what a study answers is seen as it comes, and the form is the hand's from there on.
+#[test]
+fn an_answer_below_the_window_s_edge_is_brought_into_sight_once() {
+    const FORM: &str = "scroll:world:study:form";
+    const ANSWER: &str = "world:study:answer";
+    let mut w = over(Form::Desk, (1280, 560), 1.0);
+    // Run is just in the window, and whatever it answers is past its edge.
+    let in_sight = |w: &Window| w.hands.page.press_at(RUN).is_some_and(|r| r[3] - r[1] > 20.0);
+    for by in 0_u16.. {
+        w.hands.app.scrolls.insert(FORM.into(), f32::from(by) * 8.0);
+        w.settled();
+        if in_sight(&w) {
+            break;
+        }
+    }
+    fills(&mut w, "trials", "0");
+    assert!(in_sight(&w));
+    w.click(RUN);
+    ended(&mut w);
+    let [_, top, _, foot] = w.hands.page.whole(FORM).expect("the form");
+    let seen = |w: &Window| {
+        let [_, from, _, to] = w.hands.page.whole(ANSWER).expect("the answer");
+        // All of it, or its beginning at the very top.
+        (from >= top - 1.0 && to <= foot + 1.0) || ((from - top).abs() <= 1.0 && to > foot)
+    };
+    assert!(seen(&w));
+    w.hands.app.scrolls.insert(FORM.into(), 0.0);
+    w.settled();
+    assert!(!seen(&w) && w.hands.app.scrolled(FORM) == 0, "it stands where the hand put it");
+}
+
+/// The groups a form offers are of the deck that it names, and not of the one on the builder (B1779).
+#[test]
+fn another_deck_s_groups_are_its_own() {
+    let mut w = desk();
+    let builder: Vec<String> = w.hands.app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
+    let card = w.hands.app.builder.cards.cards()[2].id.0;
+    let groups =
+        format!(r#"{{"groups":{{"defs":[{{"id":"g","name":"Pond","color":0,"order":0}}],"cards":{{"{card}":"g"}}}}}}"#);
+    w.keep("d-pond", "Reed", &[2, 2, 3], Some(&groups));
+    let choose = |w: &mut Window, deck: &str| {
+        w.click("world:study:choices:deck");
+        let at = w.menu().iter().position(|row| row == deck).unwrap_or_else(|| panic!("no {deck}: {:?}", w.menu()));
+        w.click(&format!("menu:study:{at}"));
+        w.settled();
+    };
+    choose(&mut w, "Reed");
+    assert!(w.says("+ Pond"), "{:?}", w.said());
+    assert!(builder.iter().all(|name| !w.says(&format!("+ {name}"))), "{:?}", w.said());
+    w.click("world:study:group:conditions:0");
+    assert!(w.says("\"Pond\">=1"), "{:?}", w.said());
+    choose(&mut w, "Kiln");
+    assert!(!w.mentions("+ "), "{:?}", w.said());
+}

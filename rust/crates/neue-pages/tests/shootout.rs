@@ -16,6 +16,7 @@ use common::window::Window;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin::random::Random;
+use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 use neue_core::shootout::bench::shootout_reasons::TrialMarks;
 use neue_core::shootout::bench::shootout_results::Behind;
@@ -331,6 +332,41 @@ fn a_deck_opened_while_hands_are_dealt_is_the_page_s_once_it_is_on_its_setup() {
             assert!(path(&ids[1]).exists() && !path(&ids[2]).exists());
         }
     }
+}
+
+/// The deck is given another name on the builder while its hands are judged, and the page's heading goes by it.
+#[test]
+fn a_session_goes_by_the_decks_name_of_today() {
+    let mut window = desk(None);
+    let ids = window.ids();
+    press(&mut window, "shootout:begin");
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    window.hands.app.builder.name = "Reed Lantern".into();
+    window.hands.app.builder.dirty = true;
+    neue_pages::library::save_builder(&mut window.hands.app).expect("kept");
+    neue_pages::webs::reread(&mut window.hands.app);
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    assert!(s(&window).running(), "nothing under its feet");
+    assert!(window.mentions("Reed Lantern \u{b7} The deck alone"), "{:?}", window.said());
+}
+
+/// A new deck on the builder that was never saved has no hands, and the page goes by no other deck's name meanwhile.
+#[test]
+fn a_page_with_no_deck_names_none() {
+    let mut window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let ids = window.ids();
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[1]));
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    let name = window.deck(&ids[1]).entry.name;
+    assert!(window.mentions(&format!("{name} \u{b7} The deck alone")), "{:?}", window.said());
+    window.hands.app.builder.deck_id = None;
+    window.go(PageId::Builder);
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    assert!(window.mentions("No deck \u{b7} The deck alone"), "{:?}", window.said());
+    assert!(!window.mentions(&name), "{:?}", window.said());
 }
 
 /// Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after, on the page
@@ -3697,4 +3733,142 @@ fn a_rule_added_leaves_what_was_written_in_the_rubric_meanwhile() {
     let text = fs::read_to_string(&path).expect("a rubric");
     assert!(text.contains("- Written in the brain\n") && text.contains("- The person's"), "{text}");
     says(&window, "Written in the brain");
+}
+
+/// Somebody who hears the page judges by its own keys alone: the hand is said as it is dealt with what is asked of it, the answer said
+/// back before the next hand, and so is what a key marks or draws. Nobody else is told anything.
+#[test]
+fn a_session_can_be_judged_by_ear() {
+    let mut w = desk(Some(1));
+    w.hands.app.listened = true;
+    w.settled();
+    let cards = |w: &Window| {
+        let hand = s(w).dealt.as_ref().expect("a hand").mine(0).opening;
+        let name = |id: &i32| w.hands.app.builder.cards.by_id(CardId(*id)).expect("a card").name.clone();
+        hand.iter().map(name).collect::<Vec<_>>().join(", ")
+    };
+    let first = heard(&mut w, "enter");
+    assert!(first.contains(&format!("Your hand: {}", cards(&w))) && first.contains("Their hand: "), "{first}");
+    assert!(
+        first.ends_with(
+            "How does this game go for you? 1 Clear win, 2 Lean win, 3 Coin flip, 4 Lean loss, 5 Clear loss."
+        )
+    );
+    assert_eq!(heard(&mut w, "b"), "Bricked.");
+    assert_eq!(heard(&mut w, "b"), "Bricked, taken back.");
+    let one = cards(&w).split(", ").next().expect("a card").to_string();
+    assert_eq!(heard(&mut w, "c"), format!("Decided by {one}."));
+    assert!(heard(&mut w, "d").starts_with("Drew "));
+    let next = heard(&mut w, "3");
+    assert!(next.starts_with("You answered: Coin flip. ") && next.contains(&cards(&w)), "{next}");
+    assert!(!next.contains("How does") && !next.contains("Drew") && !next.contains("decided"), "{next}");
+    // A card come to says what it does, which a pointer resting on it shows.
+    let card = w.hands.app.builder.cards.by_id(CardId(s(&w).dealt.as_ref().expect("a hand").mine(0).opening[0]));
+    let text = card.expect("a card").description.replace('\n', " ");
+    let page = w.hands.page.said();
+    assert!(page.all().iter().any(|said| said.name.starts_with(&next_name(&w)) && said.name.ends_with(&text)));
+    w.hands.app.listened = false;
+    assert_eq!(heard(&mut w, "3"), "");
+}
+
+/// What whoever listens is told as `name` is pressed.
+fn heard(w: &mut Window, name: &str) -> String {
+    let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+    key(w, name);
+    let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+    now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+}
+
+/// A question about the hand just answered comes after what was answered, and the hand after it waits to be said until it is over; two
+/// hands to choose from are told as two.
+#[test]
+fn a_hand_that_waits_is_not_said_before_its_turn() {
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut w = judged(window, None, &Ask::of(60, View::Trial));
+    w.hands.app.listened = true;
+    w.settled();
+    assert!(s(&w).dealt.as_ref().expect("a hand").rates());
+    let said = heard(&mut w, "5");
+    let question = s(&w).asking.as_ref().expect("nobody expected that").question.clone();
+    assert_eq!(said, format!("You answered: Bricks. {question}"));
+    assert_eq!(heard(&mut w, "b"), "Bricked.");
+    let next = heard(&mut w, "enter");
+    assert!(!s(&w).dealt.as_ref().expect("a hand").rates(), "the next is two hands");
+    assert!(next.starts_with("Going ") && !next.contains("ricked") && !next.contains("answered"), "{next}");
+    assert!(next.contains("The left hand: ") && next.contains("The right hand: "), "{next}");
+    let after = heard(&mut w, "left");
+    assert!(after.starts_with("You chose the first hand. Going "), "{after}");
+}
+
+fn next_name(w: &Window) -> String {
+    let id = s(w).dealt.as_ref().expect("a hand").mine(0).opening[0];
+    w.hands.app.builder.cards.by_id(CardId(id)).expect("a card").name.clone()
+}
+
+/// On a phone a note has the page to itself: the hand behind it is not said while it is out of sight, and is as it comes back. Ai's answer
+/// to two hands is said as its answer to one is.
+#[test]
+fn a_hand_behind_a_phones_note_is_said_as_it_comes_back() {
+    let mut w = phone(Some(1));
+    run(&mut w, DeskAction::ShootoutStart);
+    w.hands.app.with(|s: &mut Shootouts, _| s.answer(neue_core::shootout::model::trial::Answer::CoinFlip));
+    wait(&mut w);
+    w.hands.app.with(|s: &mut Shootouts, _| s.note_on_last());
+    w.hands.app.listened = true;
+    let heard = |w: &mut Window, does: &dyn Fn(&mut Shootouts)| {
+        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+        w.hands.app.with(|s: &mut Shootouts, _| does(s));
+        w.settled();
+        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(heard(&mut w, &|_| ()), "");
+    let back = heard(&mut w, &|s| s.send_note());
+    assert!(back.contains("Your hand: ") && !back.contains("You answered"), "{back}");
+    let says = |side: &str| neue_core::shootout::store::shootout_log::AiVerdict {
+        prefer: Some(side.into()),
+        ..Default::default()
+    };
+    assert_eq!(heard(&mut w, &|s| s.teach.verdict = Some(says("left"))), "Ai says: The left hand.");
+}
+
+/// A wrong number pressed: Ctrl Z opens that answer again. The log keeps the change as a change, with what was said first, and the hand
+/// on screen waits as it was.
+#[test]
+fn ctrl_z_opens_the_last_answer_to_be_changed() {
+    let back = |window: &mut Window| {
+        window.hands.dispatch(Input::Key("z", true, false, false));
+        window.settled();
+    };
+    let mut window =
+        judged(Window::over(Form::Desk, (1920, 1200), 1.0, PageId::Builder), None, &Ask::of(12, View::Setup));
+    back(&mut window);
+    assert!(window.mentions("No answer of this sitting to change. An older one: Results"), "{:?}", window.said());
+    window.key("enter");
+    wait(&mut window);
+    let was = log(&window).trials.len();
+    window.key("1");
+    wait(&mut window);
+    if s(&window).asking.is_some() {
+        window.key("enter");
+        wait(&mut window);
+    }
+    let hand = |window: &Window| s(window).dealt.as_ref().map(|dealt| format!("{:?}", dealt.proposal)).expect("a hand");
+    let dealt = hand(&window);
+    let first = kept(&window, None).trials.last().expect("the answer").clone();
+    assert_eq!(kept(&window, None).trials.len(), was + 1);
+    back(&mut window);
+    wait(&mut window);
+    window.is_set(&[("T", "Your last answer")]);
+    let five = window.does("trials:to:");
+    assert_eq!(five.len(), 5, "{five:?}");
+    let last = common::ai::called(&window, "trials:to:").pop().expect("the worst");
+    window.click(&last);
+    wait(&mut window);
+    assert!(!window.hands.app.dialog_open(), "and it is over");
+    let log = kept(&window, None);
+    let now = log.trials.iter().find(|t| t.id == first.id).expect("the same hand");
+    assert_eq!((now.first.clone(), now.given() == first.given()), (first.answer.clone(), false));
+    assert!(now.adjusted.is_some() && log.trials.len() == was + 1, "one answer, changed");
+    assert_eq!(hand(&window), dealt, "the hand on screen is the one it was");
 }

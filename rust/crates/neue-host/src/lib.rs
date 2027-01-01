@@ -38,6 +38,8 @@ pub mod last;
 #[cfg(unix)]
 pub mod lent;
 pub mod log;
+pub mod notices;
+mod pace;
 pub mod panics;
 pub mod pool;
 #[cfg(test)]
@@ -110,6 +112,11 @@ const HEALS_WITHIN: Duration = Duration::from_mins(1);
 
 /// How often at most the library's file is looked at for what the app's own threads wrote to it.
 const LOOKS_AGAIN: Duration = Duration::from_secs(30);
+
+/// How long after a reader began a dialog that stands there already is said to have the keys. For half a second NVDA goes by its
+/// first look at a new window, and takes what has the keys by Windows' older way, in which a dialog is a "window" and says none of
+/// its words (B1507). It heard everything whole that was told after that.
+const LOOKS_FIRST: Duration = Duration::from_secs(if cfg!(windows) { 1 } else { 0 });
 
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
@@ -232,6 +239,8 @@ pub struct Host {
     /// Whether a screen reader listens, and whether what it was last told is still so.
     read: bool,
     heard_whole: bool,
+    /// Until when a reader that has just begun is told of what is open over the page and not that the keys are in it ([`LOOKS_FIRST`]).
+    settling: Option<Instant>,
     /// What an input method is making at the caret.
     making: Option<compose::Making>,
     /// What the field with the keys said as the page was last told, and what was chosen of it, the caret last.
@@ -311,6 +320,8 @@ pub struct Host {
     frame: Duration,
     /// Whether the system said how long that is.
     told_frames: bool,
+    /// When what moves on the page takes its steps.
+    pace: pace::Pace,
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
@@ -376,6 +387,7 @@ impl Host {
             laid: None,
             read: false,
             heard_whole: false,
+            settling: None,
             making: None,
             written: None,
             still: false,
@@ -418,6 +430,7 @@ impl Host {
             day_round: None,
             frame: Duration::from_secs_f64(1.0 / 60.0),
             told_frames: false,
+            pace: pace::Pace::default(),
             metered: None,
             missed_at: None,
             was: None,
@@ -555,6 +568,8 @@ impl Host {
         self.focused = focused;
         sync::looked_at(&mut self.app, focused);
         if focused {
+            let now = self.now();
+            neue_pages::offline::looked_at(&mut self.app, now);
             self.shown = None;
             self.somebody(self.now());
         } else {
@@ -639,6 +654,12 @@ impl Host {
         let renders = present::takes::renders(&self.app);
         let duels = self.app.held::<Duels>().is_some_and(Duels::holds_the_screen);
         self.companion.is_none() && (shows || rests || reads || renders || duels)
+    }
+
+    /// Whether 60 frames a second are enough (`MainActivity`'s `calm`): deep zen drifts slowly and is only looked at, and on a screen of 90 or
+    /// 120 half the work is for a picture nobody can tell apart. A card held up in the hand turns with it, and has all there are.
+    pub fn is_calm(&self) -> bool {
+        self.companion.is_none() && self.app.zen.deep() && !neue_pages::showcase::is_open(&self.app)
     }
 
     /// The pointer over the window.
@@ -921,7 +942,13 @@ impl Host {
     /// A screen reader began to listen to the window, or no longer does. While one does, the page is told as it changes
     /// ([`Host::telling`]), and zen comes only when it is asked for: a page that fades is a page that says nothing.
     pub fn listens(&mut self, on: bool) {
+        self.listens_from(on, Instant::now() + LOOKS_FIRST);
+    }
+
+    /// The same, a reader's first look at the window over at `settled`.
+    pub fn listens_from(&mut self, on: bool, settled: Instant) {
         self.app.listened = on;
+        self.settling = Some(settled).filter(|at| on && *at > Instant::now());
         self.tells(on);
     }
 
@@ -946,6 +973,9 @@ impl Host {
 
     /// The page for a screen reader, when one listens and it was not told of this one yet.
     pub fn telling(&mut self) -> Option<accesskit::TreeUpdate> {
+        if self.settling.take_if(|at| *at <= Instant::now()).is_some() {
+            self.heard_whole = false;
+        }
         if !self.read || self.heard_whole {
             return None;
         }
@@ -970,11 +1000,12 @@ impl Host {
         let on = self.laid.as_ref().and_then(|laid| self.shell.reads_on(&self.app, &laid.placed));
         // A dialog's field goes on showing its caret as the keys go on to its buttons, so it has them only where nothing else does.
         let field = self.laid.as_ref().and_then(|laid| laid.placed.caret_name());
-        let on = reader::focused(&page, on.as_deref().or(field.as_deref()));
+        let on = on.as_deref().or(field.as_deref());
+        let on = if on.is_none() && self.settling.is_some() { None } else { page.focused(on) };
         let written = on.zip(self.written.clone()).map(|(id, (text, chosen))| reader::Written { id, text, chosen });
         let mut tree = reader::tree(&page, on, self.shell.on().title(), written.as_ref());
         // The field keeps the keys, and a listener follows the row the arrows are at.
-        let among = self.shell.reads_among(&self.app).and_then(|name| reader::focused(&page, Some(&name)));
+        let among = self.shell.reads_among(&self.app).and_then(|name| page.focused(Some(&name)));
         if let (Some(field), Some(row)) = (on, among.filter(|row| Some(*row) != on)) {
             reader::follows(&mut tree, field, row);
         }
@@ -1314,12 +1345,17 @@ impl Host {
         }
     }
 
-    /// The screen shows so many frames a second: the frame meter asks for no more.
+    /// The screen shows so many frames a second: neither the frame meter nor what moves asks for more.
     pub fn set_frames(&mut self, a_second: f64) {
         if a_second >= 1.0 {
             self.frame = Duration::from_secs_f64(1.0 / a_second);
             self.told_frames = true;
         }
+    }
+
+    /// What moves on the page takes no more steps than the screen shows frames: sixty a second where the system does not say how many that is.
+    pub fn paces(&mut self) {
+        self.pace.keep();
     }
 
     /// How many frames a second the screen shows, where the system said.
@@ -1745,6 +1781,7 @@ impl Host {
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
         neue_pages::ai::hands::keep_unsent(&mut self.app);
+        self.app.out_of_sight();
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();
@@ -2124,7 +2161,9 @@ impl Host {
             self.follow();
             self.invalidate();
         }
-        if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
+        let waits = self.pace.next(self.frame, Instant::now()).is_some();
+        if open && (woken || !waits && self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
+            self.pace.takes(self.frame, Instant::now());
             self.dispatch(Input::Tick);
         }
         let moves = self.ground_moves(self.now());
@@ -2163,7 +2202,8 @@ impl Host {
             .shell
             .wakes(&self.app, now)
             .filter(|_| open)
-            .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
+            .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)))
+            .map(|at| self.pace.next(self.frame, Instant::now()).map_or(at, |next| at.max(next)));
         // Material's next step, or the moment nobody has been there for a minute.
         let moves = self.ground_moves(now);
         let step =
@@ -2185,6 +2225,7 @@ impl Host {
             .chain(again)
             .chain(meter)
             .chain(heals)
+            .chain(self.settling)
             .min()
     }
 

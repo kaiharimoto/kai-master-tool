@@ -9,6 +9,7 @@ use neue_core::duel::verbs::DuelVerb;
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
 use neue_core::kotlin;
 use neue_core::layout::duel_layout::CARD_RATIO;
+use neue_core::model::card::Card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::reader::{Is, What};
@@ -37,6 +38,8 @@ pub(super) const SHORTCUT: &str = "duel:use:";
 pub(super) const FORGET: &str = "duel:ruling:";
 pub(super) const LIFT: &str = "duel:lock:";
 pub(super) const GO_ON: &str = "duel:ask:yes";
+/// The Lounge's lobby opened from a room's duel that is over.
+pub(super) const LOBBY: &str = "duel:over:lobby";
 pub(super) const NOT_YET: &str = "duel:ask:no";
 /// The box the card's words scroll in.
 pub(super) const READ: &str = "scroll:duel:card";
@@ -47,7 +50,13 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let kit = v.kit;
     let (pad, gap) = (kit.px(12.0), kit.px(8.0));
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
-    let rows = if v.duels.spectating() { watcher_rows(v.duels.matches.running()) } else { key_rows() };
+    let rows = if v.duels.spectating() {
+        watcher_rows(v.duels.matches.running())
+    } else if v.duels.replay.is_some() {
+        replay_rows()
+    } else {
+        key_rows()
+    };
     let keys = key_cheat(kit, v.app.settings().duel.keys_shown, &rows);
     let high = |keys| measure(keys, Constraints::up_to(width, INFINITY)).bounds.height;
     let keys_high = keys.as_ref().map_or(0, high);
@@ -103,6 +112,17 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
     name.into_iter().chain([art, words]).collect()
 }
 
+/// A monster's level and figures, on a line.
+fn figures(card: &Card) -> Option<String> {
+    let atk = card.atk?;
+    let rank = if card.frame_type.contains("xyz") { "Rank" } else { "Level" };
+    let level = card.level.map(|level| format!("{rank} {level}"));
+    let link = card.link_value.map(|link| format!("Link {link}"));
+    let def = card.def.filter(|_| card.link_value.is_none()).map_or(String::new(), |def| format!(" / DEF {def}"));
+    let said = level.filter(|_| card.link_value.is_none()).or(link).into_iter().chain([format!("ATK {atk}{def}")]);
+    Some(said.collect::<Vec<String>>().join(" \u{b7} "))
+}
+
 /// `InspectedWords`: its name, its text, the rulings agreed about it and what is under it.
 fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     let (kit, s) = (v.kit, v.state());
@@ -115,6 +135,10 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
         out.push(kit.words(&format!("ATK {} / DEF {}", number(inst.atk), number(inst.def)), true, false));
     }
     if let Some(card) = v.card(inst).filter(|_| sees) {
+        // A phone's table is too small for the figures on its cards, and beside it nothing else says them.
+        if v.layout().drawers {
+            out.extend(figures(card).map(|words| kit.words(&words, true, false)));
+        }
         out.push(kit.words(&card.description, false, false));
         let b = &v.app.builder;
         out.extend(b.effect.as_ref().map(|written| {
@@ -233,6 +257,29 @@ fn watcher_rows(running: bool) -> Vec<(String, &'static str)> {
     super::chrome::key_of(DeskAction::Dismiss).map(|key| (key, esc)).into_iter().chain(rest).collect()
 }
 
+/// The keys a replay has on the table: a player's do nothing there.
+fn replay_rows() -> Vec<(String, &'static str)> {
+    let rows = [
+        (DeskAction::ReplayBack, "Step back"),
+        (DeskAction::ReplayForward, "Step on"),
+        (DeskAction::ReplayBackPhase, "Phase back"),
+        (DeskAction::ReplayForwardPhase, "Phase on"),
+        (DeskAction::ReplayBackTurn, "Turn back"),
+        (DeskAction::ReplayForwardTurn, "Turn on"),
+        (DeskAction::ReplayStart, "The start"),
+        (DeskAction::ReplayEnd, "The end"),
+        (DeskAction::ReplayPlay, "Play or pause"),
+        (DeskAction::ReplayBranch, "What if"),
+        (DeskAction::ReplayDelete, "Cut the step"),
+        (DeskAction::DuelSolve, "Solve the turn"),
+    ];
+    let key = |a: DeskAction| {
+        let row = desk_shortcuts::ALL.iter().find(|r| r.action == a && r.scope == DeskScope::Replay);
+        row.map(|r| desk_shortcuts::kbd(&r.chord, cfg!(target_os = "macos")))
+    };
+    rows.into_iter().filter_map(|(a, does)| Some((key(a)?, does))).collect()
+}
+
 /// `Keys`: a key's name, where there are keys to press.
 pub(super) fn keys(kit: &Kit, words: &str) -> Option<Node> {
     kit.has_keys().then(|| kit.keys(words))
@@ -316,11 +363,16 @@ pub(super) fn over_bar(
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
     let after = match &duels.net.room {
+        // At the desk the lobby is a window, and a press away.
+        Some(room) if !app.guest => room.after().map(|_| "End it in the lobby to play again."),
         Some(room) => room.after(),
         // A room says its own; neither is offered to who watches a match of Ai's.
         None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
     };
     words.extend(after.map(|after| kit.words(after, false, true)));
+    if after.is_some() && duels.net.room.is_some() && !app.guest {
+        words.push(action(kit, LOBBY, "The lobby", ActionStyle { opens: true, ..ActionStyle::default() }, None));
+    }
     let first = Node::flow(kit.px(12.0), Along::Start, 0, words);
     let mut offers = net_games::offers(kit, duels, app);
     offers.extend(own_match::offers(kit, duels));

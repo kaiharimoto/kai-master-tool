@@ -7,6 +7,8 @@ use neue_core::ai::lab::lab_desk::{self, Command};
 use neue_core::ai::lab::lab_log::VariantDecision;
 use neue_core::ai::lab::lab_trial::TrialPlan;
 use neue_core::ai::lab::{lab_budget, lab_judge};
+use neue_core::ai::questions::reading;
+use neue_core::ai::web::untrusted;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::operator::operator_files;
@@ -14,6 +16,9 @@ use neue_core::operator::operator_files;
 use super::Labs;
 use crate::library::{day, fixed};
 use crate::shell::App;
+
+/// The most of what somebody wrote of a trial, in a line.
+const SAID: usize = 400;
 
 /// What `input` came to, and an error where it was refused, in words. Done on the window's thread.
 ///
@@ -73,7 +78,7 @@ fn told(p: &TrialPlan, allowed: bool) -> String {
         "It runs once the owner allows trials: Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Allow trials."
     };
     format!(
-        "Made trial {}: {}, {} pairs, {}, brief {}, on {} ({}); its snapshot of \u{201c}{}\u{201d} is taken. {next}",
+        "Made trial {}: {}, {} pairs, {}, brief {}, on {} ({}); its snapshot of {} is taken. {next}",
         p.id,
         p.arms.join(" against "),
         p.repeats,
@@ -81,7 +86,7 @@ fn told(p: &TrialPlan, allowed: bool) -> String {
         p.brief,
         p.connection,
         p.model,
-        p.deck_name
+        reading::quote(&p.deck_name, SAID)
     )
 }
 
@@ -93,9 +98,11 @@ fn status(labs: &Labs, app: &App) -> String {
 
 fn variants(labs: &Labs) -> String {
     let one = |v: neue_core::ai::lab::harness_variant::HarnessVariant| {
-        let gap = if kotlin::is_blank(&v.gap) { String::new() } else { format!(" \u{b7} {}", v.gap) };
+        let gap =
+            if kotlin::is_blank(&v.gap) { String::new() } else { format!(" \u{b7} {}", reading::quote(&v.gap, SAID)) };
         let shipped = if v.is_baseline() { " \u{b7} the shipped harness" } else { "" };
-        let note = if kotlin::is_blank(&v.note) { String::new() } else { format!("\n  {}", v.note) };
+        let note =
+            if kotlin::is_blank(&v.note) { String::new() } else { format!("\n  {}", reading::quote(&v.note, SAID)) };
         format!("{}{gap}{shipped}{note}", v.id)
     };
     labs.variants().into_iter().map(one).collect::<Vec<_>>().join("\n")
@@ -114,7 +121,7 @@ fn trials(labs: &Labs, app: &App) -> String {
             t.brief,
             t.repeats * 2,
             labs.to_pick(&t.id).len(),
-            t.why
+            reading::quote(&t.why, SAID)
         )
     };
     labs.trials().into_iter().map(one).collect::<Vec<_>>().join("\n")
@@ -139,7 +146,11 @@ fn results(labs: &Labs, trial: &str, unblind: bool, offset: i32) -> Result<Strin
     let mut lines = labs.reading(trial).map_or_else(nothing, |reading| reading.words());
     lines.extend([String::new(), "Runs:".into()]);
     for (r, m) in labs.made(trial) {
-        let why = if kotlin::is_blank(&r.why) { String::new() } else { format!(" \u{2014} {}", r.why) };
+        let why = if kotlin::is_blank(&r.why) {
+            String::new()
+        } else {
+            format!(" \u{2014} {}", reading::quote(&r.why, SAID))
+        };
         let dollars = r.cents.map_or("?".to_string(), |cents| fixed(cents / 100.0, 2));
         let first = if r.first_chapter_round > 0 { r.first_chapter_round.to_string() } else { "\u{2014}".into() };
         lines.push(format!(
@@ -182,7 +193,10 @@ fn judge_next(labs: &Labs, trial: &str, offset: i32) -> Result<String, String> {
             lines.push(format!("{called}: {}", cards.join(", ")));
         }
     }
-    let books = ["", "===== LEFT =====", &owed.left, "", "===== RIGHT =====", &owed.right];
+    // Two books of Ai's writing, and never the app's word.
+    let [left, right] = [("left", &owed.left), ("right", &owed.right)]
+        .map(|(side, book)| untrusted::wrap(&format!("the {side} book"), book));
+    let books = ["", "===== LEFT =====", &left, "", "===== RIGHT =====", &right];
     lines.extend(books.map(String::from));
     Ok(operator_files::page(&lines.join("\n"), offset, "offset"))
 }

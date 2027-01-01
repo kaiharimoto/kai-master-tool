@@ -62,6 +62,12 @@ fn step(does: &str, with: &str, beside: &Path, me: &Path, at: usize) {
         "err" => eprintln!("{with}"),
         // A line of its input, noted under a name.
         "line" => note(beside, with, &heard()),
+        // A line it noted said back, as Claude Code does as it takes it in.
+        "back" => {
+            let line = fs::read_to_string(beside.join(with)).expect("heard");
+            let body = line.strip_suffix("}\n").expect("a line of JSON");
+            say(&format!("{body},\"isReplay\":true}}\n"));
+        }
         "all" => {
             let mut all = String::new();
             io::stdin().read_to_string(&mut all).expect("its input");

@@ -99,6 +99,11 @@ mod tests {
         source.shut_within(Duration::from_mins(1));
         assert!(shut.is_done());
         assert!(device.join().expect("the device").is_err(), "nothing is sent: it is only let go of");
+        // One whose thread ended is said to be gone, and not listened to for ever.
+        let (sound, from) = channel::<Sound>();
+        drop(sound);
+        let ended = Source::made_up(from).next(Duration::from_millis(1));
+        assert_eq!(ended, Some(Sound::Gone("the microphone's thread ended".to_string())));
         // One that hangs is given a moment.
         let (_sound, from) = channel();
         let (holds, held) = channel::<()>();

@@ -117,6 +117,9 @@ fn stop_during_a_summary_gives_the_queue_back_and_starts_nothing() {
     let (mut w, made) = open(DESK);
     show(&mut w, long(6));
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     w.click("ai:context:compact");
     assert_eq!(made.0.borrow().begun.last().map(|b| b.work.clone()), Some(Work::Summary(None)));
     assert!(ai(&w).running(), "summarising");
@@ -211,7 +214,12 @@ fn question(multiple: bool) -> Asked {
 fn asking_first_is_answered_by_its_own_presses_alone() {
     let (mut w, made) = open(DESK);
     send(&mut w, "Clear out the old decks");
-    let confirm = Asked::Confirm { title: "Delete 3 decks?".into(), detail: "Gone.".into(), action: "Delete".into() };
+    let confirm = Asked::Confirm {
+        title: "Delete 3 decks?".into(),
+        detail: "Gone.".into(),
+        action: "Delete".into(),
+        whole: String::new(),
+    };
     tell(&mut w, &made, [asks(confirm.clone())]);
     assert!(w.says("Delete 3 decks?"));
     // Enter in the box, a press on the page and the panel put away and back are no answer.
@@ -749,6 +757,9 @@ fn old_tool_results_are_cleared_and_the_conversation_kept() {
     s.context = 9_000;
     show(&mut w, s);
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert!(w.says("9.0k") && w.says("Compact now"));
     w.click("ai:context:clear");
     assert_eq!(w.why_not("ai:context:clear").as_deref(), Some("No tool results to clear"));
@@ -869,6 +880,21 @@ fn it_is_writing_once_there_are_words_and_the_last_problem_is_over_once_it_is_as
     assert!(w.mentions("  writing") && !w.mentions("thinking"), "{:?}", w.said());
 }
 
+/// A line that dropped leaves the question in the conversation: it is asked again from there, not typed again and not said twice.
+#[test]
+fn what_a_dropped_line_left_unanswered_is_asked_again_in_one_press() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Is my deck legal?");
+    let over = |auth| Told::Over { problem: Some(Problem { message: "Dropped.".into(), auth }), out_of_steps: false };
+    tell(&mut w, &made, [over(false)]);
+    w.click("ai:ask-again");
+    assert!(!w.says("Dropped.") && w.mentions("thinking"), "{:?}", w.said());
+    assert_eq!(w.said().iter().filter(|words| words.contains("Is my deck legal?")).count(), 1);
+    // A key that was refused is mended first.
+    tell(&mut w, &made, [over(true)]);
+    assert!(w.says("Dropped.") && !w.has("ai:ask-again"));
+}
+
 #[test]
 fn turned_back_a_long_conversation_has_no_gap_at_its_top() {
     let (mut w, _) = open(DESK);
@@ -968,6 +994,9 @@ fn results_cleared_while_it_answers_are_the_run_s_to_clear() {
     show(&mut w, s);
     send(&mut w, "Go");
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     w.click("ai:context:clear");
     assert_eq!(made.0.borrow().cleared, [8]);
     let root = w.hands.app.folder.as_ref().expect("a folder");
@@ -1179,12 +1208,12 @@ fn ai_is_told_that_a_deck_waits_for_its_cards_in_the_bar_s_own_words() {
         format!("{:?}", made.0.borrow().begun.last().expect("begun").session.turns.last())
     };
     let waits = told(&mut w, Vec::new(), "Is it any good?");
-    assert!(waits.contains("not checked yet: No card pool yet"), "{waits}");
+    assert!(waits.contains("not checked yet: No cards yet"), "{waits}");
     assert!(!waits.contains("rule problems") && !waits.contains("legal in"), "{waits}");
     let past = r#"{"date":"2025-04-15","format":"genesys"}"#;
     for (tool, input) in [("get_deck", "{}"), ("validate_deck", "{}"), ("analyze_deck", "{}"), ("past_format", past)] {
         let (_, said) = common::mapper::asked(&mut w, tool, input);
-        assert!(said.contains("No card pool yet") && !said.contains("Passcode") && !said.contains("legal"), "{said}");
+        assert!(said.contains("No cards yet") && !said.contains("Passcode") && !said.contains("legal"), "{said}");
     }
     let here = told(&mut w, pool, "And now?");
     assert!(here.contains("legal in TCG"), "{here}");

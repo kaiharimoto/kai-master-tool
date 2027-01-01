@@ -28,7 +28,7 @@ pub const UNREVIEWED: &[(&str, &[&str])] = &[
     ("refused under a swarm: it is the person's", &["edit_deck", "undo", "run_action"]),
     (
         "an ask or a proposal: nothing changes until the person acts on it",
-        &["deck_propose", "value_propose", "fx_request", "match_request", "schedule_run"],
+        &["deck_propose", "value_propose", "fx_request", "match_request", "schedule_run", "rule_draft"],
     ),
     (
         "what it keeps is worked out by the app's own code",

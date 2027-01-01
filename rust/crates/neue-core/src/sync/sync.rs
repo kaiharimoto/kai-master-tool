@@ -282,6 +282,16 @@ pub trait SyncLocal {
     /// It could not be written.
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError>;
 
+    /// `takes(path, bytes)`: whether `bytes`, which came for `path`, are the item in a shape this device can hold. What does not read
+    /// is not here: this device keeps what it had, says to nobody that it has the other, and looks at it again at every sync (B1586).
+    ///
+    /// # Errors
+    ///
+    /// The bytes hold what no document can.
+    fn takes(&self, _path: &str, _bytes: &[u8]) -> Result<bool, SyncError> {
+        Ok(true)
+    }
+
     /// Whether `path` is a document of which an app writes the fields it knows, and leaves out those of a newer one: only of these is
     /// [`Self::completed`] asked.
     fn has_fields(&self, _path: &str) -> bool {
@@ -583,6 +593,8 @@ pub struct SyncReport {
     pub aside: Vec<String>,
     /// What waits, for one of its sides does not read here.
     pub unread: Vec<String>,
+    /// Of those, a deck, a web, settings or Prep that was changed here too: the change goes nowhere until the other side's reads.
+    pub held: Vec<String>,
     /// When.
     pub at: i64,
     /// The other devices that have synced, by name.

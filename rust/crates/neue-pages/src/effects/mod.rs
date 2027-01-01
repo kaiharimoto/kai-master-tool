@@ -422,7 +422,7 @@ impl Effects {
                 .create_dir(FOLDER)
                 .and_then(|()| root.write(&format!("{FOLDER}/{name}"), review.encode().as_bytes()));
             if let Err(why) = kept {
-                app.note(format!("It could not be kept: {why}"));
+                app.note(format!("The effect was not saved: {why}"));
                 return false;
             }
         }

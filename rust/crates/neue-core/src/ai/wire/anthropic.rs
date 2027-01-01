@@ -179,7 +179,14 @@ fn kept<'a>(turn: &'a ChatTurn, provider: &str) -> Option<&'a str> {
     })
 }
 
+/// Whether `block` holds text with nothing in it. Anthropic sends one now and then, and refuses every request that has it.
+fn says_nothing(block: &Element) -> bool {
+    let text = || block.as_object().and_then(|b| b.get("text")).and_then(Element::content);
+    anthropic_blocks::kind(block) == "text" && text().is_some_and(kotlin::is_blank)
+}
+
 fn again(which: Which, mut blocks: Vec<Element>) -> Vec<Element> {
+    blocks.retain(|block| !says_nothing(block));
     for block in &mut blocks {
         anthropic_blocks::sent_again(which, block);
     }
@@ -237,4 +244,37 @@ pub fn blocks(turn: &ChatTurn) -> Vec<Element> {
             Part::Opaque(_) | Part::Activity(_) | Part::Reasoning(_) => None,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::chat::Opaque;
+    use crate::json;
+
+    /// An answer as it was kept, with a block of text that has nothing in it: sent back with that, every later request was refused, and the
+    /// conversation could not go on.
+    #[test]
+    fn a_text_with_nothing_in_it_is_not_sent_back() {
+        let call = r#"{"type":"tool_use","id":"t1","name":"get_deck","input":{}}"#;
+        let kept = |text: &str| {
+            let json = format!(r#"[{{"type":"text","text":"{text}"}},{call}]"#);
+            [PROVIDER, advisor::PROVIDER].map(|provider| {
+                let whole = Part::Opaque(Opaque { provider: provider.to_string(), json: json.clone() });
+                let turn = ChatTurn::new(Role::Assistant, vec![whole], 1);
+                let sent = messages(&[turn], provider == advisor::PROVIDER);
+                json::to_text(&Element::Array(sent))
+            })
+        };
+        for empty in ["", " \\n"] {
+            for sent in kept(empty) {
+                assert!(sent.contains("get_deck") && !sent.contains("\"text\""), "{sent}");
+            }
+        }
+        assert!(kept("Three.").iter().all(|sent| sent.contains("Three.") && sent.contains("get_deck")));
+        // Nothing but that: no message is made of it.
+        let only =
+            Part::Opaque(Opaque { provider: PROVIDER.to_string(), json: r#"[{"type":"text","text":""}]"#.into() });
+        assert!(messages(&[ChatTurn::new(Role::Assistant, vec![only], 1)], false).is_empty());
+    }
 }

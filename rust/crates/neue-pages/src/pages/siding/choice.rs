@@ -13,7 +13,7 @@ use neue_core::shootout::bench::shootout_run::ShootoutRun;
 use neue_core::shootout::store::{shootout_log, shootout_paths};
 use neue_core::siding::deck_siding::{Matchup, Turn, counted};
 use neue_core::siding::side_chooser::{self, Opponent, SideWorth, Suggestion, pts};
-use neue_core::stored::generated::TestGame;
+use neue_core::stored::generated::{DeckWeb, TestGame};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -111,14 +111,13 @@ impl Choice {
         app.with(|_: &mut Effects, _| ());
         app.with(|_: &mut Mappers, _| ());
         app.with(|_: &mut Series, _| ());
-        let me = read(app, |m| Some(m.me.clone()))?;
-        Self::of(app, &me)
+        let (me, web) = read(app, |m| Some((m.me.clone(), m.web?.clone())))?;
+        Self::of(app, &me, &web)
     }
 
-    /// Chosen now for `me` (`sideChoice`); none where it is in no web.
-    pub(super) fn of(app: &App, me: &StoredDeck) -> Option<Self> {
+    /// Chosen now for `me` (`sideChoice`); against the field `web`.
+    pub(super) fn of(app: &App, me: &StoredDeck, web: &DeckWeb) -> Option<Self> {
         let webs = app.held::<Webs>()?;
-        let web = webs.library().web_of(Some(&me.entry.id))?;
         let field = web.entries.iter().filter(|e| !e.mine && e.deck_id != me.entry.id);
         let field: Vec<_> = field.filter_map(|e| Some((webs.deck(&e.deck_id)?, e.share.unwrap_or(1)))).collect();
         let named = field.iter().map(|(d, share)| Opponent {

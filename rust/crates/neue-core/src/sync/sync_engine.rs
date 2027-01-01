@@ -610,8 +610,12 @@ impl Pass<'_> {
             let now = self.now();
             return self.send(path, &keep, now);
         }
-        // Settings and Prep are looked at by who holds them, and kept on the shelf.
-        if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(path, rule, b)) {
+        // Decks, webs, settings and Prep are looked at by who holds them.
+        let read = |b: &[u8]| {
+            let merges = rule == ConflictRule::Merge || sync_merges::reads(path, rule, b);
+            if merges { self.engine.local.takes(path, b) } else { Ok(false) }
+        };
+        if !bytes.as_deref().map_or(Ok(true), read)? {
             self.waits(path);
             return Ok(());
         }
@@ -844,6 +848,19 @@ impl Pass<'_> {
         }
     }
 
+    /// Whether `theirs` of a path changed on both sides reads here. Where the app itself cannot hold it, the change made here is held back
+    /// with it, which is said.
+    fn reads_there(&mut self, path: &str, rule: ConflictRule, here: bool, theirs: &[u8]) -> Result<bool, SyncError> {
+        if !sync_merges::reads(path, rule, theirs) {
+            return Ok(false);
+        }
+        let taken = self.engine.local.takes(path, theirs)?;
+        if here && !taken {
+            self.report.held.push(path.to_string());
+        }
+        Ok(taken)
+    }
+
     fn conflict(
         &mut self,
         path: &str,
@@ -859,7 +876,8 @@ impl Pass<'_> {
             return Ok(());
         }
         let rule = self.engine.local.rule(path);
-        let (here, there) = (sync_merges::reads(path, rule, &mine), sync_merges::reads(path, rule, &theirs));
+        let here = sync_merges::reads(path, rule, &mine);
+        let there = self.reads_there(path, rule, here, &theirs)?;
         // A guide's other copy is kept beside the one that reads. Of anything else nothing is made.
         if if rule.is_guide() { !here && !there } else { !here || !there } {
             self.waits(path);

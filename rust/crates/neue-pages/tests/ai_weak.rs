@@ -291,7 +291,11 @@ fn each_record_has_its_line_and_each_line_its_files() {
         ("Answered No by you or Claude: web fetch", "1 of 1 in 14 days", "From ai/traces/one.jsonl"),
         ("Answered No by you or Claude: what you marked", "1 of 1 in 14 days", "From ai/feedback.jsonl"),
         ("Answered No by you or Claude: a question put to you", "2 of 3 in 14 days", "From ai/questions/d1.json"),
-        ("Undone by you or Claude: a crew's write to the guide", "1 of 1 in 14 days", "From ai/crews/c1/wrote.json"),
+        (
+            "Undone by you or Claude: what a swarm wrote to the guide",
+            "1 of 1 in 14 days",
+            "From ai/crews/c1/wrote.json",
+        ),
         ("Runs that failed or ran out of steps: course", "6 of 8 in 14 days", "From ai/traces/one.jsonl"),
         // The one that was at work when the app ended came to nothing too.
         ("Work that came to nothing: the scout", "3 of 4 in 14 days", "From ai/crews/c1/log-1.jsonl"),
@@ -316,7 +320,7 @@ fn each_record_has_its_line_and_each_line_its_files() {
         "What proven things cost",
     ];
     assert!(order.map(at).is_sorted(), "{said:?}");
-    assert!(at("Undone by you or Claude: a crew's write to the guide") < at("What it took"));
+    assert!(at("Undone by you or Claude: what a swarm wrote to the guide") < at("What it took"));
     assert!(!w.mentions(TYPED), "{said:?}");
     assert!(!w.mentions("Not read, or not whole") && !w.says("Not counted"), "{said:?}");
     // Every file of a line named, and the first again.
@@ -341,7 +345,7 @@ fn what_is_next_to_nothing_waits_on_a_press() {
     runs_topic(&mut w);
     w.click(LIST);
     crews::until(&mut w, "the list", |w| w.says("What proven things cost"));
-    let small = "Undone by you or Claude: a crew's write to the guide";
+    let small = "Undone by you or Claude: what a swarm wrote to the guide";
     assert!(w.says("Your games lost: Lantern Parade") && w.says("5 smaller ones") && w.says("1 smaller one"));
     assert!(!w.mentions(small) && !w.mentions("neue-rs-store.db"), "{:?}", w.said());
     w.click("ai:weak:small:0");

@@ -1,6 +1,7 @@
 //! The desktop (`WorldDeskPage.kt`, `docs/world/DESKTOP.md` §2.1): the page's own ground, the icons in their cells, the plate
 //! while no window is open, and the windows over them.
 
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::desk_grid::{INSET, MADE_HEAD, TILE_H, TILE_W};
@@ -8,14 +9,14 @@ use neue_core::world::desk::desk_model::{DeskOp, IconCell};
 use neue_core::world::desk::geometry::{DeskArea, DeskRect};
 use neue_core::world::desk::{desk_grid, world_home};
 use neue_kit::kit::{ActionStyle, Role};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use super::view::{self, View};
 use super::{DESKTOP, ICON, NEW, PLATE_ASK, SUGGEST, WHAT, icons};
 use crate::cursor;
-use crate::shell::{App, PageId, Row};
+use crate::shell::{App, Row};
 use crate::world::desk::WorldDesk;
 use crate::world::{Worlds, on_worlds};
 
@@ -112,7 +113,7 @@ impl View<'_> {
             .outside(vec![Modifier::WidthIn(0, self.px(TILE_W as f32 - 8.0))]);
         let mut parts = vec![Node::stack((Bias::CENTER, Bias::CENTER), vec![picture, mark]).with(width.clone()), name];
         parts.extend(made.filter(|a| desk.is_new(a)).map(|_| self.kit.label("New", false)));
-        let caption = if self.finger() || selected { "Open" } else { "Select" };
+        let caption = super::files::clicks(selected, self.finger());
         // Its picture has a name of its own, which is not said before it.
         let new = if made.is_some_and(|a| desk.is_new(a)) { ", new" } else { "" };
         let press = Press::new(format!("{ICON}{key}")).told(format!("{}{new}", desk.title(key)));
@@ -177,13 +178,14 @@ impl View<'_> {
                 }
             }
         }
-        let most = self.px(PLATE_W as f32);
-        let plate = Node::column(self.px(14.0), Bias::START, said).outside(vec![
-            // `offset` within the desktop: no wider than it, whatever the plate would like.
-            Modifier::WidthIn(0, most.min(self.px(area.full.w as f32))),
-            Modifier::HeightIn(0, INFINITY),
-        ]);
-        (self.px(x as f32), self.px(y as f32), plate)
+        let most = self.px(PLATE_W as f32).min(self.px(area.full.w as f32));
+        // `offset` within the desktop: no wider than it, whatever the plate would like.
+        let plate = Node::column(self.px(14.0), Bias::START, said)
+            .outside(vec![Modifier::WidthIn(0, most), Modifier::HeightIn(0, INFINITY)]);
+        // Large letters took its last suggestions down through the taskbar's words: it stands higher then, as high as it must.
+        let tall = measure(&plate, Constraints::up_to(most, INFINITY)).bounds.height;
+        let y = self.px(y as f32).min((self.px(area.full.h as f32) - tall).max(0));
+        (self.px(x as f32), y, plate)
     }
 }
 
@@ -204,7 +206,7 @@ pub(super) fn menu(worlds: &Worlds) -> Vec<Row> {
             .unless(desk.windows.is_empty(), "Nothing is open"),
         Row::new("tidy", "Tidy icons", op(DeskOp::TidyIcons)).unless(desk.icons.is_empty(), "They are in order"),
         Row::new("new", "New world", super::new_world).hint("Alt N").apart(true),
-        Row::new("settings", "World settings", |app: &mut App| app.go(PageId::Settings, None))
+        Row::new("settings", "World settings", |app: &mut App| app.go_to_setting(SettingsTopic::Runs, "Typing"))
             .hint("Python, typing, the avatar"),
     ]
 }

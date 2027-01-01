@@ -13,6 +13,8 @@ use neue_core::duel::log::{DuelEntry, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
+use neue_core::duel::net::{duel_host, duel_wire};
+use neue_core::duel::record::hand_count;
 use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
@@ -105,7 +107,11 @@ impl Sat {
 
     /// The match's table, seat 1 cued.
     fn table(self, kind: CueKind) -> MatchTable {
-        let rules = MatchRules { pace_ms: 0, ..MatchRules::default() };
+        self.ruled(kind, MatchRules::default())
+    }
+
+    fn ruled(self, kind: CueKind, rules: MatchRules) -> MatchTable {
+        let rules = MatchRules { pace_ms: 0, ..rules };
         let mut t = MatchTable::new(self.game, Rc::new(bench::kit().catalog), rules, Reaches::default());
         t.begin_cue(1, Some(kind));
         t
@@ -133,6 +139,57 @@ fn two_monsters_of_equal_atk_both_leave() {
     // What battle does not send away is still the other player's.
     assert!(door.ops(&["g om4"]).1);
     assert!(in_gy(&t, attacker) && in_gy(&t, target) && !in_gy(&t, other));
+}
+
+/// The cue's last move was the first half of a battle: the monster was destroyed, and nobody took the
+/// life points off it.
+#[test]
+fn a_battle_is_made_whole_on_the_last_move_of_a_cue() {
+    for cue_moves in [2, 3] {
+        let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100; 5]]);
+        let target = sat.monster(0, PAWN_1500, 1, CardPosition::FaceUpAtk);
+        sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        sat.battle();
+        let mut t = sat.ruled(CueKind::Play, MatchRules { cue_moves, ..MatchRules::default() });
+        let mut door = MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit());
+        assert!(!door.ops(&["a m3 om2"]).1);
+        assert!(door.settle(), "the battle is made with {cue_moves} moves");
+        // And what the cue has made is not begun anew by it.
+        assert!(door.ops(&["m2"]).1, "{cue_moves} moves are spent");
+        assert!(in_gy(&t, target));
+        assert_eq!(t.state().seat(0).expect("a seat").lp, 7400, "{cue_moves} moves");
+    }
+}
+
+/// A monster given by the word "tribute" is a Tribute in the log and to the count; one sent to the GY by another word is not
+/// (B1753). Nor is a Tribute a Summon yet: nobody is asked about it.
+#[test]
+fn a_tribute_typed_is_a_tribute() {
+    let kit = bench::kit();
+    for (lines, short) in [
+        (&["tribute m1", "m2 tribute", "s h1 m3"][..], 0),
+        (&["tribute m1 m2", "s h1 m3"], 0),
+        (&["g m1", "send m2", "s h1 m3"], 1),
+        (&["tribute m1", "s h1 m3"], 1),
+    ] {
+        let mut sat = Sat::with([[PAWN_1500; 5], [COLOSSUS, PAWN_1500, PAWN_1500, PAWN_1500, PAWN_1500]]);
+        for index in [0, 1] {
+            sat.monster(1, PAWN_1500, index, CardPosition::FaceUpAtk);
+        }
+        let windows = duel_wire::SUMMONS.to_string();
+        let mut t = sat.ruled(CueKind::Play, MatchRules { windows, ..MatchRules::default() });
+        for line in lines {
+            assert!(!typed(&mut t, 1, CueKind::Play, &[line]), "{line} of {lines:?}");
+        }
+        let count = hand_count::of(&t.game, &kit.catalog).expect("a log that holds");
+        assert_eq!(count[1].tributes, short, "{lines:?}");
+        let said = duel_host::lines(&t.game, 0, Some(1), &kit.catalog).expect("its lines");
+        let tributes = said.iter().filter(|l| l.text.contains(" Tributes ")).count();
+        assert_eq!(
+            tributes,
+            lines.iter().map(|l| l.matches("tribute").count() * l.matches(" m").count().max(1)).sum::<usize>()
+        );
+    }
 }
 
 /// The app's search, or one that is told to stop before it has weighed anything.

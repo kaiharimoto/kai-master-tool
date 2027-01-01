@@ -327,7 +327,7 @@ pub(super) fn export(present: &Presentations, p: &Presentation, at: (f32, f32)) 
         as_("picture", "This slide as a picture", "1920 \u{d7} 1080", What::Picture(here)),
         as_("pictures", "Every slide as pictures", "a zip", What::Pictures),
         as_("notes", "Speaker notes", "Private \u{b7} text file", What::Notes),
-        as_("outline", "Starting outline", "Editable JSON", What::Outline(false))
+        as_("outline", "Outline", "Editable JSON", What::Outline(false))
             .apart(true)
             .unless(unsaved, "This needs a saved deck"),
         as_("brief", "Assistant brief", "Includes guide text and list", What::Outline(true))

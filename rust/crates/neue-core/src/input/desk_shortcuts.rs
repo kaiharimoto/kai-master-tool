@@ -1425,6 +1425,38 @@ pub static ALL: &[DeskShortcut] = &[
     ),
 ];
 
+/// A key of this app's own, which Kotlin's has not ([`OURS`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnKey {
+    /// The chord.
+    pub chord: KeyChord<'static>,
+    /// Where it is live: never in a field but where its words say so.
+    pub scope: DeskScope,
+    /// What the help page says it does.
+    pub description: &'static str,
+}
+
+/// The keys Kotlin's app has not: what a pointer alone could do there. They stand beside [`ALL`] and not in it, so no action, no row and
+/// no answer of the parity lanes is another for them: the one departure of `desk-shortcuts` said here, and the page of the scope does
+/// each itself. None may be a live chord of its scope in [`ALL`], which a test holds.
+pub static OURS: &[OwnKey] = &[
+    // A group being drawn up (B1611).
+    OwnKey {
+        chord: shift("space"),
+        scope: DeskScope::Builder,
+        description: "While a group is drawn up: put the selected card in it, or take it out",
+    },
+    OwnKey { chord: key("down"), scope: DeskScope::Builder, description: "While a new group is named: on to the deck" },
+    // What stands on a slide (B1614).
+    OwnKey {
+        chord: key("bracketright"),
+        scope: DeskScope::PresentEdit,
+        description: "Select the next thing on the slide",
+    },
+    OwnKey { chord: key("bracketleft"), scope: DeskScope::PresentEdit, description: "Select the thing before it" },
+    OwnKey { chord: key("enter"), scope: DeskScope::PresentEdit, description: "Write in the words selected" },
+];
+
 /// `resolve`: what `chord` does in `context`, if anything.
 #[must_use]
 pub fn resolve(chord: &KeyChord<'_>, context: &DeskContext) -> Option<DeskAction> {

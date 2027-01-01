@@ -283,15 +283,24 @@ public class WinScripts {
         return s.result();
     }
 
-    static Result updateSilent() throws Exception {
-        Scene s = new Scene("update-silent");
+    static Result updateSilent(boolean kept) throws Exception {
+        Scene s = new Scene(kept ? "update-silent" : "update-silent-nothing-kept");
         s.standIn("hangs");
         s.stubMsiexec();
+        if (kept) Files.writeString(s.at("kept.msi"), "stand-in");
         Process old = s.oldBuild(3);
         Duration took = s.run(s.script("update.cmd", old.pid()), aliveSeconds + 120, true);
         s.expect(took != null && took.toSeconds() >= aliveSeconds * 9 / 10,
             "it waited the alive window (" + aliveSeconds + " s) before giving up: " + (took == null ? "never ended" : took.toSeconds() + " s"));
         String log = s.read("update.log");
+        if (!kept) {
+            // The new build is never taken out with nothing to put in its place.
+            List<String> only = s.read("msiexec.log").lines().map(l -> l.split(" hold=")[0]).toList();
+            s.expect(only.equals(List.of("/i new.msi")), "msiexec: the new build goes in and is left there: " + only);
+            s.expect(log.contains(w("FAILED") + " " + version) && !log.contains(w("ROLLED_BACK")), "update.log says " + w("FAILED") + " " + version + ", and nothing of a way back");
+            s.heldAndLetGo();
+            return s.result();
+        }
         s.expect(log.contains(w("ROLLED_BACK") + " " + version + " to " + from), "update.log says " + w("ROLLED_BACK") + " " + version + " to " + from);
         List<String> calls = s.read("msiexec.log").lines().map(l -> l.split(" hold=")[0]).toList();
         s.expect(calls.equals(List.of("/i new.msi", "/x new.msi", "/i kept.msi")), "msiexec: install, uninstall the new, install the kept: " + calls);
@@ -438,18 +447,28 @@ public class WinScripts {
         }
         s.standIn("alive");
         s.stubMsiexec();
-        // The old build runs from that very file, which nobody can take while it does: long enough for the other program to be waiting for it.
-        Process old = s.oldBuild(25);
-        String holds = "Set-Content -Path ($env:HELD + '.waits') -Value waits; $end = (Get-Date).AddSeconds(90); "
+        // The other program is there first, however long it takes to begin, and reaches for the file once the old build runs from it, which
+        // nobody can take while it does.
+        String holds = "Set-Content -Path ($env:HELD + '.waits') -Value waits; "
+            + "while (-not (Test-Path ($env:HELD + '.runs'))) { Start-Sleep -Milliseconds 20 }; $end = (Get-Date).AddSeconds(90); "
             + "while (-not $f -and (Get-Date) -lt $end) { try { $f = [IO.File]::Open($env:HELD, 'Open', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 20 } }; "
-            + "if (-not $f) { exit 1 }; Set-Content -Path ($env:HELD + '.held') -Value held; Start-Sleep " + (forGood ? 120 : 8) + "; $f.Close()";
+            + "if (-not $f) { exit 1 }; Set-Content -Path ($env:HELD + '.held') -Value held; "
+            + "while (-not (Test-Path $env:RAN) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 20 }; Start-Sleep " + (forGood ? 120 : 8) + "; $f.Close()";
         ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-Command", holds)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
         pb.environment().put("HELD", s.at(s.image + ".exe").toString());
+        // Its eight seconds are counted from the installer's end, the step before the script asks, and not from when it took the file.
+        pb.environment().put("RAN", s.at("msiexec.log").toString());
         Process holder = pb.start();
         try {
-            Instant end = Instant.now().plusSeconds(20);
+            Instant end = Instant.now().plusSeconds(240);
             while (!Files.exists(s.at(s.image + ".exe.waits")) && Instant.now().isBefore(end)) Thread.sleep(100);
+            if (!Files.exists(s.at(s.image + ".exe.waits"))) {
+                s.expect(false, "the other program began within 240 s, so that there was something to try");
+                return s.result();
+            }
+            Process old = s.oldBuild(10);
+            Files.writeString(s.at(s.image + ".exe.runs"), "runs");
             Duration took = s.run(s.script("manual.cmd", old.pid()), 150, true);
             s.expect(Files.exists(s.at(s.image + ".exe.held")), "the program's file was held by another");
             s.expect(took != null, "the script ended" + (took == null ? "" : " in " + took.toSeconds() + " s"));
@@ -545,12 +564,15 @@ public class WinScripts {
         standInExe = compileStandIn();
         record Named(String name, Callable<Result> run) {}
         List<Named> scenes = new ArrayList<>(List.of(
-            new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", WinScripts::updateSilent),
+            new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", () -> updateSilent(true)),
             new Named("update-installer-fails", WinScripts::updateInstallerFails), new Named("restart", WinScripts::restart),
             new Named("restart-persons-quit", WinScripts::restartAfterPersonsQuit), new Named("ceiling", WinScripts::ceiling),
             new Named("manual", WinScripts::manual), new Named("turned-away", () -> turnedAway(false)),
             new Named("turned-away-for-good", () -> turnedAway(true)), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused),
             new Named("restart-beside-update", WinScripts::bothAtOnce)));
+        // Kotlin's script asks for no file there.
+        if (Files.readString(scripts.resolve("update.cmd"), StandardCharsets.ISO_8859_1).contains("if not exist \"%KEPT%\""))
+            scenes.add(new Named("update-silent-nothing-kept", () -> updateSilent(false)));
         if (has("rollback.cmd")) scenes.add(new Named("rollback", WinScripts::rollback));
         List<Named> plain = new ArrayList<>(scenes);
         plain.add(new Named("unmended", WinScripts::unmended));

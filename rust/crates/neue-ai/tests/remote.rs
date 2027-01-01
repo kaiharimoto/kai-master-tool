@@ -81,6 +81,9 @@ impl Kept {
 impl Files for Kept {
     fn read(&self, path: &str) -> Option<String> {
         assert!(self.size(path).is_none_or(|n| n <= SYNCED_MOST), "{path} is read though it is too long");
+        let letter = path.starts_with("mail/") && !path.starts_with("mail/desk/");
+        let long = self.size(path).is_some_and(|n| n > remote_mail::LETTER_BYTES as u64);
+        assert!(!(letter && long), "{path} is read though no phone writes one so long");
         // One held by another program is there, and is not read.
         if *held(&self.2) == path { None } else { self.get(path) }
     }
@@ -922,6 +925,37 @@ fn a_phone_unpaired_meanwhile_has_no_more_of_its_letters_done() {
     assert_eq!(answers(&mail), [(1, true, "Started.".into()), (2, false, refused)]);
 }
 
+/// The same phone paired anew meanwhile: its letters were signed with the key it had, and none more is done.
+#[test]
+fn a_phone_paired_anew_meanwhile_has_no_more_of_its_old_letters_done() {
+    struct PairsAnew(Kept, usize);
+    impl mail_desk::Desk for PairsAnew {
+        fn profiles(&self) -> Vec<String> {
+            vec!["study".into()]
+        }
+
+        fn apply(&mut self, device: &RemoteDevice, _: &RemoteMessage) -> Result<String, String> {
+            self.1 += 1;
+            let anew = RemoteDevice { approval_key: "another".into(), ..device.clone() };
+            self.0.put(remote_devices::PATH, &remote_devices::write(&[anew]).expect("written"));
+            // Said by the desk itself, it is no less not done.
+            Ok("Not done: made up.".into())
+        }
+
+        fn shown(&mut self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), "") && mail.one.phone.send_by_sync(&stop(), now(), ""));
+    let who = mail.one.who.clone();
+    let mut desk = PairsAnew(mail.folder.clone(), 0);
+    let took = mail_desk::take(&mail.folder, &mut desk, move || Ok(Arc::new(Own(who))), now());
+    assert_eq!((took, desk.1), (Ok(true), 1));
+    let refused = "Refused: this phone is not paired with the desk".to_string();
+    assert_eq!(answers(&mail), [(1, false, "Not done: made up.".into()), (2, false, refused)]);
+}
+
 /// Each answer of `mail`'s phone: its letter, whether it was done, and the words.
 fn answers(mail: &Mail) -> Vec<(i64, bool, String)> {
     mail.one.phone.synced_replies().into_iter().map(|r| (r.seq, r.done, r.said)).collect()
@@ -1109,6 +1143,15 @@ fn a_letter_that_is_not_the_phones_is_not_done() {
     // Past any the phone writes: not read at all.
     let long = "x".repeat(remote_mail::LETTER_BYTES + 1);
     mail.folder.put(&at.replace("/1.json", "/2.json"), &long);
+    // Nor one that is well signed, and made long after.
+    let own = Mail::new();
+    assert!(own.one.phone.send_by_sync(&start(), now(), ""));
+    let its = own.letters().pop().expect("a letter");
+    let short = own.folder.get(&its).expect("written");
+    own.folder.put(&its, &format!("{short}{}", " ".repeat(remote_mail::LETTER_BYTES)));
+    assert_eq!((own.take(&mut desk, now()), desk.applied.len()), (Ok(false), 0));
+    own.folder.put(&its, &short);
+    assert_eq!((own.take(&mut desk, now()), desk.applied.drain(..).len()), (Ok(true), 1));
     // Another's name on it.
     mail.folder.put(&at.replace("/1.json", "/3.json"), &letter.replace(&print(&mail), &"0".repeat(64)));
     assert_eq!(mail.take(&mut desk, now()), Ok(false));

@@ -5,8 +5,10 @@ and you will not have to think it up at the table.
 
 For the desktop, and [on a phone](#on-a-phone).
 
-1. **Open your deck.** For an event, that is the deck marked **Mine** on the page **Format**: click it there, not the one on the page Decks. Then press the page's name in the top left corner (**01 Builder**) and choose **Siding** from the list. Your deck
+1. **Open your deck.** Then press the page's name in the top left corner (**01 Builder**) and choose **Siding** from the list. Your deck
    needs a Side Deck: its cards are what you bring in.
+
+   Going to an event? The decks you typed there, on **Prep**, stand in the list already. Click one and go on with step 3.
 
 2. **Press New opponent and type the name** of the deck you play against. You do not need its decklist. Cards that fit the name
    appear below. Press up to three to know the deck by, or leave them. Then press **Add the opponent**.
@@ -29,8 +31,7 @@ For the desktop, and [on a phone](#on-a-phone).
 
 ## Good to know
 
-- **Going to an event?** If you opened your deck on **Format**, the other decks there are in this list already. An opponent you add here stays on this page: it does not
-  join the event. Add it on [Format](event.md) if it should count there.
-- **Another deck of yours:** press the name beside **Siding as** and choose it. Each deck has its own plans, and the copy on Format is a deck of its own.
+- An opponent you add here stays on this page: it does not join the event. Type it on [Prep](event.md) if it should count there.
+- **Another deck of yours:** press the name beside **Siding as** and choose it. Each deck has its own plans.
 - Your deck must be as you registered it before the next match. Neue says so on **Prep**, **The day**.
 - You may not read notes during a match, this plan included. Once you have an event, **Drills** on the Prep page helps you learn it.

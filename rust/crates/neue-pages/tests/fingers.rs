@@ -398,3 +398,54 @@ fn what_a_finger_did_to_the_deck_is_ringed_for_a_moment() {
     hands.dispatch(Input::Released(at.0, at.1, Button::Secondary));
     assert_eq!(hands.app.builder.ringed, None);
 }
+/// A finger held still on a control is told what a mouse over it is, clear of the hand, and presses nothing; the words stay a while after it
+/// has gone. A finger that strays, or that taps, is told none (B1465).
+#[test]
+fn a_control_held_says_its_name_and_is_not_pressed() {
+    let mut hands = tablet();
+    let named = |hands: &Hands| hands.shell.caption(&hands.app).map(|said| said.words.clone());
+    let r = hands.page.press_at("action:undo").expect("Undo");
+    let undo = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    // The scene's deck is one step from none: an Undo pressed is seen.
+    let after = hands.total();
+
+    hands.finger(0, FingerPhase::Down, undo);
+    hands.wait(desk_touch::MIN_HOLD_MS - 50);
+    assert_eq!(named(&hands), None, "not before it is held");
+    hands.wait(200);
+    assert_eq!(named(&hands).as_deref(), Some("Undo"), "its words, and no keys");
+    let at = hands.shell.caption(&hands.app).and_then(|said| said.clear).expect("clear of it");
+    assert!(at[0] <= undo.0 && undo.0 <= at[2] && at[1] <= undo.1 && undo.1 <= at[3], "{at:?} {undo:?}");
+    hands.wait(3_000);
+    assert_eq!(named(&hands).as_deref(), Some("Undo"), "as long as it is held");
+    hands.finger(0, FingerPhase::Up, undo);
+    assert_eq!(hands.total(), after, "nothing was pressed");
+    hands.wait(desk_touch::LABEL_LINGER_MS - 100);
+    assert_eq!(named(&hands).as_deref(), Some("Undo"));
+    hands.wait(200);
+    assert_eq!(named(&hands), None, "and it goes by itself");
+
+    // Another touch takes it away at once.
+    hands.finger(0, FingerPhase::Down, undo);
+    hands.wait(500);
+    hands.finger(0, FingerPhase::Up, undo);
+    hands.clock += 200;
+    hands.finger(0, FingerPhase::Down, (undo.0, undo.1));
+    assert_eq!(named(&hands), None);
+    // Strayed, it is told nothing however long it rests.
+    hands.finger(0, FingerPhase::Moved, (undo.0 + 60.0, undo.1));
+    hands.wait(1_000);
+    assert_eq!(named(&hands), None);
+    hands.finger(0, FingerPhase::Up, (undo.0 + 60.0, undo.1));
+
+    // A tap is a tap, and a card held is opened large, with no name over it.
+    hands.clock += 1_000;
+    hands.tap(undo);
+    assert_ne!(hands.total(), after, "undone");
+    let card = hands.middle("card:pool:2");
+    hands.clock += 1_000;
+    hands.finger(0, FingerPhase::Down, card);
+    hands.wait(800);
+    assert_eq!(named(&hands), None);
+    hands.finger(0, FingerPhase::Up, card);
+}

@@ -24,6 +24,9 @@ use neue_pages::tools::{Caller, Host, ReadBack, Study};
 use neue_pages::webs::Webs;
 use serde_json::{Value, json};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const FOE: &str = "The made-up foe";
 
 /// The app on a deck of its own that is kept, whose rules are `rules`; the first card of its Main Deck and two of its Side Deck.
@@ -615,24 +618,27 @@ fn the_list_is_reached_on_a_phone_and_says_when_it_cannot_be_read() {
 /// Off, Undo, a yes and what comes back are the person's alone: nothing but the list's own presses reaches them.
 #[test]
 fn no_tool_and_no_action_sets_a_rules_hand() {
-    fn read(folder: &std::path::Path, all: &mut Vec<(String, String)>) {
+    fn sources(folder: &std::path::Path, all: &mut Vec<std::path::PathBuf>) {
         for entry in std::fs::read_dir(folder).expect("a folder") {
             let path = entry.expect("a file").path();
             if path.is_dir() {
-                read(&path, all);
+                sources(&path, all);
             } else if path.extension().is_some_and(|end| end == "rs") {
-                all.push((
-                    path.display().to_string().replace('\\', "/"),
-                    std::fs::read_to_string(&path).expect("read"),
-                ));
+                all.push(path);
             }
         }
     }
-    let mut all = Vec::new();
+    let mut files = Vec::new();
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the crates");
     for of in ["neue-pages", "neue-ai", "neue-runs", "neue-operator", "neue-app", "neue-host"] {
-        read(&crates.join(of).join("src"), &mut all);
+        sources(&crates.join(of).join("src"), &mut files);
     }
+    // A test may make a rule to play with.
+    let read = |path: &std::path::PathBuf| {
+        let text = std::fs::read_to_string(path).expect("read");
+        (path.display().to_string().replace('\\', "/"), shipped::own(&text))
+    };
+    let all: Vec<(String, String)> = shipped::without_tests(files).iter().map(read).collect();
     let uses = |words: &str| -> Vec<&str> {
         let held = all.iter().filter(|(_, text)| text.contains(words)).map(|(path, _)| path.as_str());
         held.map(|path| path.rsplit_once("/src/").expect("in src").1).collect()
@@ -809,6 +815,23 @@ fn an_entry_of_ais_is_marked_wrong_in_the_brain() {
         "body": format!("{} can be used twice in a turn, which is why it is the best opener here.", r.out) } });
     let said = r.asked("playbook_write", &wrong);
     assert!(said.content.contains("Not true of"), "{}", said.content);
+}
+
+/// What was wrong, half written as a phone ended the app, stands beside the same plan again (B1674).
+#[test]
+fn why_a_plan_was_wrong_is_there_again_after_the_app_was_ended() {
+    let mut r = Room::new();
+    let plan = r.plan(FOE, &r.out);
+    assert!(!r.asked("set_siding_plan", &plan).is_error);
+    r.sides();
+    r.press("siding:again:1");
+    r.press("again:why");
+    r.w.typed("It stops them");
+    let Room { w, deck, out, into, other } = r;
+    let mut r = Room { w: w.ended(), deck, out, into, other };
+    r.sides();
+    r.press("siding:again:1");
+    assert!(r.w.mentions("It stops them"), "{:?}", r.w.said());
 }
 
 /// The dialog is whole on a phone held either way.

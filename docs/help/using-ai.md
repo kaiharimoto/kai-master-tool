@@ -7,27 +7,28 @@ For the desktop, and [on a phone](#on-a-phone).
 
 ## Connect it, once
 
-Ai thinks with a service outside Neue, so it has to be told which one. This takes a few minutes and needs the internet.
+Ai thinks with a service outside Neue, so it has to be told which one. With a Google account it costs nothing and takes about two minutes. You need the internet.
 
-1. **Press the face** in the top right corner. **Setting up Ai** opens. Give it a name or leave it as it is, and press **Next**.
+1. **Press the face** in the top right corner. The app asks **Which of these is you?**
 
-2. **Choose how you want to connect.**
+   ![Four answers, each with what it costs](pictures/ai-who.png)
 
-   ![The three ways to connect](pictures/ai-connect.png)
+   | Press | What it costs |
+   | --- | --- |
+   | **I have a Google account** | Nothing, up to a limit each day. On the free plan Google may read what you send it |
+   | **I pay for Claude or ChatGPT** | Nothing more. It needs one more program on your computer, and the app helps you get it. Not on a phone |
+   | **I will pay for what I use** | About five dollars to begin with, at Anthropic, OpenAI or another |
+   | **I already run a model of my own** | Nothing. For somebody who has Ollama or LM Studio on a computer |
 
-   | Press | If | What it costs |
-   | --- | --- | --- |
-   | **I pay for Claude or ChatGPT** | You have such a plan already | Nothing beside the plan. It needs one more program on this computer, and the next step helps you get it |
-   | **I have an API key** | You do not. A key is a long password that a service makes for you | What you use, paid to the service. **Google Gemini** has a free tier, and needs only a Google account |
-   | **Run it on my own machine** | You run models on this computer already | Nothing |
+2. **With a Google account**, press **Open Google's page**, sign in and press **Create API key** there. A key is a long password made for you. Copy it, paste it where the app says **Paste it here**, and press **Check the key**.
 
-3. **For Google Gemini**, press **Open the key page**, sign in, create a key and copy it. Paste it under **Paste the key** and press **Try the key**. It stays on this computer: it is never put into a deck or a file you send.
+   ![Three steps to a free key](pictures/ai-google.png)
 
-   ![The step for a key from Google](pictures/ai-key.png)
+3. **The last page says what it costs and what it may do.** Press **Start chatting**.
 
-4. **Choose a model.** Take the one marked **Recommended**, and press **Next**.
+The key stays on this computer. It is never put into a deck, a file or a backup.
 
-5. **Say what it may do on its own.** Leave **Ask me before deleting anything**, press **Next**, and then **Start chatting**.
+**With a model of your own**, press **Find it**. If the model runs on this computer, that is all. On a phone you type the address of the computer that runs it: ask whoever set it up.
 
 ## Ask it something
 
@@ -39,15 +40,15 @@ Ai thinks with a service outside Neue, so it has to be told which one. This take
 
 ![A question, and a change to the deck](pictures/ai-change.png)
 
-**When it changes your deck** it says so in a line of its own: "−1 Made-up Lantern, +1 Made-up Hinge". **Undo**, at the top, takes that back like any change of yours.
+**When it changes your deck** it says so in a line of its own: "−1 Made-up Lantern, +1 Made-up Hinge". Read that line: it says what was done, whatever Ai says. **Undo**, at the top, takes it back like any change of yours. On a phone, **Undo** is in the deck's **More…**.
 
 **Stop it** with **Stop** while it works. What you type meanwhile is read next.
 
 ## Good to know
 
-- **It can be wrong**, above all about rulings. Hold a card to read what it says, and ask a judge when it counts.
+- **It can be wrong**, above all about rulings. Whether your deck is legal stands beside its name, and that is the app's own word, not Ai's. Hold a card to read what it says, and ask a judge when it counts.
 - **What you ask goes to the service you chose**, with the deck that is open. Do not type into it what you would not send there.
-- **It says how much it has read, not what that costs.** Your bill is on the page of the service.
+- **What has it cost?** Press **Cost…** at the top of Ai's panel. Where a service charges, its own page has the bill.
 - **An older conversation:** **More…** in Ai's panel, then **Conversations**. **New conversation** there begins afresh.
 - **If noise and red windows break in one evening**, nothing is wrong with your computer: it is a show, and nothing is touched. **Skip** goes to its end, which asks who stays: press **Switch back to Ai**. Typing `/ai` to Ai does the same later.
 - **You do not want it at all?** In **Settings**, press **Assistant**, then **Connections**, and **Off**. Every trace of it goes from the app, and what it remembers is kept.

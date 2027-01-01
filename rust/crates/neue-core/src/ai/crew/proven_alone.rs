@@ -7,10 +7,10 @@
 //!
 //! Nothing is taken from a file on its word. The evidence ledger comes by sync, so it only says what was asked; the answer is worked out here again.
 
-use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange, KEPT};
+use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange, KEPT, UNDONE};
 use crate::ai::distinct;
 use crate::ai::evidence::ledger::Proof;
-use crate::ai::questions::tray;
+use crate::ai::questions::tray::{self, Question, Tray};
 use crate::ai::tool_spec;
 use crate::json::{self, Element, Object};
 
@@ -152,6 +152,8 @@ pub struct Parted {
     pub proven: Vec<String>,
     /// The rest of it: one question.
     pub rest: Vec<String>,
+    /// How many of the rest were proven too, and wait for want of room alone.
+    pub over: usize,
 }
 
 /// `w`'s entries judged one by one, so that none waits for another. `proofs` says what was asked for an entry; `room` is how many more may go in by
@@ -171,9 +173,11 @@ pub fn guide(
     // Each once; and of what stands there already there is nothing to say.
     for entry in distinct(w.added.iter().cloned()).iter().filter(|entry| !here.stood.contains(entry)) {
         let refused = here.refused.iter().any(|no| same_matter(no, entry));
-        if !whole && !refused && out.proven.len() < room.min(MOST) && guide_entry(entry, &proofs(entry), here) {
+        let proven = !whole && !refused && guide_entry(entry, &proofs(entry), here);
+        if proven && out.proven.len() < room.min(MOST) {
             out.proven.push(entry.clone());
         } else {
+            out.over += usize::from(proven);
             out.rest.push(entry.clone());
         }
     }
@@ -190,6 +194,16 @@ pub fn proved(w: &CrewWrite) -> bool {
     w.state == KEPT && w.why.starts_with(PROVED)
 }
 
+/// Why a write that the app had kept by itself is out again: the person took it back.
+pub const TAKEN: &str = "The app had proved it, and it was taken back.";
+
+/// Whether the app kept `w` by itself and the person took it back. Nothing more of its run and deck goes in by itself then: they have said what they
+/// think of that.
+#[must_use]
+pub fn taken_back(w: &CrewWrite) -> bool {
+    w.state == UNDONE && w.why == TAKEN
+}
+
 /// Whether the person can still take `w` back: it waits, or the app kept it by itself.
 #[must_use]
 pub fn undoable(w: &CrewWrite) -> bool {
@@ -203,6 +217,33 @@ pub const KIND: &str = tray::WROTE;
 #[must_use]
 pub fn asked_of(conversation: &str, n: i32) -> String {
     format!("{conversation}/{n}")
+}
+
+/// The person's no to the write numbered `n` of `conversation`, where `tray` holds one. It stands until they take it back, also while it could not be
+/// carried out, and the write still waits or is asked about again.
+#[must_use]
+pub fn no_to<'a>(tray: &'a Tray, conversation: &str, n: i32) -> Option<&'a Question> {
+    let of = asked_of(conversation, n);
+    noes(tray).find(|q| q.does.as_ref().is_some_and(|deed| deed.of == of))
+}
+
+/// The person's no to what `w` adds, in the same place, said of another write.
+#[must_use]
+pub fn no_to_the_same<'a>(tray: &'a Tray, w: &CrewWrite) -> Option<&'a Question> {
+    let same = |q: &&Question| {
+        let change = q.does.as_ref().and_then(|deed| json::parse_strict(&deed.data).ok());
+        let Some(Element::Object(change)) = change else { return false };
+        let refused = tool_spec::strings(&change, "added");
+        tool_spec::string(&change, "resource") == Some(w.resource.as_str())
+            && refused.iter().any(|no| w.added.iter().any(|entry| same_matter(no, entry)))
+    };
+    noes(tray).find(same)
+}
+
+/// The questions about a write that the person said no to.
+fn noes(tray: &Tray) -> impl Iterator<Item = &Question> {
+    let of = |q: &&Question| q.does.as_ref().is_some_and(|deed| deed.kind == KIND) && tray.refused(q);
+    tray.all().filter(of)
 }
 
 /// Of the write `n`, what is `proven` (its entries, or a playbook's by their ids) kept by the app as a write of its own, with `why`; the rest waits on

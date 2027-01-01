@@ -48,6 +48,8 @@ use crate::pages::duel::store::{Found, Kept, Store};
 
 /// `HOST`: the person's own id: the computer the Lounge runs on.
 pub const HOST: &str = "host";
+/// How the line begins that a game's end is not written down yet: of use until it is, and stale in the next game's log.
+pub(crate) const SLIP: &str = "The game is over. If that was a slip, take it back";
 /// `TABLE`: who the table's own lines in a room are from.
 pub const TABLE: &str = "table";
 /// `MAX_SAY`: the longest line said.
@@ -547,7 +549,7 @@ impl LoungeHost {
         }
         // One connection a member: an older one (another tab) is let go of.
         if let Some(older) = self.session_of(&id).filter(|s| *s != session) {
-            self.send(older, rejected("You joined again elsewhere"));
+            self.send(older, rejected(super::guest::ELSEWHERE));
             self.shut(older);
         }
         self.sessions.retain(|(s, m)| *m != id && *s != session);
@@ -978,9 +980,7 @@ impl LoungeHost {
             None => {
                 self.ended.insert(room_id.into(), (id, around.now));
                 let seconds = ENDS_MS / 1000;
-                let text = format!(
-                    "The game is over. If that was a slip, take it back within {seconds} seconds: Ctrl Z, or /undo in the log."
-                );
+                let text = format!("{SLIP} within {seconds} seconds: Ctrl Z, or /undo in the log.");
                 return self.room_says(room_id, text, around);
             }
             Some(since) if around.now.saturating_sub(since) < ENDS_MS => return,

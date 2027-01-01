@@ -8,6 +8,7 @@ use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Node, Placed};
+use neue_kit::text::Caret;
 
 use super::app::App;
 use super::field::Field;
@@ -393,6 +394,12 @@ pub trait Page {
         None
     }
 
+    /// What is written in by its own hands and is no [`Field`], for a reader: the name its hands know it by, its words, and the caret in
+    /// them. The words on a slide.
+    fn written(&self, _app: &App) -> Option<(String, String, Caret)> {
+        None
+    }
+
     /// What Enter in its field would take, by the same name: the result the arrows are at while the field keeps the keys.
     fn among(&self, _app: &App) -> Option<String> {
         None
@@ -406,14 +413,14 @@ pub trait Page {
 
     /// What its field that has the keys is called, where the page is to stand clear of the soft keyboard and show it. None by
     /// default, and the page keeps its height.
-    fn typing(&self) -> Option<&str> {
+    fn typing<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         None
     }
 
     /// The field that has the keys and stands above what the page scrolls, on a phone lying down raised over the soft
     /// keyboard with its page: the one typed in, for most.
-    fn raised_for(&self, _app: &App) -> Option<&str> {
-        self.typing()
+    fn raised_for<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        self.typing(app)
     }
 
     /// Whether a phone's bar gives its room to the page for now.

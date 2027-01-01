@@ -10,6 +10,7 @@ use std::task::Poll;
 
 use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::crew::agent_role::AgentRole;
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::helping::{Asker, Ending, Models, Watched};
 use neue_core::ai::memory::persona;
 use neue_core::ai::tool_spec;
@@ -154,7 +155,8 @@ impl Helpers {
     ) -> Result<Waits<Result<AgentRole, String>>, String> {
         let own = desk.caller.agent.as_ref().and_then(|agent| agent.connection.clone());
         let on = own.or_else(|| desk.talk.run_connection.clone()).or_else(|| desk.prefs().connection().cloned());
-        let read = code::agent_role(desk.app, library, asked, on)?;
+        let by = crew_of(desk);
+        let read = code::agent_role(desk.app, library, asked, (on, by))?;
         let mut came = self.work(desk, "an agent of Ai's code", move |_, _, _, ending| Some(read(ending)))?;
         Ok(Box::new(move |app| came(app).map(|came| came?)))
     }
@@ -235,6 +237,12 @@ fn seen(page: &str, model: &str, about: Option<(String, Option<String>)>, text: 
     Answer::ok(head + &untrusted::wrap(&format!("YouTube video {page}"), &said), summary)
 }
 
+/// Whose crew asks now, where there is one: an agent, or the conversation's own run as the root of its.
+pub(super) fn crew_of(desk: &Desk<'_>) -> Option<(String, String)> {
+    let agent = desk.caller.agent.as_ref().map(|agent| (agent.crew.clone(), agent.task.clone()));
+    agent.or_else(|| desk.talk.session.as_ref().map(|s| (s.id.clone(), crew_log::ROOT.to_string())))
+}
+
 /// The conversation as a helper is told of it.
 fn asker(desk: &mut Desk<'_>) -> Result<Asker, String> {
     let name = desk.name();
@@ -245,6 +253,7 @@ fn asker(desk: &mut Desk<'_>) -> Result<Asker, String> {
         connection: desk.talk.run_connection.clone().or_else(|| prefs.connection().cloned()),
         tools: super::offered(desk.app, desk.talk).into_iter().cloned().collect(),
         deck: desk.app.builder.deck_id.clone(),
+        crew: crew_of(desk),
         prefs,
         name,
         soul,

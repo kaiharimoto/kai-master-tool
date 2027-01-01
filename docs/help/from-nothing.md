@@ -50,7 +50,7 @@ Read the small words under the deck's name, at the top left.
 Look there now and then while you add cards. Some cards are in the pool that were never sold where you play. You can put one in, but not play it. In your deck it has a
 **black ✕**: double-tap it to take it out.
 
-![Three cards with a black cross, and what is wrong with the deck](pictures/nothing-phone-check.png)
+![Three cards that are forbidden, each with a black cross, and what is wrong with the deck](pictures/nothing-phone-check.png)
 
 ## 4. Give it a name
 
@@ -62,7 +62,7 @@ There is nothing to save. The app keeps every change by itself.
 
 Press **Duel**, at the bottom, then **Test hand**. Your deck is shuffled, and you have five cards.
 
-![Duel in the list, a card's moves, and the next turn](pictures/nothing-phone-play.png)
+![The page Duel, a card's moves, and the next turn](pictures/nothing-phone-play.png)
 
 ## 6. Play a turn
 
@@ -84,8 +84,7 @@ rules forbid. So read the card, and then do what it says by hand.
 
 If something goes wrong, press **Undo**, as often as you need.
 
-**For another hand**, press **New…**. Under **Across the table** tap your deck's name, choose **No one: one player's table**, and press
-**Shuffle and draw**.
+**For another hand**, press **New hand**, at the top. **Previous hand** brings the last one back as you left it.
 
 ## Tomorrow
 
@@ -148,7 +147,7 @@ There is nothing to save. The app keeps every change by itself.
 
 1. Click **01 Builder** at the top left. The list of pages comes out.
 
-   ![The list of pages](pictures/nothing-index.png)
+   ![The list of pages](pictures/pages.png)
 
 2. Click **Duel**, then **Test hand**. Your deck is shuffled, and you have five cards.
 
@@ -167,14 +166,13 @@ rules forbid. So read the card, and then do what it says by hand.
    **Shuffle and close**. Does it change a monster's ATK? Keep that in your head.
 7. **Click Next turn**, at the right. The next turn begins, and a card is drawn for you.
 
-![A hand of five cards, one of them clicked](pictures/nothing-hand.png)
+![A hand of five cards, one of them clicked](pictures/card-menu.png)
 
 ![The second turn, with the monster on the table and a new card in the hand](pictures/nothing-turn.png)
 
 If something goes wrong, press **Undo**, as often as you need.
 
-**For another hand**, click **New…**. Under **Across the table** click your deck's name, choose **No one: one player's table**, and click
-**Shuffle and draw**.
+**For another hand**, click **New hand**, at the top. **Previous hand** brings the last one back as you left it.
 
 ## Tomorrow
 

@@ -4,6 +4,7 @@
 //!
 //! Parity lane: `ai-predict`.
 
+use crate::ai::web::one_line;
 use crate::ai::{distinct_by, first_max};
 use crate::kotlin;
 use crate::kotlinx::{self, Config};
@@ -160,6 +161,7 @@ pub fn report(taps: &[Tap], now: i64, day: impl Fn(i64) -> String, most: usize) 
     let mut out = format!("The last 30 days: {}\n", month.strip_prefix("Feedback: ").unwrap_or(&month));
     let mut latest = latest(taps);
     latest.sort_by_key(|(_, t)| std::cmp::Reverse(t.at));
+    let one = |text: &str| one_line::called(text, one_line::MAX);
     for (_, t) in latest.iter().take(most) {
         let word = match t.kind.as_str() {
             GOOD => "good",
@@ -167,7 +169,7 @@ pub fn report(taps: &[Tap], now: i64, day: impl Fn(i64) -> String, most: usize) 
             NOT_NOW => "not now",
             _ => "null",
         };
-        out += &format!("- {}: {word} ({}, {})\n", t.target, day(t.at), t.via);
+        out += &format!("- {}: {word} ({}, {})\n", one(&t.target), day(t.at), one(&t.via));
     }
     kotlin::trim_end(&out).to_string()
 }

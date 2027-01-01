@@ -629,8 +629,13 @@ fn the_bar_and_the_library_stand_inside_every_window() {
             assert!(names.iter().any(|n| *n == format!("duel:replay:{name}")), "{form:?}: {name} of {names:?}");
         }
         let felt = t.felt();
-        let [_, _, _, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
-        assert!((felt[1] - foot).abs() <= 1.0, "the table starts where the bar ends");
+        let [_, top, right, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
+        if form == (Form::Phone { tall: false }) {
+            // Lying down it stands beside the zones, in the card's column.
+            assert!(felt[1] < top && right < f32::midpoint(felt[0], felt[2]), "beside the zones: {felt:?}, {right}");
+        } else {
+            assert!((felt[1] - foot).abs() <= 1.0, "the table starts where the bar ends");
+        }
         if form.touch() {
             t.tap("duel:replay:on");
         } else {
@@ -1057,8 +1062,12 @@ fn a_duel_of_two_people_says_why_it_is_not_kept() {
 #[test]
 fn the_duel_another_takes_the_place_of_is_kept() {
     let mut t = Table::desk();
-    let again = |t: &mut Table| {
-        let header = t.duel().game.as_ref().expect("a duel").header.clone();
+    // Each is a duel of its own: by one id they would be one hand gone back to, which is one replay (B1705).
+    let mut begun = 0;
+    let mut again = |t: &mut Table| {
+        begun += 1;
+        let mut header = t.duel().game.as_ref().expect("a duel").header.clone();
+        header.id = format!("again{begun}");
         t.duels(|d, app| d.start(app, &header));
     };
     // Dealt and not played: nothing to keep.

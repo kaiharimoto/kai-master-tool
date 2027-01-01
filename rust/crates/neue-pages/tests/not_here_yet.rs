@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 
 use neue_core::kotlin::trim;
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
 const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
@@ -35,11 +38,9 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// `text` without its comments and without the tests at its end, each run of blanks one.
+/// `text` without its comments and without its tests, each run of blanks one.
 fn code(text: &str) -> String {
-    // A module of tests in a file of its own ends nothing.
-    let tests = |at: &usize| text[*at..].lines().nth(1).is_some_and(|line| line.ends_with('{'));
-    let own = text.match_indices("#[cfg(test)]\nmod ").map(|(at, _)| at).find(tests).map_or(text, |at| &text[..at]);
+    let own = shipped::own(text);
     let lines = own.lines().map(trim).filter(|line| !line.starts_with("//"));
     lines.collect::<Vec<_>>().join(" ")
 }

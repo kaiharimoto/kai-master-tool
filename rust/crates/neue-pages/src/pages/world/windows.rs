@@ -65,7 +65,7 @@ impl View<'_> {
             marks::edge(kit.colors.ink, kit.density),
             Modifier::Ground(Ground::Over(kit.colors.paper)),
             Modifier::Named(wall(&w.app)),
-            Modifier::Press(Press::new(format!("{WINDOW}{}", w.app)).handed()),
+            Modifier::Press(Press::new(format!("{WINDOW}{}", w.app)).dragged()),
         ]);
         let (dx, dy) = self.page.hands.window_drag(&w.app);
         Some((self.px(rect.x as f32 + dx), self.px(rect.y as f32 + dy), frame))
@@ -86,7 +86,7 @@ impl View<'_> {
         if !self.app.settings().world.avatar && desk.desk.ai.as_ref() == Some(key) {
             said.push(self.mark(14.0));
         }
-        let drag = Press::new(format!("{TITLE}{key}")).caption("Move").with_menu().handed();
+        let drag = Press::new(format!("{TITLE}{key}")).caption("Move").with_menu().dragged();
         let drag = Node::row(self.px(8.0), Bias::CENTER, said).outside(vec![
             Modifier::FillMaxHeight,
             Modifier::Press(drag),
@@ -151,7 +151,7 @@ impl View<'_> {
             ("BOTTOM_RIGHT", (w - corner, h - corner), (corner, corner)),
         ];
         let one = |(edge, _, (w, h)): (&str, (i32, i32), (i32, i32))| {
-            let press = Press::new(format!("{EDGE}{edge}:{app}")).caption("Resize").handed();
+            let press = Press::new(format!("{EDGE}{edge}:{app}")).caption("Resize").dragged();
             Node::space().outside(vec![Modifier::Width(w), Modifier::Height(h), Modifier::Press(press)])
         };
         Node::place(bands.iter().map(|band| band.1).collect(), bands.into_iter().map(one).collect())

@@ -10,14 +10,16 @@ use neue_core::input::key_chord::KeyChord;
 use super::Shell;
 use super::app::App;
 use super::commands;
-use super::dialog::{After, Dialog};
+use super::dialog::{self, After, Dialog};
 use super::help::Help;
 use super::page::{Drawn, Hold, PageId};
 use super::palette::{self, Palette};
+use super::pointer::scroll;
 use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::menus::Ask;
 use crate::pages::duel::Duels;
 use crate::seminars::Seminars;
 
@@ -34,6 +36,29 @@ fn ai_takes(app: &mut App, (key, ctrl, shift, alt): (&str, bool, bool, bool)) ->
 /// Whether a field of Ai's panel has the keys, and nothing stands over it that has them first.
 fn ai_is_written_in(app: &App) -> bool {
     !app.overlaid() && app.desk.viewing.is_none() && hands::field(app).is_some()
+}
+
+/// How far a line is, in dp, where the keys scroll a dialog.
+const LINE: f32 = 40.0;
+
+/// `key` moving the newest dialog's words where there are more than its room holds: a line, a page but for a line, or to an end
+/// (B1506). Whether they moved. A field in it has these keys for itself.
+fn scrolls_a_dialog(app: &mut App, drawn: &Drawn<'_>, key: &str) -> bool {
+    if app.top_dialog().is_none_or(|dialog| dialog.field().is_some()) {
+        return false;
+    }
+    let Some((list, [_, top, _, foot])) = drawn.placed.wholes(dialog::SCROLLS).pop() else { return false };
+    let (line, all) = (LINE * drawn.density, drawn.placed.scroll(&list).map_or(0.0, |(_, most)| most as f32));
+    let by = match key {
+        "up" => -line,
+        "down" => line,
+        "pageup" => line - (foot - top),
+        "pagedown" => (foot - top) - line,
+        "home" => -all,
+        "end" => all,
+        _ => return false,
+    };
+    scroll(app, drawn, &list, by)
 }
 
 impl Shell {
@@ -163,15 +188,38 @@ impl Shell {
                 (if dialog.over() { After::Closes } else { After::Stays }, took)
             })
         {
-            let scrolled = !(took || ctrl || shift || alt) && scrolls_dialog(app, drawn, key);
-            return if took || scrolled { Outcome::done() } else { Outcome::default() };
+            let held = ctrl || shift || alt;
+            let moves = !(took || held) && scrolls_a_dialog(app, drawn, key);
+            return if took || moves { Outcome::done() } else { Outcome::default() };
         }
         // A key of what is written in Ai's panel is a letter of it, whatever the page beside it does by that key: it is not taken,
         // and comes again as the words it types.
         if app.covered() || ai_is_written_in(app) {
             return Outcome::default();
         }
-        self.shown_mut().input(app, drawn, input, time)
+        self.page_key(app, drawn, input, (time, paste))
+    }
+
+    /// A key no row of the table has here, handed to the page on show, but Ctrl V where decks are and no field has the keys: a deck
+    /// copied elsewhere.
+    ///
+    /// Ctrl Z is the builder's by Kotlin's table: elsewhere it did nothing and said nothing (B1564).
+    fn page_key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, (time, paste): (i64, bool)) -> Outcome {
+        if paste && matches!(self.on, PageId::Builder | PageId::Decks) {
+            app.asked.push(Ask::PasteDeck);
+            return Outcome::done();
+        }
+        let writes = self.field(app).is_some();
+        let outcome = self.shown_mut().input(app, drawn, input, time);
+        let again = match input {
+            Input::Key("z", true, again, false) => Some(again),
+            Input::Key("y", true, false, false) => Some(true),
+            _ => None,
+        };
+        match again.filter(|_| !(outcome.handled || writes || app.guest || self.on == PageId::Builder)) {
+            Some(again) => nothing_to_step(app, again),
+            None => outcome,
+        }
     }
 
     /// A held row's key gone down: what it starts lasts until the key comes up. One no page holds is done as any other.
@@ -383,12 +431,16 @@ impl Shell {
     /// An action that is a page's: the one on show is asked first, then the others in the index's order.
     fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         let shown = self.at(self.on);
-        // A step on the duel's page and Present's is of what stands there: with nothing of theirs to step, the deck's is not
-        // taken in its place (`NeueKeys.run`).
+        // A step on the duel's page, Present's, Siding's (B1564) and Shootout's (B1726) is of what stands there: with nothing of
+        // theirs to step, the deck's is not taken in its place (`NeueKeys.run`).
         let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
-        if steps && matches!(self.on, PageId::Duel | PageId::Present) {
+        if steps && matches!(self.on, PageId::Duel | PageId::Present | PageId::Siding | PageId::Shootout) {
             let outcome = self.pages[shown].run(app, drawn, action);
             return if outcome.handled { outcome } else { Outcome::done() };
+        }
+        // The deck's own steps are taken where the deck is seen to go, and nowhere else (B1564).
+        if steps && self.on != PageId::Builder {
+            return nothing_to_step(app, action == DeskAction::Redo);
         }
         let others = (0..self.pages.len()).filter(|at| *at != shown);
         for at in std::iter::once(shown).chain(others) {
@@ -462,23 +514,8 @@ pub(super) fn choose_command(app: &mut App, at: usize, alt: bool) {
     does(app);
 }
 
-/// The dialog on top read on by a key it had no use for itself: a line, a page less a line, or to its ends. Whether it moved. What is read there may be
-/// longer than the window and have nothing to press that Tab would bring into sight.
-fn scrolls_dialog(app: &mut App, drawn: &Drawn<'_>, key: &str) -> bool {
-    const LINE: f32 = 48.0;
-    let Some(top) = app.dialogs.len().checked_sub(1) else { return false };
-    let list = super::dialog::scroll(top);
-    let Some(view) = drawn.placed.whole(&list) else { return false };
-    let line = LINE * drawn.density;
-    let page = (view[3] - view[1] - line).max(line);
-    let by = match key {
-        "up" => -line,
-        "down" => line,
-        "pageup" => -page,
-        "pagedown" => page,
-        "home" => f32::MIN,
-        "end" => f32::MAX,
-        _ => return false,
-    };
-    super::pointer::scroll(app, drawn, &list, by)
+/// Said where a step is asked for on a page that has none of its own.
+pub(crate) fn nothing_to_step(app: &mut App, again: bool) -> Outcome {
+    app.note(format!("Nothing to {} on this page.", if again { "redo" } else { "undo" }));
+    Outcome::done()
 }

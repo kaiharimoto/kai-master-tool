@@ -996,8 +996,8 @@ pub struct Placed {
     pub(crate) choosing: Option<Choosing>,
     /// How far its own drawing reaches from the page's corner, and what it said then, once it was asked (`part.rs`).
     pub(crate) reaches: RefCell<Option<Reached>>,
-    /// How far its words reach from where they are drawn from, once that was asked: kept with the words.
-    pub(crate) ink: Ink,
+    /// How far its words reach from where they are drawn from, once that was asked: kept with the words, and none of a box without any.
+    pub(crate) ink: Option<Ink>,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -1150,7 +1150,7 @@ impl Placed {
             press: None,
             choosing: None,
             reaches: RefCell::new(None),
-            ink: Ink::default(),
+            ink: None,
             children: Vec::new(),
         }
     }
@@ -1716,6 +1716,15 @@ impl Placed {
         }
     }
 
+    /// The words that end before all of them are said: in three dots, or under the end of their box.
+    pub fn cut_words(&self) -> Vec<String> {
+        let own = self.paragraph.as_ref().zip(self.text.as_ref()).and_then(|((paragraph, ..), text)| {
+            let under = paragraph.height() > self.bounds.height as f32 + 3.0;
+            (paragraph.did_exceed_max_lines() || under).then(|| text.clone())
+        });
+        own.into_iter().chain(self.children.iter().flat_map(Placed::cut_words)).collect()
+    }
+
     /// How it is as `other` is. Every field is named here, so that a new one is not forgotten: one that is drawn is compared, and one that
     /// is read, pressed or found alone is not.
     pub(crate) fn likens(&self, other: &Placed) -> Alike {
@@ -2027,7 +2036,7 @@ fn laid(node: &Node, constraints: Constraints) -> Placed {
             }
             Placed { children: placed, ..Placed::leaf(constraints.min_width, constraints.min_height) }
         }
-        Kind::Text(words) => text(words, constraints),
+        Kind::Text(words) => text(words, &node.children, constraints),
         Kind::Stack { align } => stack(&node.children, *align, constraints),
         Kind::Row { space, across, along } => line(&node.children, (*space, *along), *across, constraints, true),
         Kind::Column { space, across, along } => line(&node.children, (*space, *along), *across, constraints, false),
@@ -2140,7 +2149,7 @@ fn set_at(words: &Words, constraints: Constraints) -> Set {
 /// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
 /// width they give; its size the paragraph's, rounded up and held within them, and cut there where there is no room for all
 /// of it. Words that end in an ellipsis end at the last whole line there is room for.
-fn text(words: &Words, constraints: Constraints) -> Placed {
+fn text(words: &Words, held: &[Node], constraints: Constraints) -> Placed {
     let set = match Key::of(words, constraints) {
         Some(key) => words.fonts.sets().of(key, || set(words, constraints)),
         None => set(words, constraints),
@@ -2149,6 +2158,14 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     let line = words.field && words.max_lines == Some(1);
     let size_w = constraints.constrain_width(if line { width } else { paragraph.max_width().ceil() as i32 });
     let size_h = constraints.constrain_height(tall);
+    // What stands in the lines, each in its room (`InlineTextContent`): no larger than that, and on whole pixels.
+    let rooms = if held.is_empty() { Vec::new() } else { paragraph.get_rects_for_placeholders() };
+    let held = held.iter().zip(rooms).map(|(node, room)| {
+        let room = room.rect;
+        let mut placed = measure(node, Constraints::up_to(room.width().floor() as i32, room.height().floor() as i32));
+        placed.moved(kotlin_round(room.left), kotlin_round(room.top));
+        placed
+    });
     let children = words.links(&paragraph).into_iter().map(|(press, [left, top, right, bottom])| {
         let (x, y) = (left.floor() as i32, top.floor() as i32);
         let mut pressed = Placed::leaf(right.ceil() as i32 - x, bottom.ceil() as i32 - y);
@@ -2161,13 +2178,13 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         .filter(|_| laid > size_w as f32)
         .map_or(0.0, |([left, _, thick, _], _)| (left + thick - size_w as f32).max(0.0));
     Placed {
-        children: children.collect(),
+        children: children.chain(held).collect(),
         caret,
         chosen: crate::text::chosen(words, &paragraph),
         clip: tall > size_h || laid > size_w as f32,
-        ink,
+        ink: Some(ink),
         paragraph: Some((paragraph, words.nudge() - past, 0.0)),
-        text: Some(words.text.clone()),
+        text: Some(words.said()),
         first: words.first as usize,
         ..Placed::leaf(size_w, size_h)
     }

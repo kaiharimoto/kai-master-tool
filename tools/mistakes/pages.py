@@ -3,11 +3,12 @@
 
   pages.py build <path>… [--from <commit>]   the files under neue-pages/src/<path>…, or only their lines changed since <commit>
   pages.py try [--of N] [--seed N] [id…]     N of them, chosen by the seed, or those named
-  pages.py show                              each one that got through
+  pages.py try --left                        those that run.py's lanes let through, of neue-core: what neither notices is left
+  pages.py show [path]                       each one that got through
 
 MISTAKES_CRATE=neue-ai does the same to another crate, against its own tests.
 """
-import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys, threading
+import argparse, concurrent.futures, glob, os, random, resource, shutil, subprocess, sys, threading
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -49,7 +50,9 @@ def wanted(paths, since):
         return run.changed(since, paths)
     root, out = f'{run.REPO}/{PAGES}', {}
     for path in paths:
-        for f in [root + path] if path.endswith('.rs') else sorted(glob.glob(f'{root}{path}/**/*.rs', recursive=True)):
+        # A file with or without its ending, or all of a folder.
+        own = [f for f in (root + path, f'{root}{path}.rs') if os.path.isfile(f)]
+        for f in own + sorted(glob.glob(f'{root}{path}/**/*.rs', recursive=True)):
             out[f[len(root):]] = [(1, 10**6)]
     return out
 
@@ -87,7 +90,9 @@ def also(crate):
     reach(programs(r.stdout), 'a')
 
 
-def build(paths, since):
+def build(paths, since, only=''):
+    # The whole crate's programs take 20 GB or more: a small disk has room for some of them.
+    asked = ['--lib', *(a for name in only.split(',') for a in ('--test', name))] if only else ['--tests']
     files = wanted(paths, since)
     if not files:
         sys.exit('no such lines')
@@ -118,7 +123,7 @@ def build(paths, since):
         open(src + 'lib.rs', 'w').write(root + SWITCH.replace('SIZE', str(n + 1)))
         if turn == 0:
             print(f'{n} mistakes in {len(files)} files', flush=True)
-        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', '--tests']), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
+        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', *asked]), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
         if r.returncode == 0 and not checking:
             open(OUT + '/tests', 'w').write('\n'.join(programs(r.stdout)))
             print(f"built: {len(open(OUT + '/skip').read().split())} of them do not compile and are left out")
@@ -140,7 +145,9 @@ def ask(program, *names, mistake=None, reached=None):
     env = {k: v for k, v in os.environ.items() if k not in ('MISTAKE', 'REACHED')}
     env.update({'MISTAKE': str(mistake)} if mistake else {}, **({'REACHED': reached} if reached else {}))
     args = [program, '--exact', *names, '--test-threads=1']
-    with subprocess.Popen(args, cwd=f'{COPY}/crates/{CRATE}', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace') as r:
+    # A mistake may fill the memory without end: it is stopped at three gigabytes, and that is noticed.
+    least = lambda: resource.setrlimit(resource.RLIMIT_DATA, (3 << 30, 3 << 30))
+    with subprocess.Popen(args, preexec_fn=least, cwd=f'{COPY}/crates/{CRATE}', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace') as r:
         late = threading.Event()
         end = threading.Timer(300 + 3 * len(names), lambda: (late.set(), r.kill()))
         end.start()
@@ -172,6 +179,27 @@ def reach(programs, how):
     print(f'{len(tests)} tests')
 
 
+def left():
+    """What the lanes let through, by this build's own numbers: a mistake is the same where its place and its words are."""
+    if CRATE != 'neue-core':
+        sys.exit('the lanes ask neue-core alone: MISTAKES_CRATE=neue-core')
+    rows = lambda out: [line.rstrip('\n').split('\t') for line in open(out + '/table')]
+    # The same words may stand twice in one line: the first is then the first.
+    def keyed(out):
+        seen = {}
+        for r in rows(out):
+            n = seen[(r[1], r[3])] = seen.get((r[1], r[3]), 0) + 1
+            yield (r[1], r[3], n), int(r[0])
+    ours = dict(keyed(OUT))
+    through = {int(r[0]) for r in run.results(run.OUT + '/out') if r[1] != 'K'}
+    there = [key for key, i in keyed(run.OUT) if i in through]
+    skip = set(map(int, open(OUT + '/skip').read().split()))
+    ids = [ours[key] for key in there if key in ours and ours[key] not in skip]
+    gone = sum(key not in ours for key in there)
+    print(f'{len(ids)} let through by the lanes' + (f'; {gone} more are of lines this build does not hold' if gone else ''), flush=True)
+    return ids or sys.exit('nothing is left')
+
+
 def attempt(of, seed, ids, most):
     by, asked = {}, {}
     # The tests that come by the fewest places are the ones about them: they are asked first.
@@ -200,11 +228,11 @@ def attempt(of, seed, ids, most):
     show(False)
 
 
-def show(every=True):
+def show(every=True, path=''):
     rows = [line.rstrip('\n').split('\t') for line in open(OUT + '/out')]
     for i, kind, _, where, what in rows if every else []:
-        if kind != 'K':
-            print(f"{where} [{i}] {'never reached · ' if kind == 'U' else ''}{what}")
+        if kind != 'K' and where.startswith(path):
+            print(f"{where} [{i}] {'never reached · ' if kind == 'U' else ''}{run.told(what)}")
     count = lambda kind: sum(r[1] == kind for r in rows)
     print(f"{count('K')} noticed, {count('S')} got through, {count('U')} never reached, of {len(rows)}")
 
@@ -214,19 +242,21 @@ sub = p.add_subparsers(dest='what', required=True)
 b = sub.add_parser('build')
 b.add_argument('paths', nargs='+')
 b.add_argument('--from', dest='since')
+b.add_argument('--tests', default='', help='only these files of tests, a comma between, and the unit tests: where the disk is small')
 t = sub.add_parser('try')
 t.add_argument('--of', type=int, default=200)
 t.add_argument('--seed', type=int, default=1)
 t.add_argument('--most', type=int, default=0, help='ask only this many tests of each, those that come by the fewest places: what gets past them may be noticed by another')
+t.add_argument('--left', action='store_true')
 t.add_argument('ids', nargs='*')
-sub.add_parser('show')
+sub.add_parser('show').add_argument('path', nargs='?', default='')
 sub.add_parser('also', help="another crate's tests asked too, of the same build").add_argument('crate')
 a = p.parse_args()
 if a.what == 'build':
-    build(a.paths, a.since)
+    build(a.paths, a.since, a.tests)
 elif a.what == 'also':
     also(a.crate)
 elif a.what == 'try':
-    attempt(a.of, a.seed, a.ids, a.most)
+    attempt(a.of, a.seed, left() if a.left else a.ids, a.most)
 else:
-    show()
+    show(path=a.path)

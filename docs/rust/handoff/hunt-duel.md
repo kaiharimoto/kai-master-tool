@@ -329,8 +329,7 @@ one by one. Nothing of it joins before kai's week has ended well, and kai sees i
 
 ## IMPROVEMENTS 105: a match at one table
 
-**Where it stands (31 December 2026).** Built and pushed; Reviewer C has read it ("near its yes") and asked for one mend, which is in: a plan
-laid out goes with the turn it is for. The mend is to be read.
+**Where it stands (31 December 2026).** Done: Reviewer C's yes up to 7a063999ec. Its commits: 3e9bac1d4f, ade77fd3db, df500a3648, 883d14de31.
 
 1. **What it is**: where a duel of two decks ends on this screen, the next game, by the rules of B176 (`NetMatch`), both seats readied by one hand:
    `neue-pages/src/pages/duel/own_match.rs`. Who lost says who goes first; the board lays out the plan its Siding holds for that matchup and turn.
@@ -342,18 +341,77 @@ laid out goes with the turn it is for. The mend is to be read.
 
 ## B1341: the host's app ended in the middle of a duel
 
-**Where it stands (31 December 2026).** Built and pushed, one commit; not read yet.
+**Where it stands (31 December 2026).** Done: Reviewer C's yes to dae930b52c "with two small mends", and to the mends, 31e8c2b876,
+bb9ea7c94c and 0228a768f6.
 
 1. **What it is**: `neue-pages/src/pages/duel/net_again.rs`, with `OpenTable` in `neue-core/src/duel/net/net_match.rs`. The table is written as the guest sits
    down, at each deal and as their setting for waiting changes, and goes when the table is left or another duel is dealt.
-2. **The file** is `duel/net/current.json`: the port, the secret, the guest's token, both decks as brought and the score. Sync passes every
-   `current.json` by already, in both apps; a backup takes it, as it takes the duel in play.
+2. **The file** is `duel/net/current.json`, on this device alone: no sync takes it along and no backup carries it, either way.
+   A duel of two devices that is over and still on the table is in no backup either: until it is kept in Replays, this device alone has it.
 3. **Not by itself**: nothing is opened to the network until the person presses *Open the table again*.
 4. **Lost all the same**: who was ready between two games, and the replays of a match's earlier games, which only memory held.
 5. **Tests**: four in `duel_net.rs`, and `pair-duel.py`'s scripted duel ends the host's app, a Kotlin guest coming back among them.
 
 ## B1453: a room's deck that is dealt and never sided
 
-Mended in Rust (31 December 2026), one commit, not read yet: a room judges a siding by `net_match::check`, as a table of two devices does, so what
+Mended in Rust (31 December 2026), one commit, 8ae983280d, Reviewer C's yes: a room judges a siding by `net_match::check`, as a table of two devices does, so what
 was brought always passes. `lounge_match::check` and its lane are as they were. Test: `a_deck_as_it_was_brought_is_played_on_with`
 (`lounge_host.rs`). Its row in `BUGS.md` is on the lead's line and not on this branch: Kotlin's half is open.
+
+## The jobs of NEXT.md, the row of this branch
+
+**Where it stands (31 December 2026).**
+
+1. **Tables of mixed versions**: `pair-duel.py --before <an older commit's folder>` and `--host other|rust|both`. The joined tree with the week's commit and
+   with Kotlin's 1.3.9, each as host and as guest: 54 duels and 54, 7,442 steps each, 0 at fault.
+2. **A bad line**: `neue-pages/tests/duel_bad_line.rs` plays whole duels at two devices over a line that loses, holds and breaks off; one is kept in CI,
+   `NEUE_EVENING=<folder>` plays a folder of them. It found B1553 (the lost welcome), whose mend is 73942e70f6 and cc40ae211a.
+3. **B1571** (cbc590631f) and **B1572** (7a32d4370e): on the line for the week. **B1548** (0e992d27a2): reviewer B's yes; a word they asked for, that
+   a night ends the game it is at, came after it.
+4. **B1573** (85ee7a8373, 3b46e4c2ba): built. The log, the crashes' names and what the desk says of both are in the person's time; `log::Stamps` alone knows
+   which versions wrote UTC. **At the first release with it, `LOCAL_SINCE` in `neue-host/src/log.rs` is that release's number.**
+   Kotlin's app under one of our numbers (the way back) is told by its first line's own words (91c7a6aa6d, b312406a26).
+5. **Readers**: reviewer C has said yes to 73942e70f6, cc40ae211a, `duel_bad_line.rs` and `pair-duel.py`'s `--before`; release-prep/installs to B1573,
+   once b312406a26 is in, as it is. Not read yet: the word of point 3, and two lines added to `duel_line.rs` and `duel_link.rs`.
+6. **The thousand random duels over a bad line are played, 0 at fault** (358,376 moves, 85,517 messages lost, the line gone 25,844 times). The two devices
+   were held to each other 80,533 times on the way, whenever the line had been calm for ten beats, log and table. 992 in one go; eight stopped at a check
+   that was too strict and were played again with it put right: a guest whose welcome was lost has no token, and waits until its old link has ended.
+   Played once more with reviewer C's check, that at a calm moment no move and no question of a take-back is still open: 974 passed, and 26 stopped at a
+   take-back's question. In all 26 it was the test's: it asked again in the beat the move went back, or looked before the other had had a beat to answer.
+   Put right, those 26 pass; the 974 were not played again, since the check only asks less now.
+   For later, and small: a host's question whether it may take a move back goes from the guest's screen when the line drops, and is not said again with
+   the table. The host presses again.
+7. **Eleven mistakes planted in the link.** The bad line sees six of them, `duel_link` and `duel_line` three more (a stranger dealt anew, an answer to an
+   older ask, a yes that comes twice). Two change nothing that can be seen, since another line does the same work: `asks.again`, and the guest's lines past
+   the table's end.
+8. **The match of three**: reviewer C's mend of a choice that stayed pressed is here, 6b1c0f484c.
+9. **How long a guest whose first welcome was lost is told that a duel is in play**: until the host's computer knows that the old link ended. A goodbye, or a
+   guest's app that closed, says so at once. Where the network died without a word, by the code (`neue-net/src/alive.rs`, not measured): 25 seconds at the
+   most with a host on Linux or Android; about half a minute on Windows, whose own rule that is; on a Mac some minutes, for macOS lets no app set it. It is
+   sooner where the guest comes back at the same address: its device answers the host's next try that no such link is there.
+10. **Next**: what kai's week needs.
+
+## The night of 1 January 2027
+
+1. **Laid on the joined tree**: 22 commits, `8a6c809e28..01989b1243^2`, reviewer C's yes. The referee's and the search's mends were in that tree already.
+   neue-pages and neue-lanes whole, and the laws, pass on it.
+2. **Old duels in the new tree**: `tools/rewrite/there-and-back.py`, forty duels. Kotlin 1.3.9's core, `b670a5dabc` (1.90.3) and this tree, each
+   going on with what the last one left, five times round and all three reading after each: some 29,000 steps read by each, **no difference**. In them every
+   kind of move, one of a version still to come, results of every kind, forks, and tables between two devices that were left. Kotlin takes part by its
+   core alone: its page was not run. A result's `byHand`, which this tree writes for a match of Ai's, is unknown to both older apps and dropped
+   by them as they write; they read the rest.
+3. **B1670**, found by it: a second *what if* from one moment deleted the first one's result and its game on Prep. Mended.
+4. **B1653 to B1657**, reviewer C's from playing: mended, each with a test seen to fall. LATER 84 (*Did you mean* and Enter) waits for kai.
+   Fourteen lanes' kept answers move by them, and every kind of change was read; they are written last.
+5. **The fresh thousand** (duels 1001 to 2000 of the same seed, `cargo xtask duel-gate`): one broken rule, B1703, mended. The same thousand between two
+   devices over a line that loses, doubles and delays: one fault, an ask from before a move was taken back, put again (`e9f21d9f98`).
+6. **B1709**: a way with many battles leaves the other ways their share of the search. Read by `neue-lanes/tests/search_road.rs` over a thousand
+   moments, nothing known of the other deck, against the tree before it. Moments with no choice at all in one's own Main Phase 1: Fast 5, Strong 3, Max 1
+   before, **none** after. Moments chosen otherwise: 15, 9 and 8. The ladder's own decks, both seats: of 137 deals 136 even and one worse, so **the
+   ladder says neither better nor worse**; it cannot see a mend this small. Reviewer C found that a battle that leaves an effect waiting was worth its table past the
+   share: mended, and five of the moments at Fast are chosen as before by it.
+7. **B1753 to B1758**, reviewer C's from reading. A kept game counts, and a kept pass holds good, by one rule: `match_table::played_as_now`. Three documents say by which rules they were
+   made, in a field of their own that is 2 where it is absent: a ladder's verdict, a playbook's run and a replay's review. A version is in use while what it beat is
+   (`search_version::in_use`); one whose parent fell is asked anew as a version of its own, once. The print of the written effects names a card the other player chooses in, so
+   that only what was worked out of such a card is stale.
+   Left as it is: of two versions made from the same one, the newer that passed is in use, though they never met. It was so in Kotlin.

@@ -16,11 +16,12 @@ pub(crate) use present::devices;
 mod sheet;
 pub(crate) use settings::{LoungeStep, SyncStep};
 mod shootout;
-mod siding;
+pub(crate) mod siding;
 pub mod world;
 
 use crate::shell::Page;
 pub use mapper::{compare_change, save_puzzle, show_compare, show_line, show_ratios};
+pub(crate) use prep::cut_words;
 pub use prep::list_is_alone as prep_list_is_alone;
 pub use shootout::{choose_substitute, list_hands, offer_write_up};
 pub(crate) use siding::side_choice;

@@ -62,13 +62,23 @@ page laid out again (until step 6), more than a quarter of the window changed, a
 | --- | --- | --- |
 | Windows | `softbuffer` keeps one picture; after a first frame of its size it holds that frame (`age` 1) | In part. Only the boxes are handed over (`present_with_damage`) |
 | Linux, X11 | The same, one picture. A window uncovered by another has lost what it showed | In part, and all of it handed over |
-| Linux, Wayland | Two or more in turn, each with its age | The boxes of as many frames as it is old, together; whole past four |
-| A Mac | A new one, empty, for every frame (`age` 0) | Whole, as today. A picture of our own to copy from is 59 MB on a Retina screen, for a gain nobody could measure here |
+| Linux, Wayland | The app has no window of Wayland's: `neue-app` takes winit and softbuffer for X11 alone, and runs under XWayland | As X11. Were it ever one of Wayland's, whose buffers come in turn, `Past` knows what each is owed |
+| A Mac | A new one, empty, for every frame (`age` 0) | In part, over a frame of our own (below) |
 | Android | A graphics chip draws it, and the page's shading costs a processor nothing there | Whole, as today |
 | The Lounge's page | One sheet of its own that nobody else writes to | Whole at first. It could be in part later, by the same call |
 
 `age` 0, another size, or a frame that was not handed over makes the next whole. Nothing here takes the word of a system that says nothing.
 A frame the system itself asks for, nothing having changed, paints nothing and hands over all of it.
+
+**Where the system hands out an empty buffer every time** (1 January; `Drawing::draws_over_its_own`), the last frame is kept here and copied into it. To keep it always would
+cost every frame of a page that scrolls a copy, and a screen's worth of memory at rest. So a frame painted whole is painted straight into the window and kept nowhere.
+The first after it that needs no more than a part is painted whole into the one that is kept, and those after it in part. It is let go of with the sheet, by the next whole frame, which comes
+at the latest a second and a half after the last. Copying one takes 2.6 ms at 2880 by 1800 and 4.2 at 3840 by 2160 on this server, 20 and 33 MB, held while something
+moves. So Siding's 17.3 ms would be about 5 and the reader's 15.3 about 7. A duel's field, which gains nothing, would lose the copy. That is worked out from the table below
+and was not measured on a Mac.
+
+**What the window showed may be gone** once nobody could see it (minimised, covered whole, the screen asleep) or it had another size: `Shown::loses`, and the next frame is painted and handed over whole.
+Before, a clock's turn in the very frame in which Windows gave the window back could have handed over that clock alone; the whole frame a second and a half later mended it.
 
 ## How it is proved
 

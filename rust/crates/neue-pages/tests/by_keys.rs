@@ -11,10 +11,12 @@ use common::window::Window;
 use neue_core::ai::chat::SESSION_JSON;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::start::start_steps::StartStep;
 use neue_kit::reader::{Does, Said, What};
-use neue_pages::ai::run::Told;
+use neue_pages::ai::run::{Asked, Told};
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
 use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 
@@ -129,9 +131,14 @@ fn a_deck_is_changed() {
         w.to("Search");
         assert_eq!(w.among(), None, "nothing is sought yet");
         w.typed("made-up c");
-        let first = w.among().expect("the first result");
+        assert_eq!(w.among(), None, "the field alone has the keys while it is typed in");
+        let first = w.said().last().cloned().expect("the first result is said");
         w.key("down");
         let second = w.among().expect("the next");
+        assert!(first.contains(", 1 of ") && !first.starts_with(&second), "{first}, then {second}");
+        w.key("up");
+        let first = w.among().expect("the first again");
+        w.key("down");
         assert_ne!(first, second);
         assert_eq!(w.stands_on(), "Search 60 cards", "the field keeps the keys");
         // The one there is room for is come to by its name.
@@ -170,9 +177,15 @@ fn a_deck_is_changed() {
 fn a_command_is_heard_as_it_is_come_to() {
     let mut w = Walker::over(PageId::Builder, FORMS[0]);
     w.chord("k", true, false);
-    let first = w.among().expect("the first command");
+    assert_eq!(w.among(), None);
     w.key("down");
-    assert_ne!(w.among(), Some(first));
+    assert!(w.among().is_some(), "the next command");
+    w.typed("dec");
+    assert_eq!(w.among(), None, "what is typed is said, letter by letter");
+    let found = w.said().last().cloned().expect("and what it finds");
+    assert!(found.starts_with("Decks, Go, 1 of "), "{found}");
+    w.key("down");
+    assert!(w.among().is_some());
 }
 
 #[test]
@@ -247,12 +260,12 @@ fn a_game_is_logged() {
 }
 
 #[test]
-fn ai_is_opened_and_named() {
+fn ai_is_opened_and_its_ways_are_come_to() {
     for at in FORMS {
         let mut w = Walker::over(PageId::Builder, at);
         w.press("Ai, idle");
-        w.to("Your assistant's name");
-        assert_eq!(w.on().map(|s| s.what), Some(What::Field));
+        w.to("I already run a model of my own");
+        assert_eq!(w.on().map(|s| s.what), Some(What::Button));
         w.press("Not now");
         assert!(w.hears("Main deck, 40 cards"), "and back on the page");
     }
@@ -276,6 +289,27 @@ fn ai_is_asked_and_its_answer_heard() {
     let over = Told::Over { problem: None, out_of_steps: false };
     ai::tell(&mut w.0, &made, [Told::Session(Box::new(session)), over]);
     assert!(w.said().iter().any(|said| said == "Ai: It wants two more Made-up Kettle."), "{:?}", w.said());
+    // A question of its own, with what it heard and the cards it shows (LATER 85).
+    w.to("Ask Ai");
+    w.typed("Side it for me");
+    w.key("enter");
+    let cards = ["Made-up Kettle", "Made-up Heron"];
+    let index = w.0.hands.app.builder.cards.clone();
+    let ids = cards.map(|name| index.cards().iter().find(|card| card.name == name).expect("a card").id);
+    let asks = |id: u64, heard: &[&str], cards: &[CardId], options: &[&str]| {
+        let words = |all: &[&str]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let (question, options, heard) = ("Which goes **out**?".into(), words(options), words(heard));
+        Told::Asks { id, what: Asked::Question { question, options, multiple: false, cards: cards.to_vec(), heard } }
+    };
+    ai::tell(
+        &mut w.0,
+        &made,
+        [asks(1, &["You go **first**", "They side in traps."], &ids, &["The Kettle", "The Heron"])],
+    );
+    let all = "Ai asks: What I heard: You go first. They side in traps. Cards: Made-up Kettle, Made-up Heron. Which goes out? The Kettle, The Heron";
+    assert!(w.said().iter().any(|said| said == all), "{:?}", w.said());
+    ai::tell(&mut w.0, &made, [asks(2, &[], &[], &[])]);
+    assert!(w.said().iter().any(|said| said == "Ai asks: Which goes out?"), "{:?}", w.said());
     drop(made);
     let told = |name: &str| {
         let shot = shots_of("ai").into_iter().find(|shot| shot.name == name).expect("a talk");
@@ -350,7 +384,7 @@ fn what_comes_by_itself_is_said() {
     w.to("Search");
     w.typed("made-up chisel");
     w.key("enter");
-    assert_eq!(w.said(), ["Added Made-up Chisel. 71 cards"]);
+    assert_eq!(w.said().last().map(String::as_str), Some("Added Made-up Chisel. 71 cards"), "{:?}", w.said());
     w.key("escape");
     w.chord("z", true, false);
     assert!(w.said().iter().any(|said| said.starts_with("Removed Made-up Chisel")), "{:?}", w.said());
@@ -434,4 +468,389 @@ fn an_events_controls_say_what_they_are_of() {
     let turns: Vec<Option<bool>> =
         w.told().iter().filter(|s| s.name.starts_with("Going ") && s.what == What::Choice).map(|s| s.on).collect();
     assert_eq!(turns, [Some(true), Some(false)]);
+}
+
+/// What was moved last has the keys, by the arrows as by Tab (B1505): a card the arrows pick lets the button go that Tab was at, so
+/// the space opens the card; and Tab goes on from where the button was. In Kotlin the space is the card's from the first, and nothing
+/// Tab reaches can be pressed by it: the departure is Tab's alone.
+#[test]
+fn an_arrow_takes_the_keys_from_the_button_tab_was_at() {
+    for at in FORMS {
+        let mut w = Walker::over(PageId::Builder, at);
+        w.to("Legal in TCG");
+        w.key("right");
+        assert_eq!(w.stands_on(), "Made-up Lantern", "and a reader is told");
+        assert_eq!(w.0.hands.shell.focus_mark(&w.0.hands.page), None);
+        w.key("space");
+        assert!(w.0.hands.app.desk.viewing.is_some() && !w.0.hands.app.dialog_open(), "the card is opened large");
+        w.key("escape");
+        assert!(w.0.hands.app.desk.viewing.is_none());
+        assert_eq!(w.stands_on(), "Made-up Lantern", "and has the keys again");
+        // The same at the deck's end, where the arrow finds no other card.
+        w.to("Legal in TCG");
+        w.key("left");
+        assert_eq!(w.stands_on(), "Made-up Lantern");
+        w.key("tab");
+        let on = w.stands_on();
+        w.to("Legal in TCG");
+        w.key("tab");
+        assert_eq!(w.stands_on(), on, "Tab goes on from the button");
+    }
+}
+
+/// A field keeps its name once something is written in it (B1510): Ai's box, whose words were its name while it was empty.
+#[test]
+fn a_field_that_is_written_in_keeps_its_name() {
+    let (w, _made) = ai::window(FORMS[0]);
+    let mut w = Walker(w);
+    w.0.hands.app.listened = true;
+    w.0.settled();
+    // From a card the arrows picked, which has the keys no more.
+    w.key("right");
+    assert_eq!(w.stands_on(), "Made-up Lantern");
+    w.chord("i", true, false);
+    assert_eq!(w.stands_on(), "Ask Ai");
+    w.typed("What does the deck want?");
+    assert_eq!(w.stands_on(), "Ask Ai");
+}
+
+/// An event made is said (B1508): the page turns to it, and the keys stay on the button.
+#[test]
+fn an_event_that_is_made_is_said() {
+    let mut w = Walker::over(PageId::Prep, FORMS[0]);
+    w.press("New event");
+    assert_eq!(w.said(), ["New event, a fortnight out."]);
+}
+
+/// What a dialog says as it opens is what it is for: the first start its question and not first the list of its steps (B1514), and the
+/// help its sentence and not every key there is (B1511), which are lists to be gone into.
+#[test]
+fn a_long_dialog_says_what_it_is_for() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    let says = |w: &Walker| {
+        let dialogs: Vec<String> = w.told().iter().filter(|s| s.what == What::Dialog).map(Said::words).collect();
+        dialogs.last().cloned().expect("a dialog")
+    };
+    w.0.hands.app.run(DeskAction::Help);
+    w.0.settled();
+    assert!(says(&w).ends_with("reaches every shortcut by name."), "{}", says(&w));
+    assert!(w.hears("Command palette"), "each key is there to be read");
+    assert!(
+        w.told().len() < 200,
+        "and no more of them than are in view, or a reader is seconds about it: {}",
+        w.told().len()
+    );
+    w.key("pagedown");
+    assert!(!w.hears("Command palette"), "the next are told as they come into view");
+    w.key("escape");
+    neue_pages::start::show(&mut w.0.hands.app, StartStep::ENTRIES.to_vec(), 0);
+    w.0.settled();
+    let said = says(&w);
+    assert!(said.contains("1 of 11. ") && said.contains("Light or dark. ") && !said.contains("Offline art"), "{said}");
+}
+
+/// Whose an arrow is after Tab (B1505), in every place where it is not the deck's: the button keeps the keys in a menu, a dialog,
+/// the palette, Ai's box and an empty deck; what opened over a picked card gives them back to the card.
+#[test]
+fn an_arrow_that_picks_nothing_leaves_the_button_the_keys() {
+    let desk = || Walker::over(PageId::Builder, FORMS[0]);
+    let marked = |w: &Walker| w.0.hands.shell.focus_mark(&w.0.hands.page).is_some();
+    for key in ["left", "right", "up", "down"] {
+        let mut w = desk();
+        w.key("right");
+        w.to("Groups");
+        assert!(marked(&w));
+        w.key(key);
+        assert!(!marked(&w), "{key}");
+        let card = w.stands_on();
+        assert!(card.starts_with("Made-up "), "{key}: {card}");
+        // The palette and back: the card's still.
+        w.chord("k", true, false);
+        w.key("escape");
+        assert_eq!((w.stands_on(), marked(&w)), (card.clone(), false), "{key}");
+        // Enter is the page's own, as it is where nobody pressed Tab.
+        let groups = w.0.hands.app.builder.groups_on;
+        w.key("space");
+        assert!(w.0.hands.app.desk.viewing.is_some(), "{key}");
+        w.key("escape");
+        w.key("enter");
+        assert_eq!(w.0.hands.app.builder.groups_on, groups, "{key}");
+    }
+    // Tab goes on from the button, and Shift Tab back from it.
+    let mut w = desk();
+    w.to("Groups");
+    w.chord("tab", false, true);
+    let before = w.stands_on();
+    w.key("tab");
+    w.key("right");
+    w.chord("tab", false, true);
+    assert_eq!((w.stands_on(), marked(&w)), (before, true));
+    // A menu's arrows are the menu's, and the button has the keys again.
+    let mut w = desk();
+    w.press("format, TCG");
+    w.key("down");
+    w.key("escape");
+    assert_eq!((w.stands_on(), marked(&w)), ("format, TCG".into(), true));
+    // A dialog's, with no field and with one.
+    w.press("Legal in TCG");
+    w.key("tab");
+    let on = w.stands_on();
+    w.key("down");
+    assert_eq!((w.stands_on(), marked(&w)), (on, true));
+    w.key("escape");
+    assert_eq!((w.stands_on(), marked(&w)), ("Legal in TCG".into(), true));
+    w.chord("k", true, false);
+    w.key("down");
+    w.key("escape");
+    assert_eq!((w.stands_on(), marked(&w)), ("Legal in TCG".into(), true), "the palette's");
+    // An empty deck has no card to pick.
+    let mut w = desk();
+    w.0.hands.app.builder.deck = neue_core::model::deck::Deck::default();
+    w.0.settled();
+    w.to("Groups");
+    w.key("right");
+    assert_eq!((w.stands_on(), marked(&w)), ("Groups".into(), true), "an empty deck");
+    // Ai's box: its arrows are its own.
+    let (own, _made) = ai::window(FORMS[0]);
+    let mut w = Walker(own);
+    w.0.hands.app.listened = true;
+    w.0.settled();
+    w.to("Groups");
+    w.chord("i", true, false);
+    w.typed("how");
+    w.key("left");
+    assert_eq!(w.stands_on(), "Ask Ai");
+    w.chord("i", true, false);
+    assert_eq!((w.stands_on(), marked(&w)), ("Groups".into(), true));
+    // A page with nothing to pick.
+    let mut w = Walker::over(PageId::Decks, FORMS[0]);
+    w.to("New deck");
+    w.key("down");
+    assert_eq!((w.stands_on(), marked(&w)), ("New deck".into(), true));
+}
+
+/// Only an arrow that walks the page has its keys: one with Alt is the web's, and the control Tab was at keeps them.
+#[test]
+fn an_arrow_that_is_another_things_key_leaves_the_button_its_keys() {
+    for key in ["left", "right"] {
+        let mut w = Walker::over(PageId::Builder, FORMS[0]);
+        w.key("right");
+        w.to("Legal in TCG");
+        w.0.alt(key);
+        w.0.hands.lay_out();
+        assert_eq!(w.stands_on(), "Legal in TCG", "{key}");
+        assert!(w.0.hands.shell.focus_mark(&w.0.hands.page).is_some(), "{key}");
+    }
+}
+
+/// The card let go of, a reader is told of the button Tab was at: so Enter and the space are that button's again.
+#[test]
+fn a_card_let_go_of_gives_the_keys_back_to_the_button() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.to("Legal in TCG");
+    w.key("right");
+    w.key("escape");
+    assert!(w.0.hands.app.builder.selection.is_none());
+    assert_eq!(w.stands_on(), "Legal in TCG");
+    assert!(w.0.hands.shell.focus_mark(&w.0.hands.page).is_some());
+    w.key("space");
+    assert!(w.0.hands.app.desk.viewing.is_none(), "no card is opened");
+    assert!(w.0.hands.app.dialog_open() || w.0.hands.app.menu.is_some(), "what the button opens is");
+}
+
+/// While the pool is searched away from the frame nothing is said to be found: what stands there is of the words before.
+#[test]
+fn only_what_was_found_of_the_words_is_said() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.0.hands.app.builder.away = Some(w.0.hands.app.waker.clone());
+    w.0.settled();
+    w.to("Search");
+    w.0.typed("made-up chisel");
+    for _ in 0..12_000 {
+        if !w.said().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.0.settled();
+    }
+    assert_eq!(w.said(), ["Made-up Chisel"]);
+}
+
+/// A list walked by the arrows is walked no more once anything is typed, though it be what was written then, or its field closed.
+#[test]
+fn a_list_is_walked_only_from_an_arrow_on() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.chord("k", true, false);
+    w.key("down");
+    assert!(w.among().is_some());
+    w.key("escape");
+    w.chord("k", true, false);
+    assert_eq!(w.among(), None, "opened again");
+    w.typed("de");
+    w.key("down");
+    assert!(w.among().is_some());
+    w.key("backspace");
+    w.typed("e");
+    assert_eq!(w.among(), None, "the letter is said, not the row");
+}
+
+/// The deck steps back where it is seen to, on the builder: on a page that has no steps of its own Ctrl Z and the palette's Undo take
+/// nothing, and say so (B1564).
+#[test]
+fn ctrl_z_takes_no_step_of_a_deck_that_is_not_on_the_page() {
+    let pages = [
+        PageId::Decks,
+        PageId::Format,
+        PageId::Prep,
+        PageId::World,
+        PageId::Shootout,
+        PageId::Mapper,
+        PageId::Settings,
+    ];
+    for page in pages {
+        let mut w = Walker::over(PageId::Builder, FORMS[0]);
+        w.key("right");
+        w.key("delete");
+        let deck = w.0.hands.app.builder.deck.clone();
+        w.0.hands.app.go(page, None);
+        w.0.settled();
+        w.waited();
+        // Of Shootout it is the answer last given that is changed.
+        let none = match page {
+            PageId::Shootout => {
+                "No answer of this sitting to change. An older one: Results, a card's number, Change answer."
+            }
+            _ => "Nothing to undo on this page.",
+        };
+        for (shift, words) in [(false, none), (true, "Nothing to redo on this page.")] {
+            w.0.hands.app.notes = neue_pages::shell::Notes::default();
+            w.chord("z", true, shift);
+            assert!(w.names().iter().any(|name| name == words), "{page:?}: {:?}", w.names());
+            assert_eq!(w.0.hands.app.builder.deck, deck, "{page:?}");
+        }
+        w.0.hands.app.notes = neue_pages::shell::Notes::default();
+        w.0.hands.app.run(DeskAction::Undo);
+        w.0.settled();
+        assert!(w.names().iter().any(|name| name == none), "{page:?}: {:?}", w.names());
+        assert_eq!(w.0.hands.app.builder.deck, deck, "{page:?}");
+        // On the builder it is as it was.
+        w.0.hands.app.go(PageId::Builder, None);
+        w.0.settled();
+        w.chord("z", true, false);
+        assert_ne!(w.0.hands.app.builder.deck, deck);
+    }
+}
+
+/// Whoever makes an opponent by ear hears what the name suggests as the letters make it another, that it suggests nothing, what the
+/// search finds, and what was taken or given back (B1565).
+#[test]
+fn what_an_opponents_name_suggests_is_said() {
+    let mut w = Walker::over(PageId::Format, FORMS[0]);
+    w.press("Lantern Parade, 20%, main 40, extra 15, side 15");
+    w.0.go(PageId::Siding);
+    w.to("New opponent");
+    w.key("enter");
+    w.waited();
+    w.typed("Zzzzz");
+    // "Z" suggests some, "Zz" none, and the letters after it say nothing new.
+    let said = w.waited();
+    assert!(
+        matches!(&said[..], [some, none] if some.starts_with("Suggested: ") && none.starts_with("No archetype")),
+        "{said:?}"
+    );
+    for _ in 0..5 {
+        w.key("backspace");
+    }
+    w.waited();
+    w.typed("Made-up Lantern");
+    let said = w.waited().join(" / ");
+    assert!(said.contains("Suggested: Made-up Lantern"), "{said}");
+    w.to("Or search the pool");
+    w.typed("qqq");
+    assert_eq!(w.waited().last().map(String::as_str), Some("No card by that name."));
+    for _ in 0..3 {
+        w.key("backspace");
+    }
+    w.waited();
+    w.typed("Made-up A");
+    let said = w.waited().join(" / ");
+    assert!(said.contains("Found: Made-up A"), "{said}");
+    w.key("tab");
+    let card = w.stands_on();
+    w.key("enter");
+    assert_eq!(w.waited(), [format!("{card} added, 1 of 3")]);
+    w.key("enter");
+    assert_eq!(w.waited(), [format!("{card} taken out, 0 of 3")]);
+}
+
+/// A group's line says whose it is, its colour in a word and its figures, and each of the six colours which it is and whether it is
+/// the one chosen (B1612).
+#[test]
+fn a_group_and_its_colours_are_told_apart_by_ear() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    if !w.0.hands.app.settings().groups_panel {
+        w.key("g");
+    }
+    let group = w.0.hands.app.builder.groups.groups.groups.first().expect("a group").name.clone();
+    w.to(&format!("{group}, red, "));
+    let said = w.on().expect("the group's square").name;
+    assert!(said.contains(" cards, opens ") && said.ends_with("% going second"), "{said}");
+    w.0.hands.app.run(DeskAction::NewGroup);
+    w.0.settled();
+    let colours: Vec<(String, Option<bool>)> =
+        w.told().into_iter().filter(|s| s.name.contains(", colour ")).map(|s| (s.name, s.on)).collect();
+    assert_eq!(colours.len(), 6, "{colours:?}");
+    assert_eq!(colours[0].0, "Red, colour 1 of 6");
+    assert_eq!(colours.iter().filter(|(_, on)| *on == Some(true)).count(), 1);
+}
+
+/// A group is drawn up by the keys alone (B1611): it opens with the keys in its name, Down leaves that for the deck, and Shift Space
+/// puts the card picked in it or takes it out, said each time. In the name it is a space.
+#[test]
+fn a_group_is_drawn_up_by_the_keys() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    let groups = |w: &Walker| w.0.hands.app.builder.groups.groups.clone();
+    let drawn = |w: &Walker| {
+        let draft = w.0.hands.app.builder.draft.as_ref().expect("a group being drawn up");
+        (draft.name.clone(), draft.selection.len())
+    };
+    let before = groups(&w);
+    w.key("n");
+    w.typed("Two");
+    // The window types the letter of a key nobody took.
+    w.chord("space", false, true);
+    w.typed(" words");
+    assert_eq!(drawn(&w), ("Two words".to_string(), 0), "every letter is the name's, and a space a space");
+    w.key("down");
+    let first = w.stands_on();
+    assert!(w.0.hands.app.builder.selection.is_some() && w.0.hands.shell.field(&w.0.hands.app).is_none());
+    let news = |w: &mut Walker| {
+        w.chord("space", false, true);
+        w.0.hands.app.aloud.said().last().expect("said").name.clone()
+    };
+    assert!(news(&mut w).ends_with(&format!("{first}, in the group. 1 card.")));
+    assert!(news(&mut w).ends_with(&format!("{first}, taken out of the group. 0 cards.")));
+    assert!(news(&mut w).ends_with("1 card."));
+    w.to("Save group");
+    w.key("enter");
+    let after = groups(&w);
+    assert_eq!(after.groups.len(), before.groups.len() + 1);
+    assert_eq!(after.groups.last().expect("the new one").name, "Two words");
+    // With none being drawn up it is no key of the page's.
+    w.key("right");
+    let stood = groups(&w);
+    w.chord("space", false, true);
+    assert!(groups(&w) == stood && w.0.hands.app.desk.viewing.is_none());
+}
+
+/// The keys in a new group's name are nobody's obstacle: a click on a card puts it in and leaves the name as it was typed.
+#[test]
+fn a_click_puts_a_card_in_the_group_whose_name_is_being_written() {
+    let mut w = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Builder);
+    w.key("n");
+    w.typed("Half a na");
+    let at = w.hands.middle("card:main:0");
+    w.click_at(at, Button::Primary);
+    let draft = w.hands.app.builder.draft.as_ref().expect("still being drawn up");
+    assert_eq!((draft.name.as_str(), draft.selection.len()), ("Half a na", 1));
 }

@@ -2,7 +2,7 @@
 //! video watched by Gemini (`AiVideo.kt`).
 
 use std::ops::ControlFlow;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
@@ -12,17 +12,19 @@ use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::helping::{Asker, Ending, Models, Plain, Question, Takes, Watched};
+use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::ai::trace::run_trace;
 use neue_core::ai::video::{gemini_video, you_tube};
 use neue_core::ai::wire::unreachable;
 use neue_core::json::Object;
 use neue_core::kotlin;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_net::live::{self, Ask, Got, Place, Stop};
 
 use crate::asking::answer;
-use crate::crews::running::runs_as_cli;
+use crate::crews::running::{Crews, runs_as_cli};
 use crate::helper::{Helper, bare};
 use crate::mcp_desk::{self, McpHandle};
 use crate::secrets;
@@ -85,6 +87,8 @@ pub struct Reaching {
     pub places: Places,
     /// `model`: the one videos are watched with, picked from the list once.
     pub picked: Mutex<Option<String>>,
+    /// The crews, where any run: what one of theirs asks of a model here is theirs to pay for.
+    pub crews: OnceLock<Crews>,
 }
 
 impl std::fmt::Debug for Reaching {
@@ -102,6 +106,21 @@ fn stopping(ending: &Ending) -> Stop {
 }
 
 impl Reaching {
+    /// A model of `connection`'s as `by` asks it: counted for the crew that asks, where one does (B1632).
+    fn model(
+        &self,
+        by: &Asker,
+        connection: &AiConnection,
+        served: Option<&McpHandle>,
+        stop: &Stop,
+    ) -> Result<Box<dyn ModelBackend>, String> {
+        let model = (self.backend)(connection, served, stop)?;
+        Ok(match (self.crews.get(), &by.crew) {
+            (Some(crews), Some((of, task))) => crews.beside((of, task), connection, model, self.traces.clock()),
+            _ => model,
+        })
+    }
+
     /// `with` a helper of its own on the conversation's connection.
     fn helped<T>(
         &self,
@@ -112,7 +131,7 @@ impl Reaching {
     ) -> Option<Result<T, String>> {
         let Some(connection) = &by.connection else { return Some(Err("No connection is set up.".to_string())) };
         let stop = stopping(ending);
-        let mut model = match (self.backend)(connection, None, &stop) {
+        let mut model = match self.model(by, connection, None, &stop) {
             Ok(model) => model,
             Err(why) => return Some(Err(why)),
         };
@@ -254,7 +273,7 @@ impl Reaching {
         } else {
             None
         };
-        let mut backend = match (self.backend)(connection, served.as_ref(), &stop) {
+        let mut backend = match self.model(by, connection, served.as_ref(), &stop) {
             Ok(backend) => backend,
             Err(why) => return failed(why),
         };
@@ -407,7 +426,7 @@ impl Models for Reaching {
         } else {
             None
         };
-        let mut model = match (self.backend)(connection, served.as_ref(), &stop) {
+        let mut model = match self.model(by, connection, served.as_ref(), &stop) {
             Ok(model) => model,
             Err(why) => return Some(Err(why)),
         };
@@ -456,8 +475,32 @@ impl Models for Reaching {
         ask.headers.push(("Content-Type".to_string(), "application/json".to_string()));
         ask.body = Some(gemini_video::request(&you_tube::watch(id), &gemini_video::brief(title, focus)));
         (ask.silence, ask.whole) = (WATCH, WATCH);
+        // On the person's own key, whoever asked: a run of its own in the traces. What one that is stopped has cost nobody says, and how long
+        // a video is is not known here.
+        let on = AiConnection {
+            id: String::new(),
+            provider: "gemini".to_string(),
+            label: String::new(),
+            model: model.clone(),
+            base_url: None,
+            program: None,
+            window: None,
+            ceiling: TierCeiling { write: String::new(), outward: String::new(), destructive: String::new() },
+            advisor: String::new(),
+        };
+        let trace = self.traces.begin(run_trace::VIDEO, &by.session, &on);
         let said = Self::asked(ask, &stop)?;
+        if let Some(used) = said.as_ref().ok().and_then(|(_, body)| gemini_video::used(body)) {
+            trace.turn_event(&BackendEvent::Spent(used));
+        }
+        trace.end(false);
         // Gemini's own refusals are in words already; a key it says back is held back from them.
+        if let (Ok((_, body)), Some(crews), Some((of, task))) = (&said, self.crews.get(), &by.crew)
+            && let Some(used) = gemini_video::used(body)
+        {
+            let price = prices::of_connection("gemini", None, &model).map(|price| prices::cost(price, &used));
+            crews.watched(of, task, &used, price);
+        }
         let said = said.and_then(|(status, body)| gemini_video::read(i32::from(status), &body));
         Some(match said {
             Ok(text) => Watched::Seen { model, about, text },

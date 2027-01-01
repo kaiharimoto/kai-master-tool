@@ -41,6 +41,8 @@ use neue_pages::operator::{AtDesk, Ended, Said, View, Word};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
+use neue_host::log::Zone;
+
 use crate::decisions;
 use crate::desk::{CrewRuns, CrewWrites, Desk, Launch, Releases};
 use crate::files::Files;
@@ -51,7 +53,7 @@ use crate::operate::Kept;
 use crate::server;
 use crate::sight::Shot;
 use crate::window::{Runs, Window};
-use crate::words::take;
+use crate::words::{NOTE, named, quote, take};
 
 /// `TOKEN`: what it is kept as, with the app's keys.
 pub const TOKEN: &str = "operator:token";
@@ -116,7 +118,7 @@ pub struct Outside {
     /// Now.
     pub now: fn() -> i64,
     /// How far this computer's clock is ahead of UTC.
-    pub zone: fn(i64) -> i64,
+    pub zone: Zone,
     /// A line of the app's log.
     pub says: Arc<dyn Fn(&str) + Send + Sync>,
     /// The window, asked.
@@ -877,7 +879,8 @@ impl Center {
             crashes.sort_by_key(|c| c.at);
             for c in &crashes[crashes.len().saturating_sub(5)..] {
                 let headline = if kotlin::is_blank(&c.headline) { "(no headline)" } else { &c.headline };
-                let words = format!("{} on {}: {headline}. desk_crashes has it.", c.kind, c.version);
+                let (kind, version, headline) = (named(&c.kind), named(&c.version), quote(headline, NOTE));
+                let words = format!("{kind} on {version}: {headline}. desk_crashes has it.");
                 center.tell(operator_inbox::CRASH, &words, &[format!("crash:{}", c.at)]);
             }
             center.tells_update(&told);
@@ -964,8 +967,8 @@ impl Desk for Center {
         (self.outside.now)()
     }
 
-    fn zone(&self, at: i64) -> i64 {
-        (self.outside.zone)(at)
+    fn zone(&self) -> Zone {
+        self.outside.zone
     }
 
     fn token(&self) -> Option<String> {

@@ -714,8 +714,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "search-ratings",
         file: LADDER,
-        from: ".filter(|g| g.bench == bench && (1..=COUNT).contains(&g.seed) && g.pairing == PAIRING)",
-        to: ".filter(|g| g.bench == bench && (1..COUNT).contains(&g.seed) && g.pairing == PAIRING)",
+        from: "(1..=COUNT).contains(&g.seed) && match_table",
+        to: "(1..COUNT).contains(&g.seed) && match_table",
         what: "the last deal's games left out",
     },
 ];

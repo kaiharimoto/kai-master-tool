@@ -7,7 +7,7 @@ use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
-use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, solve};
+use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, LogPlace, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_kit::kit::Role;
 use neue_pages::builder::Form;
@@ -51,6 +51,8 @@ fn a_duel_is_set_up_with_two_decks_and_two_names() {
     assert!(t.window.says("New duel") && t.window.says("Shuffle and draw"));
     // Each seat's deck is chosen from the library's; the second dialog is the first.
     t.key("ctrl shift n");
+    assert!(!t.window.says("Across the table"), "a test hand first, and no one across from it");
+    t.click("duel:setup:who:1");
     t.click("duel:setup:mine");
     assert!(t.window.menu().iter().any(|row| row == "Made-up One"), "{:?}", t.window.menu());
     t.choose("Made-up One");
@@ -75,6 +77,7 @@ fn the_old_you_and_opponent_are_never_a_seat_s_names() {
         t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
         t.window.hands.app.update_settings(|s| s.duel.names = kept.map(String::from).into());
         t.click("duel:bar:new");
+        t.click("duel:setup:who:1");
         for seat in ["duel:setup:mine", "duel:setup:theirs"] {
             t.click(seat);
             t.choose("Made-up One");
@@ -94,6 +97,7 @@ fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
     let mut hands = Vec::new();
     for deal in 0..4 {
         t.click("duel:bar:new");
+        t.click("duel:setup:who:1");
         for seat in ["duel:setup:mine", "duel:setup:theirs"] {
             t.click(seat);
             t.choose("Made-up One");
@@ -112,6 +116,168 @@ fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
         t.window.hands.lay_out();
         assert_eq!(drawn, places(&t), "deal {deal}: it was not where it lies");
     }
+}
+
+/// Another hand, and another: `docs/usability/test-hand.md`.
+#[test]
+fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    assert!(!t.window.says("Previous hand"), "nothing to go back to yet");
+    let mut left = Vec::new();
+    for i in 0..4 {
+        if i > 0 {
+            t.pass(50);
+            t.click("duel:bar:hand");
+        }
+        t.played("draw");
+        left.push((t.hand(0), t.log()));
+        assert_eq!((left[i].0.len(), t.state().solo), (6, true));
+    }
+    let why = |t: &Table, name: &str| t.window.why_not(name);
+    assert_eq!(why(&t, "duel:bar:hand:after").as_deref(), Some("This is the last hand drawn"));
+    let place = t.window.at("duel:bar:hand:before");
+    for i in [2, 1, 0] {
+        t.click("duel:bar:hand:before");
+        assert!(t.window.says(&format!("Hand {} of 4", i + 1)));
+        assert_eq!(t.window.at("duel:bar:hand:before"), place, "pressed twice in one place, it does one thing");
+        assert_eq!((t.hand(0), t.log()), left[i]);
+    }
+    assert_eq!(why(&t, "duel:bar:hand:before").as_deref(), Some("This is the first hand"));
+    t.click("duel:bar:hand:after");
+    assert_eq!((t.hand(0), t.log()), left[1]);
+    // A new one from the middle loses none of the others.
+    t.click("duel:bar:hand");
+    for i in [3, 2, 1, 0] {
+        t.click("duel:bar:hand:before");
+        assert_eq!((t.hand(0), t.log()), left[i]);
+    }
+    // Another duel is another matter.
+    t.click("duel:bar:new");
+    t.click("duel:setup:deal");
+    assert!(!t.window.says("Previous hand") && !t.window.says("Next hand"));
+}
+
+/// However often a hand is gone back to, it is one replay, as it was left last; and each that was played is one (B1705).
+#[test]
+fn a_test_hand_is_one_replay_however_often_it_is_gone_back_to() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let steps = |t: &mut Table| {
+        t.duels(|d, _| d.load_replays());
+        let mut all: Vec<usize> = t.duel().library.replays.iter().map(|r| r.entries).collect();
+        all.sort_unstable();
+        all
+    };
+    t.click("duel:test");
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand");
+    assert_eq!(steps(&mut t), [1]);
+    for played in 2..5 {
+        t.pass(50);
+        t.click("duel:bar:hand:before");
+        t.played("lp -100");
+        t.pass(50);
+        t.click("duel:bar:hand:after");
+        assert_eq!(steps(&mut t), [played], "the hand as it was left last, and the one not played is none");
+    }
+    // The second hand, played and turned away from, is kept though another duel lets go of it.
+    t.played("lp -100");
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand:before");
+    assert_eq!(steps(&mut t), [2, 4]);
+    // What the person has made theirs is not written over: the hand is another replay beside it.
+    let first = t.duel().library.replays.iter().find(|r| r.entries == 4).expect("the first hand").id.clone();
+    t.duels(|d, _| {
+        assert!(d.open_replay(&first, None));
+        d.annotate("Here it was lost");
+        d.close_replay();
+    });
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand:after");
+    assert_eq!(steps(&mut t), [2, 5, 5]);
+    t.duels(|d, _| assert!(d.open_replay(&first, None)));
+    let kept = format!("{:?}", t.duel().replay.as_ref().expect("a replay").record.entries);
+    assert!(kept.contains("Here it was lost"), "{kept}");
+}
+
+#[test]
+fn a_new_hand_is_dealt_from_the_deck_as_the_builder_has_it_now() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    t.window.hands.app.builder.deck.main.truncate(12);
+    t.click("duel:bar:hand");
+    assert_eq!(t.pile(0, PileKind::Deck).len(), 7);
+}
+
+#[test]
+fn two_at_the_table_have_no_new_hand() {
+    let mut t = Table::desk();
+    assert!(!t.window.says("New hand"));
+    t.duels(|d, _| assert!(!d.state().expect("a duel").solo));
+}
+
+#[test]
+fn a_phone_has_the_other_hands_on_the_page_and_new_duel_under_table() {
+    for (tall, size) in [(true, (1080, 2400)), (false, (2400, 1080))] {
+        let mut t = Table::bare(Form::Phone { tall }, size, 2.625);
+        t.click("duel:test");
+        let first = t.hand(0);
+        t.pass(50);
+        t.click("duel:bar:hand");
+        assert!(!t.window.has("duel:bar:new"));
+        t.click("duel:bar:table");
+        assert!(t.window.menu().iter().any(|row| row.starts_with("New duel")), "{:?}", t.window.menu());
+        t.key("escape");
+        let line = |name: &str| t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+        assert!((line("duel:bar:hand")[1] - line("duel:bar:log")[1]).abs() < 40.0, "the bar is one line");
+        assert!(t.window.why_not("duel:bar:hand:after").is_some());
+        if tall {
+            assert!(t.window.says("Hand 2 of 2"));
+        } else {
+            let (new, before, after) =
+                (line("duel:bar:hand"), line("duel:bar:hand:before"), line("duel:bar:hand:after"));
+            assert!((new[1] - before[1]).abs() < 2.0 && new[2] <= before[0] && after[2] <= size.0 as f32);
+        }
+        t.tap("duel:bar:hand:before");
+        assert_eq!(t.hand(0), first, "upright: {tall}");
+    }
+}
+
+#[test]
+fn a_new_duel_is_a_test_hand_of_the_builders_deck_until_something_else_is_asked() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
+    // The deck last played is not the one being worked on.
+    t.window.hands.app.update_settings(|s| s.duel.deck_id = Some("a".into()));
+    t.click("duel:bar:new");
+    assert!(t.window.says("Your deck, shuffled, and five cards drawn. No one is across the table."));
+    t.click("duel:setup:deal");
+    assert!(t.state().solo);
+    let main = t.window.hands.app.builder.deck.main.len();
+    assert_eq!((t.hand(0).len(), t.pile(0, PileKind::Deck).len()), (5, main - 5));
+}
+
+#[test]
+fn both_sides_are_remembered_and_a_friend_is_on_another_device() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.keep("b", "Made-up Two", &[10, 11, 12, 13, 14, 15, 16, 17, 18, 19], None);
+    t.click("duel:bar:new");
+    t.click("duel:setup:who:1");
+    t.click("duel:setup:theirs");
+    t.choose("Made-up Two");
+    // Looked at a test hand and came back: the deck across the table is the one chosen.
+    t.click("duel:setup:who:0");
+    t.click("duel:setup:who:1");
+    assert!(t.window.says("Made-up Two\u{2026}"));
+    t.click("duel:setup:deal");
+    t.click("duel:bar:new");
+    assert!(t.window.says("Across the table") && t.window.says("Made-up Two\u{2026}"));
+    t.click("duel:setup:who:3");
+    assert!(t.window.says("Open a table here") && t.window.says("Join their table"));
+    assert!(!t.window.says("Shuffle and draw"));
 }
 
 #[test]
@@ -797,7 +963,8 @@ fn a_card_read_on_a_phone_lying_down_begins_with_its_name() {
     assert_eq!(t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls").0, 0);
 }
 
-/// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033).
+/// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033). Its figures, which the table has no
+/// room for there, stand over it.
 #[test]
 fn a_long_card_is_read_to_its_end_in_a_phones_drawer() {
     let mut t = Table::phone();
@@ -806,9 +973,12 @@ fn a_long_card_is_read_to_its_end_in_a_phones_drawer() {
     let mut cards = t.window.hands.app.builder.cards.cards().to_vec();
     let card = cards.iter_mut().find(|c| c.id.0 == code).expect("in the pool");
     card.description = "One more sentence of a long card. ".repeat(40) + "The end.";
+    (card.atk, card.def, card.level, card.link_value) = (Some(1_000), Some(1_900), Some(4), None);
+    card.frame_type = "effect".into();
     t.window.hands.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
     t.tap_at(t.card(uid));
     t.tap("duel:verb:read");
+    assert!(t.window.says("Level 4 \u{b7} ATK 1000 / DEF 1900"), "{:?}", t.window.said());
     let (at, most) = t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls");
     assert!(at == 0 && most > 0);
     let r = t.window.hands.rect("scroll:duel:card");
@@ -898,6 +1068,48 @@ fn a_table_for_two_on_a_phone_lying_down_has_the_height_of_the_page() {
         assert!(!t.window.menu().is_empty());
         // One player's table has them in a row of its own, as it was.
         t.key("escape");
+    }
+}
+
+/// Enter with nothing in focus, and Ctrl Enter, write to the others wherever the log is (B1736): behind its tab, in its drawer, or put away with
+/// the card. Escape brings back what stood there, and what was said stays to be read.
+#[test]
+fn the_keys_write_in_a_log_that_is_out_of_sight() {
+    let forms = [
+        (Form::Desk, (1024, 700), 1.0, LogPlace::Tab),
+        (Form::Phone { tall: false }, (2100, 1024), 2.625, LogPlace::Tab),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625, LogPlace::Drawer),
+        (Form::Desk, (1920, 1080), 1.0, LogPlace::Drawer),
+    ];
+    for (form, size, density, place) in forms {
+        let mut t = Table::new(form, size, density);
+        t.window.hands.app.update_settings(|s| {
+            s.ai.enabled = false;
+            s.duel.log_shown = size.0 != 1920;
+        });
+        t.window.settled();
+        let writes = |t: &Table| t.window.hands.shell.field(&t.window.hands.app).map(str::to_string);
+        let out = |t: &Table| !t.window.has("duel:say");
+        for ctrl in [false, true] {
+            assert!(out(&t) && writes(&t).is_none(), "{size:?} {:?}", t.window.said());
+            t.window.hands.dispatch(Input::Key("enter", ctrl, false, false));
+            t.window.settled();
+            assert_eq!(t.duel().layout.borrow().as_ref().map(|l| l.log_place()), Some(place), "{size:?}");
+            assert_eq!(writes(&t).as_deref(), Some(""), "{size:?} {ctrl}");
+            assert!(t.window.has("duel:say"), "{size:?} {ctrl}");
+            t.key("escape");
+            t.window.settled();
+        }
+        assert!(out(&t) && writes(&t).is_none(), "{size:?}");
+        t.key("enter");
+        t.window.typed("Good game");
+        t.key("enter");
+        t.window.settled();
+        assert_eq!(writes(&t).as_deref(), Some(""), "{size:?}: more can be said");
+        assert!(t.window.mentions("Good game"), "{size:?} {:?}", t.window.said());
+        t.key("escape");
+        t.window.settled();
+        assert!(out(&t) && writes(&t).is_none(), "{size:?}");
     }
 }
 
@@ -1285,7 +1497,7 @@ fn a_tap_beside_the_life_points_moves_no_card_as_the_page_comes_down() {
         settle(&mut t);
         let (log, stood) =
             (t.duel().game.as_ref().expect("a duel").played().len(), t.window.hands.page.targets("duel:card:"));
-        t.duels(|d, _| d.lp_pad = Some(0));
+        t.click("duel:score:0");
         settle(&mut t);
         t.window.hands.app.ime = keyboard;
         settle(&mut t);
@@ -1372,4 +1584,39 @@ fn a_phone_lying_down_gives_its_height_to_the_cards() {
     let l = layout.as_ref().expect("a table");
     let hand = l.get(DuelSpot::Hand(0)).expect("a hand");
     assert!(l.hand_card >= 48.0 && hand.bottom() <= l.height + 0.01, "{} wide, to {}", l.hand_card, hand.bottom());
+}
+
+/// A press let go over the life points' pad reads out no card that lies under it.
+#[test]
+fn a_press_let_go_over_the_pad_reads_nothing_under_it() {
+    let mut t = Table::desk();
+    t.click("duel:score:0");
+    t.window.settled();
+    let presses = t.window.hands.page.presses();
+    let [left, top, right, foot] =
+        presses.iter().find(|(p, _)| p.name == "duel:lp:close").map(|(_, at)| *at).expect("the pad");
+    let from = (f32::midpoint(left, right), f32::midpoint(top, foot));
+    let pads: Vec<_> = presses.iter().filter(|(p, _)| p.holds()).map(|(_, at)| *at).collect();
+    let pad = pads
+        .into_iter()
+        .rfind(|at| at[0] <= from.0 && from.0 <= at[2] && at[1] <= from.1 && from.1 <= at[3])
+        .expect("its box");
+    let mut met = 0;
+    for i in 0..600 {
+        let to = (
+            pad[0] + 2.0 + (i % 30) as f32 * (pad[2] - pad[0] - 4.0) / 29.0,
+            pad[1] + 2.0 + (i / 30) as f32 * (pad[3] - pad[1] - 4.0) / 19.0,
+        );
+        if !t.window.hands.page.pressed(to.0, to.1).is_some_and(|(p, _)| p.holds()) {
+            continue;
+        }
+        met += 1;
+        t.window.hands.dispatch(Input::Moved(from.0, from.1));
+        t.window.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+        t.window.hands.dispatch(Input::Moved(to.0, to.1));
+        t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        let said = t.window.hands.app.desk.caption.as_ref().map(|c| c.words.clone());
+        assert_eq!(said, None, "at {to:?}");
+    }
+    assert!(met > 20, "{met}");
 }

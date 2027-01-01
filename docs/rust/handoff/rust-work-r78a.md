@@ -75,3 +75,66 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
    closed, by the lead's word.
 6. **Held by** `prep.rs`, `phone_room.rs`, `neue-host/tests/{killed,companion}.rs`. Whose yes: hunt/pages, for 38db567d80 and
    4c76970d8e (31 December, 06:44 UTC). The tests it asked for, and a desk that says the end once it is looked at, are the commit after. No real phone was tried.
+
+## Every page on every Android, and what it cut (31 December, the evening)
+
+1. **The walk:** `versions.py` looks at all eleven pages, upright and lying, at 100 and 200 %. Run 53005370780 (6def8816b2): six of eight green, Android 8 but for
+   the Kotlin app's network, and Android 16's tablet at a fault of the app, B1581. Both mended at df28ea43d8, not walked yet. 10, 12 and 14 would show nothing new.
+2. **B1581, for kai's week:** with the caret in a field and no soft keyboard, a page sprang back to it as it was read on. `r78a/B1581.patch`, for the line's
+   a44bde71bb; in the joined tree 53477ad18d. hunt/pages has it to read; the lead lands it.
+3. **Built, a commit a thing:** B1539 and B1542 (a replay and a watched match beside their table), B1540 (Ai's conversation lying down), B1541 (*Only* and *Up*),
+   B1543 (figures and presses side by side), B1544 (Prep's lines), B1545 (the World's tables), B1567 (a tablet at 200 %). Rows in `BUGS.md`.
+4. **None of the eight in kai's week**, by the lead's word. What kai would see anew: `r78a/lying-down.png` and `upright.png`. The kept pictures: d5421f02e2, alone.
+5. **Held by** `neue-pages/tests/phone_words.rs`, `lying_room.rs` and `follows.rs`; `Placed::cut_words` of the kit says which words end before they are said.
+6. **Checked:** clippy, neue-kit, neue-host and neue-pages whole, stale and rest_law. **Whose yes:** hunt/pages, for B1581 (31 December, 18:57 UTC); and for the rest by reading (19:25 UTC); its two small notes are answered by 66297acb25, which it has not read. The pictures are kai's.
+7. **The walk on the line** (run 53053445703, 37cb325914): both tablets green; the six phones fell in the walk alone, at Settings in the index lying down, which scrolls there. Mended at 13a4517ff2. B1581, GIF, HEIC and AVIF went through on all it asks them of.
+8. **B1589, for kai's week** (`r78a/B1589.patch`, on c0780e5e75): what a phone saves and Skia does not read is made a PNG or a JPEG by Android's own decoder where
+   a picture is pasted, dropped or chosen. r67b-apps says yes and compiled it against SDK 36 (19:49 UTC); no emulator yet. Its walk step is 08453dd558, which goes
+   on after 4be3440ee8, 6def8816b2 and df28ea43d8 and wants B1589 in the APK.
+9. **Left of it, for after the week:** try an upright HEIC on an emulator, for BitmapFactory may leave it on its side, as in today's app, and the JPEG made of it says
+   no more how it was held (`ExifInterface` from Android 9 on; the turning is in `MainActivity.kt`, `upright`). `PictureRead.of` lets a RuntimeException of the decoder's
+   through, which would close the app: it may answer the picture as it came. And B1592.
+
+## On the joined tree (1 January 2027)
+
+1. **Laid:** 5452d1e134 stands on 8a6c809e28; the series is `8a6c809e28..e4093c7b52`, without a clash. B1581 was in already. The seven kept pictures (d5421f02e2)
+   are r710a-sync's to make: `ai_shots`, `duel_shots` and `world_shots` wait for them. Reviewer A has the laying to read.
+2. **An upright photograph and B1592** (d102713ab7): on Android 9 and later `PictureRead` reads by `ImageDecoder`, which turns a picture as its file says. The one door
+   for pictures, `faces::pixels`, asks the system for a HEIC or an AVIF (`read_by_the_system`, `platform::picture`, `PictureRead.kept`), so a talk's old `.heic` is
+   drawn; its file stays as it is. A decoder that fails inside no longer closes the app. Seen on Android 16, a phone and a tablet (run
+   53109877627): upright, and the talk's picture read. Android 9 reads both, its turning not shown yet: see 3. A desk reads neither kind, as in Kotlin's app.
+3. **The walk** (c987eedd1d): run 53099309268 (Android 9 and 16, a phone) fell once on each at twice the letters lying down: the builder's name had scrolled out of the
+   index above and the walk looked below alone. Mended, and tried on the stand-in at two heights where the index scrolls. Everything after that step went through, so
+   every page lying down at 200 % is the one thing not seen. Two new things are asked: the size a picture was read at, one of them upright, and a talk's kept HEIC.
+4. **What is left of LATER 76**, for kai: [three questions with pictures](r78a/EVENT-DAY.md): where a phone opens on the event's day, the opponent kept, a bye. Not built.
+5. **Run 53109877627:** every page lying down at 200 % on all three. Android 9 alone had two falls, the walk's: its decoder gives a HEIC with its padding (64 by 64 for 64 by 48), so the two
+   are of whole tiles now. Not run since.
+6. **B1665** (d847bde970): who the round is against is in `prep/next-round.json`. Its event counts as over from the second day after its date, for events of two days.
+7. `crash_again`'s test that fell now and then (6666ad1a64): two entries of one millisecond; seen by printing them.
+8. **B1674:** what a phone loses when it ends the app, and what became of it: [the table](r78a/KILLED.md).
+
+## One whole event day, on a phone (1 January 2027)
+
+`neue-host/tests/event_day.rs` is a day at an event through the real host: rounds and a cut, by a finger on what is named, the app ended between any two
+taps, put away, turned, its zone changed, midnight passed, rounds mended, taken out and put back. After each step the kept rounds, who is next, the
+day's record and rows, the ledger and what `prep_state` tells Ai are asked and have to agree. `NEUE_DAYS` and `NEUE_DAYS_FROM` ask for more days; one
+that fails is made as short as it still fails. 300 agree. `sync/tests/evening.rs` is that evening's sync with the desk, 60 days.
+
+- **B1734** (1.90.3 and 1.3.9 too, by reading): a deck of the field typed with a keyboard's space after it, or without its capitals, was kept as a name.
+- **B1735** (the second tree alone): the app ended while a round was being mended came back with that round's opponent as the next one's.
+- Three planted faults fall: an exact name, the mended round kept as the next, Prep's document the newer's whole.
+- **Not asked here:** no network and the battery saver (this page reaches no network), a real call over the app, one round chosen on two devices.
+- **The walks:** a word is pressed where it stands on the screen, and a process begun anew is waited for until Android gives its window presses.
+
+### A deck of one web at an event on another field (B1772, B1774, B1775)
+
+- **Whoever comes from Prep brings the event's field along** (`Webs::side_at_event`, `Asked::web`, `sided_in`): the Siding page, its coverage, *Choose
+  for the field* and its guide go by it, and Prep's own list of what is not planned (`event_coverage`, `in_use_at_event`).
+- **A plan is never opened against another than was asked for** (`Webs::meets`). A saved deck the field does not hold is sided against and that is said; a
+  name that is no deck here, or a deck that is gone, stands on the coverage and is said. It was the first matchup of the page, whoever that was.
+  Three new lines a person reads: "… is not in …. It is sided here on its own.", "No deck here is called …. Add it as a new opponent, or choose who it
+  is." and "That deck is not in the library any more."
+- **B1774:** with no game logged `expected_winrate` says the page's own line, too early to say.
+- **Kept answers to write:** `siding_asked`, eight scripts: each asked for a deck outside the web and was given the first one. Everything else agrees.
+- Every third event day is of this kind, and a round's *Siding plan* is a step of them.
+- **The next round's deck** is asked of the library where the page has not read it yet (`killed.rs`; Windows in run 53125478574).

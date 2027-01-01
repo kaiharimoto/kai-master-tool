@@ -340,7 +340,7 @@ fn its_menu_shows_its_code_goes_back_starts_fresh_and_deletes_after_asking() {
         w.menu(),
         [
             "Show code | In the Editor; a save is a new version",
-            "Start fresh | The state kept aside as state.prev.json",
+            "Start fresh | What it held is kept in state.prev.json",
             "Delete\u{2026}"
         ]
     );

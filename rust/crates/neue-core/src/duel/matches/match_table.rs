@@ -142,6 +142,11 @@ pub const OVER: &str = "The duel is over: there is nothing left to play.";
 /// so that its versions are dealt the same games. 3: B1069 and the mends of the referee and the players that came with it.
 pub const PAIRING: i32 = 3;
 
+/// Whether what names `pairing` was played as games are now: the one rule by which a kept game counts and a kept pass holds good.
+pub(crate) fn played_as_now(pairing: i32) -> bool {
+    pairing == PAIRING
+}
+
 /// `seatName(i)`.
 #[must_use]
 pub fn place_name(i: usize) -> String {
@@ -331,6 +336,16 @@ impl MatchTable {
     fn put(&mut self, game: DuelGame) {
         self.game = game;
         (self.on_move)(&self.game);
+    }
+
+    /// The cue's moves counted from none: those made until now.
+    pub(super) fn counts_anew(&mut self) -> i32 {
+        std::mem::take(&mut self.cue.moves)
+    }
+
+    /// Those made before counted in again.
+    pub(super) fn counts_on_from(&mut self, moves: i32) {
+        self.cue.moves = self.cue.moves.saturating_add(moves);
     }
 
     /// What each seat is asked about by a move of this cue: nothing while it resolves its own link.

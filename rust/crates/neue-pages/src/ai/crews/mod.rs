@@ -144,6 +144,10 @@ pub trait Engine: Send + Sync {
     fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
         Vec::new()
     }
+    /// Every conversation's writes that the app kept by itself, for it proved them.
+    fn proved(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        Vec::new()
+    }
     /// Whether this desk knows all that `conversation` read: where it does not, nothing of it goes in by itself.
     fn knows(&self, _conversation: &str) -> bool {
         false
@@ -165,6 +169,10 @@ pub trait Engine: Send + Sync {
     /// The entries of `resource` that were written after reading outside the app and taken back by the person; none where a review does not read.
     fn taken_back(&self, _resource: &str) -> Option<Vec<String>> {
         None
+    }
+    /// Whether the write `n` can be taken back only once a later one to the same place was decided.
+    fn waits_for_later(&self, _conversation: &str, _n: i32) -> bool {
+        false
     }
     /// What its agents wrote; none where the record is there and does not read.
     fn review(&self, _conversation: &str) -> Option<Vec<CrewWrite>> {
