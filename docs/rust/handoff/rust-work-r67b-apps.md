@@ -61,7 +61,32 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
   - **What could be wrong**: a server that puts a new picture up under an old date would answer 304. The press sees through that; the weekly look does not.
   - **Kai sees it before it joins**: `r67b-b1580-picture-again.png`. On a phone the button is far down the card opened large.
 - Reviewer B's yes to B1537 and B1560 (31 December, 18:43). Their two small ones are done in `013ea0a861`.
-- **Next.** hunt/pages' word on B1580, reviewer B's on B1103, the backup tests and `013ea0a861`. Then rest.
+- **B1580 has hunt/pages' yes** (31 December, 19:38), `50fdf75279` and `1064725c9d` with it. Kai's word on the button is out.
+- **B1587** (`57dcf9a7c8`), reviewer C reads: Explorer is always handed a path in quotation marks (`handed`, neue-app/src/system.rs). Its test
+  runs on Windows alone and has not run yet; here the lines were compiled for Windows by themselves.
+- **B1630** (`4683a861fe`), reviewer C's yes: a ping's answer has ten seconds as every other write there, and not what the reader has left. One
+  never taken ends the line; on the phone it was taken for a quiet one, and the line went on with a frame cut in its middle.
+- **Both ends saying much at once** (`09e50c59e0`), reviewer C's yes: held by a test and said at `Line::say`, and nothing changed. A phone's
+  longest letter (24,000 bytes) is taken though the desk reads nothing: with 8 KB asked for at each end, and not with 4 KB.
+- **Four old rows** (the lead, 31 December, for after the switch):
+  - **B1344** (`5251086370`): what the disk still refuses of a world's apps is kept as another world is opened, and tried again until it is
+    taken; the app opened again meanwhile goes on from it. What was pressed and not yet answered as the world was left is still lost.
+  - **B1333: built already** (`322a90164f`, LATER 62): Ai's undo stops before a step that is not its own, says whose it is, and takes it only
+    with `all: true`. Held by `tools_crews.rs`. The row can say so.
+  - **B1556** (`65428acaf2`): the lists Kotlin's `ScrollbarFor` stands beside, by name (`shell/gutter.rs`), and the pool; no other. A drag
+    begins anywhere in the 8 dp. Kotlin's thumb is unseen, and a press beside it goes a page: here a press alone moves nothing.
+    Left: the drawer *Legality*, whose list has no name of its own.
+  - **B887** (`e3755ae36d`, and `5dd1388ea4`, which is what stands): tilted, the card grows as far as it takes for its art to cover the
+    window, by the matrices it is drawn with. Level it stands as Kotlin's, and the kept pictures are as they were. The strip was up to
+    40 pixels on an upright phone of 1080 by 2400, and under two on a desk's window.
+- **B1580**, `a274e87793`: `builder_words` failed from its first commit on, for the button's three words were not named there.
+- **`settings_shots`' shot `licences`** (`c33249cc5f`, by the lead's word): that one card is set aside in `Shot::aside`, and its every word held in
+  `settings.rs`. It goes once the studio's pictures are Rust's own. All of neue-pages passes, on Linux. After a change of a word or a row on a
+  page, all of neue-pages is run before it is called done.
+- Reviewer C's yes to B1344, B887 and `a274e87793`, and to B1556 with their own mend of the wheel over the pool's edge (`aaef570c33`). They read the shot
+  of *Licences* yet.
+- **Next.** Nothing is in hand. hunt/platform's B1604 (`69cd3053e3`) is read, with a yes; it has not run on Windows. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
+  `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
 
 # Before the joined tree
 
