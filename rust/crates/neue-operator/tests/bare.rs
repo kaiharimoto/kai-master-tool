@@ -259,7 +259,7 @@ fn nobodys_words_stand_in_an_answer_as_the_apps() {
 fn each(row: &str) -> Vec<String> {
     let one = |turn: usize| {
         let (mut of, mut n, mut hit) = (json::parse(row).expect("a record"), turn / 2, false);
-        planted(&mut of, turn % 2 == 0, &mut n, &mut hit);
+        planted(&mut of, turn.is_multiple_of(2), &mut n, &mut hit);
         hit.then(|| json::to_text(&of))
     };
     (0..).map_while(one).collect()
