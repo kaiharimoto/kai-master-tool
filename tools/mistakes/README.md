@@ -12,7 +12,7 @@ python3 tools/mistakes/run.py build --base origin/claude/lucid-franklin-yc4auk a
 ```
 
 ```bash
-python3 tools/mistakes/run.py try --lanes course-replays,course-study
+python3 tools/mistakes/run.py try
 ```
 
 ```bash
@@ -22,7 +22,8 @@ python3 tools/mistakes/run.py show ai/course
 - **`build`** takes the lines of `neue-core` that changed since the commit, or only those under the paths named. It copies
   the workspace, writes the mistakes into the copy and builds it, leaving out the ones that do not compile. The first build
   takes ten to twenty minutes and about 3 GB under `rust/target/mistakes` (`MISTAKES_DIR` puts it elsewhere).
-- **`try`** answers the lanes' committed cases with each mistake switched on, in a process of its own. The first case that
+- **`try`** asks the lanes that the files' own heads name ("Parity lane: `course-study`") and says which, and which files name
+  none; `--lanes a,b` asks others. It answers the lanes' committed cases with each mistake switched on, in a process of its own. The first case that
   comes out otherwise ends that mistake. A mistake no case reaches is said to be *never reached*.
 - **`more`** tries those that got through on random inputs, up to 2,000 cases each:
   `run.py more --lanes … --fixtures <folder>`, the folder written as [below](#random-inputs).
@@ -45,6 +46,19 @@ python3 tools/mistakes/pages.py try --of 150 --seed 3
 
 The build takes about eight minutes, and 150 mistakes about thirteen on four cores. `MISTAKES_CRATE=neue-ai` before either
 does it to another crate, against that crate's own tests, in `rust/target/mistakes-ai`.
+
+**What neither the lanes nor neue-core's own tests notice**, where a file has both: build it for each, and ask the tests only for
+what the lanes let through.
+
+```bash
+python3 tools/mistakes/run.py build --base 4b825dc642cb6eb9a060e54bf8d69288fbee4904 ai/evidence && python3 tools/mistakes/run.py try
+```
+
+```bash
+export MISTAKES_CRATE=neue-core; python3 tools/mistakes/pages.py build ai/evidence && python3 tools/mistakes/pages.py try --left
+```
+
+The base there is git's empty tree, so every line counts and not only the changed ones.
 
 ## Random inputs
 
