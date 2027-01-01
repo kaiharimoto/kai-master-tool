@@ -108,7 +108,7 @@ fn an_answer_that_another_model_took_over_costs_what_both_used() {
         assert!(near(used.cost_usd, answered + (535.0 * 4.0 + 100.0 * 20.0) / 1e6), "{used:?}");
         assert_eq!((used.input, used.output, used.window()), (947, 364, 412));
         // Later turns may go to it at once: nobody declined, and it is still the dearer one.
-        let used = claudes("claude-opus-5-6", advised, &usage(&[took.clone()]));
+        let used = claudes("claude-opus-5-6", advised, &usage(std::slice::from_ref(&took)));
         assert!(near(used.cost_usd, answered), "{used:?}");
         // One model in several steps is counted in the message itself.
         let steps = [attempt("message", "claude-opus-5-6", 200, 200), attempt("message", "claude-opus-5-6", 212, 64)];
@@ -125,7 +125,9 @@ fn an_answer_that_another_model_took_over_costs_what_both_used() {
 fn traced(provider: &str, base: Option<&str>, model: &str, rounds: &[Usage]) -> RunTrace {
     let mut tracer = RunTracer::new("r", "s", "chat", provider, model, 0).at(base);
     let whole = rounds.iter().fold(Usage::default(), |sum, used| sum.plus(used));
-    rounds.iter().for_each(|used| tracer.round(used));
+    for used in rounds {
+        tracer.round(used);
+    }
     tracer.done(&whole, false);
     tracer.finish(1, false)
 }
