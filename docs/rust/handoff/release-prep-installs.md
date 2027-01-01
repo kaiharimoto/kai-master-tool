@@ -195,9 +195,17 @@ ports of `store-rows`. What came after is being checked whole.
 7. **1.3.9 and the joined tree, there and back**: tried here on made-up data, every store the old app has: written by 1.3.9, changed by the joined tree, read back whole by 1.3.9.
 8. **Reviewer C has read all of it: yes.** For the switched joined tree (`7a9864973a`): [one patch of three commits](release-prep-installs/first-copy-on-the-switched-tree.patch), `git am`. The copy's lock, two tests
    more, and **four tests of the copy that `26fc2baa45` dropped as the pieces were joined**. `neue-store` and `neue-profile` are green there. Then `rust-soak.yml` with `first_start`.
-   **What the first run says (53011554685, one machine of each)**, to the last file copied, beside the old copy's four runs: Windows' system disk 96 s for 20,000 files (38 to 56), 43 for 6,000 (16 to 44), 11 for 1,000 (5 to 11); its second disk 3.2 s for
-   6,000 (4.2 to 6.5); **the Mac is quicker at every size**, 8.2 s for 20,000 (12.5 to 20.7) and 1.3 for 6,000 (2.5 to 4.5). Machines of one name differ by three times, so it proves nothing yet: `first-start.sh` now times 1, 2, 4 and 8 files at once in turn on one machine (`rust-soak.yml` with `first_start` on
-   this branch, the lead starts it). **No release has the quicker copy until that says it is quicker on Windows.**
+   **Measured side by side (run 53099254766, 1 January, one machine of each, 1, 2, 4 and 8 at once in turn and back), all of the first start:**
+
+   | | Files | One at a time, s | Two | Four | Eight |
+   | --- | --- | --- | --- | --- | --- |
+   | Windows, the system's disk | 6,000 | 23.2, 20.6 | 31.1, 30.4 | 39.4, 38.7 | 36.3, 35.1 |
+   | | 20,000 | 60.1, 58.4 | | | 88.7, 88.4 |
+   | Windows, another disk | 6,000 | 12.8, 15.5 | 19.7, 19.5 | 25.0, 25.4 | 24.9, 26.4 |
+   | The Mac | 6,000 | 3.5, 3.3 | 1.6, 2.0 | 1.7, 1.5 | 1.6, 1.7 |
+   | | 20,000 | 11.0, 11.3 | | | 8.7, 6.6 |
+
+   **So Windows copies one at a time again, and the others eight** (`COPIED_AT_ONCE`). No release had eight. 1.90.3 copies one at a time everywhere and needs nothing. The joined tree has eight still, until this line is laid there.
 9. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download; `rust-release.yml`'s Start jobs, which begin though `version` refused.
 10. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
 
@@ -378,7 +386,7 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
 | 80 requests a second, whatever they are | 1,000 | 36.6 | 20.7 (before the order of inodes) |
 | | 6,000 | 135.8 | 120.6 |
 
-- Eight short files are copied at once; one of 1 MB or more is copied alone, so that a drive that turns does not go back and forth between two long ones. Two files are compared 64 KB at a time, where both were read
+- Eight short files are copied at once (on Windows one: 1 January, above); one of 1 MB or more is copied alone, so that a drive that turns does not go back and forth between two long ones. Two files are compared 64 KB at a time, where both were read
   whole into the memory: eight at once hold 1 MB, whatever the files are.
 - On Linux and the Mac the files are read in the order of their inodes. The made-up files lay so on a new disk, so a folder used for years gains less from this than the table says.
 - **A drive that answers one request after another, however near they lie, gains the wait alone** (136 to 121 s): a file is a read, and nothing short of keeping all files in one changes that. 6,000 files there are over an update's
