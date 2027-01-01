@@ -2778,6 +2778,13 @@ fn a_campaign_worked_by_claude_says_so_and_its_words_are_nobody_elses() {
     let of = campaign_seat::decisions(&campaign_seat::Stands { campaign: &c, log: &log, source: "log.jsonl" });
     let claude: Vec<&str> = of.iter().filter(|d| d.who == DecidedWho::Claude).map(|d| d.outcome.as_str()).collect();
     assert_eq!(claude, ["wrong", "deeper", "paused", "goes on", "ended"], "{of:?}");
+    // The app's log may be sent to somebody, and why Claude did it is Claude's own words, which may name a deck.
+    let events = held(&bed.room.desk.events).clone();
+    for how in ["paused", "stopped"] {
+        let line = format!("heavy-swarm campaign {} {how}: by Claude at the desk", c.id);
+        assert!(events.contains(&line), "{events:?}");
+    }
+    assert!(!events.iter().any(|e| e.contains("Enough for now") || e.contains("Done.")), "{events:?}");
 }
 
 /// What Claude at the desk was told of `c`, each by the campaign's own name for it.

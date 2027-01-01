@@ -10,6 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::Usage;
+use neue_core::ai::operator_words;
 use neue_core::ai::swarm::campaign::{self, Campaign, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_decisions::{self as decisions, AtLaunch};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, CampaignView, kinds};
@@ -163,11 +164,13 @@ impl Swarms {
             tails.insert(id.to_string(), (self.0.files.size(&path).unwrap_or(0), entry.n.wrapping_add(1)));
             entry
         };
-        // A campaign's pause or stop says why in the app's log too: its reason, never a word of the work.
+        // A campaign's pause or stop says why in the app's log too: its reason, never a word of the work. Claude's own words for it may hold
+        // one, and that log may be sent to somebody: they stand in the campaign's alone.
         if entry.kind == kinds::PAUSED || entry.kind == kinds::STOPPED {
             let how = if entry.kind == kinds::PAUSED { "paused" } else { "stopped" };
             let why = if kotlin::is_blank(&entry.why) { "by the person" } else { &entry.why };
-            self.0.app.event(&format!("heavy-swarm campaign {id} {how}: {why}"));
+            let logged = if operator_words::is_led(why) { "by Claude at the desk" } else { why };
+            self.0.app.event(&format!("heavy-swarm campaign {id} {how}: {logged}"));
             // Units that fail together each write that it paused: told once, as the person is. A pause of the person's own over
             // one of the app's is told too: it is the one nobody else goes on from.
             let own = kotlin::is_blank(&entry.why);
