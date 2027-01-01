@@ -42,6 +42,7 @@ to already is not here (`DECISIONS.md` has those).
 | 32 | The Lounge's window says who can come in, and turns on the local network there (B1721) | r712 `c13e8b1fd5` | Built; picture fixtures/ui/duel/lounge-open.png there |
 | 33 | Siding opened from an event goes by the event's field, and says where it cannot: "… is not in …. It is sided here on its own.", "No deck here is called …. Add it as a new opponent, or choose who it is.", "That deck is not in the library any more." (B1772, B1774, B1775) | r78a `dfd606fb4b` | Built, nothing to decide: a line in the release's notes, no place on the page |
 | 34 | r67b-apps | **A list, an event or a look changed on two devices says so**, on both: whose is newer and in use, and that yours is kept (B1751). Pictures `docs/rust/handoff/r67b-b1751-note-desk.png` and `-phone.png` on `rust-work/r67b-apps`; the words get one more (what yours had besides, by name) before they go out | not shown yet |
+| 35 | hunt/duel | In a duel against the app's own player it answers the person's attacks, Summons and phases, after one second that is always the same (their next move goes on at once), and asks them where its attack sets off an effect of theirs; one row in Table…, on. Form and four pictures: `docs/rust/handoff/hunt-duel/asked.md` on hunt/duel. Nothing of it is built. The lead's advice: yes, one second, on from the start | not shown yet; told on 1 January that the app lets its Traps lie |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
