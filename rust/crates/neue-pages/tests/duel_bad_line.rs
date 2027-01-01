@@ -451,7 +451,7 @@ impl Pair {
         guest.still();
         // The dialog stays, with the code in it, until the seat is taken.
         if !guest.window.has("duel:setup:join") {
-            for name in ["duel:bar:new", "duel:setup:where:2", "duel:setup:code"] {
+            for name in ["duel:bar:new", "duel:setup:who:3", "duel:setup:where:2", "duel:setup:code"] {
                 guest.click(name);
             }
             guest.window.hands.typed(&code);
@@ -676,7 +676,7 @@ fn played(record: &DuelRecord, n: u64) -> Result<String, String> {
         };
     });
     let mut two = vec![device(&record.header, 0, hosts), device(&record.header, 1, guests)];
-    for name in ["duel:bar:new", "duel:setup:where:1", "duel:setup:open"] {
+    for name in ["duel:bar:new", "duel:setup:who:3", "duel:setup:where:1", "duel:setup:open"] {
         two[0].click(name);
     }
     let code = two[0].duel().net.code.clone().expect("a code");
