@@ -558,3 +558,4 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     **The Lounge's page**, door to siding, at 1280 by 800 and on an upright phone: one thing. On a phone the box for a command ends "hold the microphone to speak", and the page has no microphone.
 60. `release-prep/installs` `614e43cb8` (a virus scanner that holds a fresh file on Windows): yes by reading. Asked for: a first wait of some milliseconds and not a hundred, for thousands of files; a file
     that is gone at the second try of its removal counted as removed; the copy read back asked again too.
+61. `hunt/duel` `d7643b2c5` on its laying (the operator's law passes `tests.rs` by): yes; every one of the nine is behind `cfg(test)`, looked up here. The series is `01989b124^2` now.
