@@ -1,0 +1,843 @@
+From 7b963292e419428687fcbb2c97f8d5855cd5ca42 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 20:02:32 +0000
+Subject: [PATCH] Read what stands after a file's tests in every law of the
+ sources (B1584)
+
+One helper, rust/shipped.rs, takes a test's own items out wherever they stand and leaves the rest. Each law that cut a file off at its
+first test read nothing after it. On the joined tree also owner_words and journal_law.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mTTQeAcP6kqnk8NKru
+---
+ rust/crates/neue-kit/tests/law.rs             |  13 +-
+ rust/crates/neue-lanes/tests/journal_law.rs   |   6 +-
+ rust/crates/neue-lanes/tests/log_law.rs       |   9 +-
+ rust/crates/neue-lanes/tests/none_law.rs      |   6 +-
+ rust/crates/neue-lanes/tests/owner_words.rs   |  11 +-
+ rust/crates/neue-lanes/tests/rest_law.rs      |  12 +-
+ .../neue-lanes/tests/settings_places.rs       |   6 +-
+ rust/crates/neue-lanes/tests/sources_own.rs   | 102 +++++++++++
+ rust/crates/neue-net/tests/law.rs             |  23 +--
+ rust/crates/neue-operator/tests/law.rs        |   5 +-
+ rust/crates/neue-pages/tests/ai_settings.rs   |  11 +-
+ rust/crates/neue-pages/tests/builder_words.rs |   5 +-
+ rust/crates/neue-pages/tests/hurt.rs          |   6 +-
+ rust/crates/neue-pages/tests/not_here_yet.rs  |   9 +-
+ rust/crates/neue-pages/tests/seams.rs         |   9 +-
+ .../neue-pages/tests/session_readers.rs       |   5 +-
+ rust/crates/neue-pages/tests/world_page.rs    |   5 +-
+ rust/shipped.rs                               | 164 ++++++++++++++++++
+ 18 files changed, 356 insertions(+), 51 deletions(-)
+ create mode 100644 rust/crates/neue-lanes/tests/sources_own.rs
+ create mode 100644 rust/shipped.rs
+
+diff --git a/rust/crates/neue-kit/tests/law.rs b/rust/crates/neue-kit/tests/law.rs
+index 5a1a038862..ca0dab26df 100644
+--- a/rust/crates/neue-kit/tests/law.rs
++++ b/rust/crates/neue-kit/tests/law.rs
+@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
+ use neue_kit::tokens::{Look, tokens};
+ use skia_safe::Color;
+ 
++#[path = "../../../shipped.rs"]
++mod sources_own;
++
+ /// What a law refuses, and the words that break it.
+ struct Law {
+     name: &'static str,
+@@ -61,7 +64,7 @@ const NAMED: &[(&str, &[&str])] = &[
+     ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
+     // A card's foil and its lean (`Holo.kt`, `PrismaticFoil.kt`, content): the border and the art frame shaded, the classic
+     // band's two hues, the ink round a stamped name: colour that is the card's own.
+-    ("../neue-pages/src/foil.rs", &["no boxes or lines", "no gradient"]),
++    ("../neue-pages/src/foil.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
+     // Ai's face (`AiAvatar.kt`, content on kai's word): the reference's own five colours, its net, its eyes and its marks.
+     ("../neue-pages/src/ai_face.rs", &["no boxes or lines", "no colour but the tokens"]),
+     // Chessy's pictures (`ChessyAssets`), read from the folder Kotlin keeps them in, and her marks (`ChessyInk.kt`): content
+@@ -214,10 +217,10 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+     }
+ }
+ 
+-/// A file's shipped code: everything before its tests, with comments taken out, so a law's word in a sentence about
++/// A file's shipped code: everything but its tests, with comments taken out, so a law's word in a sentence about
+ /// it does not count; and with lists emptied taken out, which a canvas never is without a colour.
+ fn shipped(text: &str) -> String {
+-    let code = text.split("#[cfg(test)]").next().unwrap_or_default();
++    let code = sources_own::own(text);
+     let code = code.lines().map(|line| line.split("//").next().unwrap_or_default()).collect::<Vec<_>>().join("\n");
+     code.replace(".clear()", "")
+ }
+@@ -357,6 +360,10 @@ fn a_law_is_noticed_where_it_is_broken() {
+     assert!(shipped("canvas.clear(paper); list.clear();").contains(".clear("));
+     assert!(!shipped("list.clear();").contains(".clear("));
+     assert!(!shipped("fn f() {}\n#[cfg(test)]\nmod tests { fn t() { draw_rect(); } }").contains("draw_rect("));
++    assert!(
++        shipped("#[cfg(test)]\nmod tests;\nfn f() { draw_rect(); }").contains("draw_rect("),
++        "what stands after them"
++    );
+ }
+ 
+ #[test]
+diff --git a/rust/crates/neue-lanes/tests/journal_law.rs b/rust/crates/neue-lanes/tests/journal_law.rs
+index ba6885112f..e21b20a4d0 100644
+--- a/rust/crates/neue-lanes/tests/journal_law.rs
++++ b/rust/crates/neue-lanes/tests/journal_law.rs
+@@ -16,6 +16,9 @@ use neue_core::crash::CrashEntry;
+ use neue_core::crash::crash_entry::{self, crash_journal};
+ use neue_core::kotlin;
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ /// A journal: where its kinds are declared, as constants, and those of the constants there that are no kind.
+ struct Journal {
+     name: &'static str,
+@@ -567,8 +570,7 @@ fn shipped() -> Vec<(String, String)> {
+         for file in files {
+             let of = file.strip_prefix(&crates).expect("inside").to_string_lossy().replace('\\', "/");
+             let text = fs::read_to_string(&file).expect("a source").replace("\r\n", "\n");
+-            let own = text.split("\n#[cfg(test)]\nmod ").next().unwrap_or_default().to_string();
+-            out.push((of, own));
++            out.push((of, shipped::own(&text)));
+         }
+     }
+     assert!(out.len() > 500, "{} files", out.len());
+diff --git a/rust/crates/neue-lanes/tests/log_law.rs b/rust/crates/neue-lanes/tests/log_law.rs
+index f99477fbbe..1be2c0fff5 100644
+--- a/rust/crates/neue-lanes/tests/log_law.rs
++++ b/rust/crates/neue-lanes/tests/log_law.rs
+@@ -4,6 +4,9 @@
+ use std::fs;
+ use std::path::{Path, PathBuf};
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ /// What a call that writes to the log begins with, up to its bracket.
+ const WRITES: &[&str] = &[".event(", "crashes::event(", ".says(", ".desk.log(", "(self.log)(", "(self.say)(", " say("];
+ 
+@@ -102,13 +105,13 @@ fn the_log_names_nothing_a_person_named() {
+     for file in files {
+         let text = fs::read_to_string(&file).expect("a source");
+         // What a file's own tests write goes to no log.
+-        let text = text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
++        let text = shipped::own(&text);
+         // What the window says to a screen reader goes to none either.
+-        let text = &text.replace("app.says(", "app.spoken(");
++        let text = text.replace("app.says(", "app.spoken(");
+         let place = file.strip_prefix(&crates).expect("a crate's").to_string_lossy().replace('\\', "/");
+         read += WRITES.iter().map(|head| text.matches(head).count()).sum::<usize>();
+         let allowed = |what: &String| OWN.iter().any(|(at, own)| *at == place && own == what);
+-        found.extend(breaches(text).into_iter().filter(|what| !allowed(what)).map(|what| format!("{place}: {what}")));
++        found.extend(breaches(&text).into_iter().filter(|what| !allowed(what)).map(|what| format!("{place}: {what}")));
+     }
+     assert!(read > 60, "{read} calls read");
+     assert!(found.is_empty(), "say which one by its id:\n{}", found.join("\n"));
+diff --git a/rust/crates/neue-lanes/tests/none_law.rs b/rust/crates/neue-lanes/tests/none_law.rs
+index 23cbed769b..1cf0c5bde7 100644
+--- a/rust/crates/neue-lanes/tests/none_law.rs
++++ b/rust/crates/neue-lanes/tests/none_law.rs
+@@ -6,6 +6,9 @@
+ use std::fs;
+ use std::path::{Path, PathBuf};
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ /// Where the question is another: what is written is named by the sum of what is in it, or nothing is written or let go of by the answer.
+ const OTHERS: &[&str] = &[
+     "neue-ai/src/remote/mail_desk.rs",
+@@ -38,8 +41,7 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
+ 
+ /// Whether `code`, without its spaces and its tests, asks a path of the data folder whether it exists.
+ fn asks(code: &str) -> bool {
+-    let shipped = code.split("#[cfg(test)]").next().unwrap_or_default();
+-    let code: String = shipped
++    let code: String = shipped::own(code)
+         .lines()
+         .filter(|line| !line.trim_start_matches(' ').starts_with("//"))
+         .flat_map(str::split_whitespace)
+diff --git a/rust/crates/neue-lanes/tests/owner_words.rs b/rust/crates/neue-lanes/tests/owner_words.rs
+index 1c8abf8deb..0ca68b38d1 100644
+--- a/rust/crates/neue-lanes/tests/owner_words.rs
++++ b/rust/crates/neue-lanes/tests/owner_words.rs
+@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
+ 
+ use neue_core::kotlin;
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ const NAME: &str = "kai";
+ /// The site that was in the examples.
+ const SITE: &str = "labrynth.info";
+@@ -48,9 +51,9 @@ fn names(line: &str) -> usize {
+ }
+ 
+ /// What of `source` is said: its comments and its tests left out, whatever language it is in.
+-fn said(source: &str, rust: bool) -> Vec<&str> {
+-    let source = if rust { source.split("\n#[cfg(test)]\nmod ").next().unwrap_or(source) } else { source };
+-    source.lines().filter(|line| !(rust && kotlin::trim_start(line).starts_with("//"))).collect()
++fn said(source: &str, rust: bool) -> Vec<String> {
++    let source = if rust { shipped::own(source) } else { source.to_string() };
++    source.lines().filter(|line| !(rust && kotlin::trim_start(line).starts_with("//"))).map(String::from).collect()
+ }
+ 
+ #[test]
+@@ -75,7 +78,7 @@ fn nothing_the_app_says_calls_its_owner_by_a_name_they_did_not_give() {
+         let name = file.strip_prefix(crates).expect("in the crates").to_string_lossy().replace('\\', "/");
+         let source = fs::read_to_string(file).expect("a source");
+         let rust = file.extension().is_some_and(|e| e == "rs");
+-        for line in said(&source, rust) {
++        for line in &said(&source, rust) {
+             let many = names(line);
+             found
+                 .entry(name.clone())
+diff --git a/rust/crates/neue-lanes/tests/rest_law.rs b/rust/crates/neue-lanes/tests/rest_law.rs
+index 4a73323f5c..5f3acf82a1 100644
+--- a/rust/crates/neue-lanes/tests/rest_law.rs
++++ b/rust/crates/neue-lanes/tests/rest_law.rs
+@@ -10,6 +10,9 @@
+ use std::fs;
+ use std::path::{Path, PathBuf};
+ 
++#[path = "../../../shipped.rs"]
++mod sources_own;
++
+ /// The files that say when a tick is next wanted, and what ends it.
+ const WAKES: &[(&str, &str)] = &[
+     ("neue-ai/src/talks.rs", "never: it is handed the window's waker, for a conversation that could not be saved"),
+@@ -544,15 +547,14 @@ fn shipped() -> Vec<(String, String)> {
+         .iter()
+         .flat_map(|path| {
+             let text = fs::read_to_string(path).expect("a source");
+-            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
+-            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
++            let names = sources_own::modules_of_tests(&text);
+             let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
+             let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
+             // Or by a path, from the folder this file is in.
+             let by_path =
+                 text.split("#[cfg(test)]\n#[path = \"").skip(1).filter_map(|rest| rest.split_once("\"]\nmod "));
+             let by_path = by_path.map(|(at, _)| path.parent().expect("a folder").join(at));
+-            names.map(|(name, _)| folder.join(format!("{name}.rs"))).chain(by_path).collect::<Vec<_>>()
++            names.iter().map(|name| folder.join(format!("{name}.rs"))).chain(by_path).collect::<Vec<_>>()
+         })
+         .collect();
+     files
+@@ -561,9 +563,7 @@ fn shipped() -> Vec<(String, String)> {
+         .map(|path| {
+             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
+             let text = fs::read_to_string(&path).expect("a source");
+-            let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
+-            // Tests that some systems alone can run.
+-            let text = text.split("\n#[cfg(all(test, ").next().unwrap_or_default();
++            let text = sources_own::own(&text);
+             let code = text.lines().filter(|line| !line.trim_start_matches(' ').starts_with("//"));
+             (name, code.collect::<Vec<_>>().join("\n"))
+         })
+diff --git a/rust/crates/neue-lanes/tests/settings_places.rs b/rust/crates/neue-lanes/tests/settings_places.rs
+index 5efaa25381..371bcc15c7 100644
+--- a/rust/crates/neue-lanes/tests/settings_places.rs
++++ b/rust/crates/neue-lanes/tests/settings_places.rs
+@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
+ use neue_core::kotlin;
+ use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsTopic};
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ const ARROW: &str = " \u{203a} ";
+ 
+ /// Sentences that name Settings and no place in it, how many there are in a file, and why none is owed.
+@@ -36,8 +39,7 @@ fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
+ 
+ /// A file's words as they are said: its comments and its tests left out, a string that goes on to a second line joined.
+ fn said(source: &str) -> String {
+-    let source = source.split("\n#[cfg(test)]\nmod ").next().unwrap_or(source);
+-    let source = source.split("\n#[cfg(all(test, ").next().unwrap_or(source);
++    let source = shipped::own(source);
+     let code: Vec<&str> = source.lines().filter(|line| !kotlin::trim_start(line).starts_with("//")).collect();
+     let mut out = String::new();
+     for line in code {
+diff --git a/rust/crates/neue-lanes/tests/sources_own.rs b/rust/crates/neue-lanes/tests/sources_own.rs
+new file mode 100644
+index 0000000000..ac478f43ac
+--- /dev/null
++++ b/rust/crates/neue-lanes/tests/sources_own.rs
+@@ -0,0 +1,102 @@
++//! What the tests that read the sources take for shipped (`rust/shipped.rs`, B1584).
++
++use std::fs;
++use std::path::{Path, PathBuf};
++
++#[path = "../../../shipped.rs"]
++mod shipped;
++
++use shipped::{modules_of_tests, own, piece};
++
++#[test]
++fn a_tests_item_goes_and_what_stands_after_it_stays() {
++    for gone in [
++        "#[cfg(test)]\nmod tests;",
++        "#[cfg(test)]\nmod tests {\n    fn t() { let s = \"}\"; let c = '}'; } // }\n}",
++        "#[cfg(all(test, unix))]\nmod tests { /* } */ fn t() { let r = r#\"\"}\"#; } }",
++        "#[cfg(test)]\n#[path = \"a]b.rs\"]\n// Why ; it is\npub(crate) mod soak;",
++        "#[cfg(test)]\nuse a::{b, c};",
++        "#[cfg(test)]\nconst OF: [u8; 2] = { [1, 2] };",
++        "#[cfg(test)]\npub(crate) const fn f<'a>(x: &'a [u8; 2]) -> char { '\\'' }",
++        "#[cfg(test)]\nstatic S: &str = \";\";",
++        "#[cfg(test)]\nimpl<T> A<T> where T: B { fn f(&self) {} }",
++        "#[cfg(test)]\nstruct Two(u8, u8);",
++    ] {
++        let text = format!("fn before() {{}}\n{gone}\nfn after() {{}}\n");
++        let left = own(&text);
++        assert_eq!(left.split_whitespace().collect::<Vec<_>>().join(" "), "fn before() {} fn after() {}", "{gone}");
++        assert_eq!(left.lines().count(), text.lines().count(), "its lines keep their numbers: {gone}");
++    }
++}
++
++#[test]
++fn a_tests_field_branch_and_statement_go_alone() {
++    let squeezed = |text: &str| own(text).split_whitespace().collect::<Vec<_>>().join(" ");
++    assert_eq!(squeezed("struct A { #[cfg(test)] pub a: Vec<(u8, u8)>, b: u8 }"), "struct A { b: u8 }");
++    assert_eq!(squeezed("struct A { b: u8, #[cfg(test)] a: u8 }"), "struct A { b: u8, }");
++    assert_eq!(squeezed("fn f() { #[cfg(test)] told(1, 2); kept(); }"), "fn f() { kept(); }");
++    assert_eq!(squeezed("fn f() { #[cfg(test)] { told(); } kept(); }"), "fn f() { kept(); }");
++    assert_eq!(squeezed("fn f() { #[cfg(test)] let a = if b { 1 } else { 2 }; kept(); }"), "fn f() { kept(); }");
++}
++
++#[test]
++fn what_only_speaks_of_tests_is_left() {
++    for text in [
++        "let s = \"#[cfg(test)]\\nmod tests;\"; kept();",
++        "// #[cfg(test)]\nfn kept() {}",
++        "#[cfg(not(test))]\nfn kept() {}",
++        "#[cfg(any(test, unix))]\nfn kept() {}",
++        "fn kept<'a>(a: &'a str) -> char { 'a' }",
++    ] {
++        assert_eq!(own(text), text);
++    }
++    assert_eq!(modules_of_tests("#[cfg(test)]\nmod one;\nmod two;\n#[cfg(test)]\nmod three {}\n"), ["one"]);
++}
++
++fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
++    for entry in fs::read_dir(folder).expect("a folder").map(|e| e.expect("an entry").path()) {
++        if entry.is_dir() {
++            sources(&entry, out);
++        } else if entry.extension().is_some_and(|e| e == "rs") {
++            out.push(entry);
++        }
++    }
++}
++
++/// Over every source there is: nothing of a test's is left, and what is left still closes every bracket it opens, so that no item was cut short
++/// and none took what stands after it along.
++#[test]
++fn every_source_is_whole_without_its_tests() {
++    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
++    let mut files = Vec::new();
++    for of in fs::read_dir(crates).expect("the crates").map(|e| e.expect("one").path().join("src")) {
++        if of.is_dir() {
++            sources(&of, &mut files);
++        }
++    }
++    assert!(files.len() > 900, "{} files", files.len());
++    let mut after = 0;
++    for file in files {
++        let text = fs::read_to_string(&file).expect("a source");
++        let left = own(&text);
++        assert_eq!(left.lines().count(), text.lines().count(), "{}", file.display());
++        assert_eq!(own(&left), left, "{}", file.display());
++        let mut deep = Vec::new();
++        let mut at = 0;
++        while at < left.len() {
++            let long = piece(&left[at..]);
++            match &left[at..at + long] {
++                "(" => deep.push(")"),
++                "[" => deep.push("]"),
++                "{" => deep.push("}"),
++                closes @ (")" | "]" | "}") => assert_eq!(deep.pop(), Some(closes), "{} at {at}", file.display()),
++                _ => {}
++            }
++            at += long;
++        }
++        assert!(deep.is_empty(), "{}: {deep:?} is not closed", file.display());
++        let first = text.lines().position(|line| line == "#[cfg(test)]").unwrap_or(usize::MAX);
++        after += usize::from(left.lines().skip(first).any(|line| !line.is_empty()));
++    }
++    assert!(after > 9, "{after} files hold something of their own after the first of a test's");
++}
+diff --git a/rust/crates/neue-net/tests/law.rs b/rust/crates/neue-net/tests/law.rs
+index 241632b348..d0091ba7f1 100644
+--- a/rust/crates/neue-net/tests/law.rs
++++ b/rust/crates/neue-net/tests/law.rs
+@@ -5,6 +5,9 @@
+ use std::fs;
+ use std::path::Path;
+ 
++#[path = "../../../shipped.rs"]
++mod sources_own;
++
+ /// The way to the place a person syncs through: their own server, or Google Drive.
+ const PLACES: &str = "places.rs";
+ 
+@@ -103,7 +106,7 @@ fn every_request_is_one_get_made_after_the_host_list() {
+ #[test]
+ fn a_sync_asks_its_own_place_alone_and_says_nothing_of_it() {
+     let places = read(|name| name == PLACES);
+-    let code = places.split("#[cfg(test)]").next().expect("the code");
++    let code = sources_own::own(&places);
+     assert_eq!(code.matches("agent.run(").count(), 1, "one request, in one place");
+     for word in
+         [".call()", ".send_empty(", "ureq::get", "ureq::post", "Agent::new", "TcpStream", "println", "eprintln", "log("]
+@@ -170,9 +173,9 @@ fn a_table_reaches_nothing_but_the_device_a_code_names() {
+ 
+ #[test]
+ fn the_lounges_door_listens_to_this_computer_and_calls_nobody() {
+-    // What is shipped: a file's own tests stand at its end, and one of them plays a browser at a door of its own.
+-    let shipped = |one: &&str| read(|name| name == *one).split("#[cfg(test)]\nmod tests {").next().map(str::to_string);
+-    let door: String = LOUNGE.iter().filter_map(shipped).collect();
++    // What is shipped: of a file's own tests one plays a browser at a door of its own.
++    let shipped = |one: &&str| sources_own::own(&read(|name| name == *one));
++    let door: String = LOUNGE.iter().map(shipped).collect();
+     for word in ["ureq", "http://", "https://", "agent()", "answered(", "ToSocketAddrs", "lookup_host", "UdpSocket"] {
+         let mut code = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//"));
+         assert!(code.all(|l| !l.contains(word)), "{word}: the door asks nothing of anyone");
+@@ -203,7 +206,7 @@ fn the_persons_own_address_is_asked_one_thing_and_followed_nowhere() {
+ fn the_studys_browser_is_reached_on_this_computer_alone() {
+     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/browser");
+     let read = |name: &str| fs::read_to_string(folder.join(name)).expect("readable");
+-    let code = |name: &str| read(name).split("#[cfg(test)]").next().expect("the code").to_string();
++    let code = |name: &str| sources_own::own(&read(name));
+     let mut files: Vec<String> = fs::read_dir(&folder)
+         .expect("the browser's source")
+         .map(|f| f.expect("a file").file_name().to_string_lossy().into_owned())
+@@ -249,7 +252,7 @@ fn a_study_loads_and_presses_at_a_persons_pace_alone() {
+     for file in fs::read_dir(folder).expect("the study's source") {
+         let file = file.expect("a file").path();
+         let code = fs::read_to_string(&file).expect("readable");
+-        let code = code.split("#[cfg(test)]").next().expect("the code");
++        let code = sources_own::own(&code);
+         for does in ["b.open(", "b.open_receiving(", "b.press("] {
+             for (at, _) in code.match_indices(does) {
+                 assert!(code[..at].ends_with("self.paced(|| self.on(|b| "), "{}: {does}", file.display());
+@@ -266,7 +269,7 @@ fn a_study_loads_and_presses_at_a_persons_pace_alone() {
+ #[test]
+ fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
+     let live = read(|name| name == LIVE);
+-    let code = live.split("#[cfg(test)]").next().expect("the code");
++    let code = sources_own::own(&live);
+     assert_eq!(code.matches("agent.run(").count(), 2, "one request, with words to send or without");
+     let asked = &code[code.find("\nfn asked(").expect("asked")..];
+     assert!(asked.find("refused(ask)").expect("judged") < asked.find("agent.run(").expect("made"));
+@@ -300,7 +303,7 @@ fn a_door_answers_and_asks_nobody() {
+ #[test]
+ fn a_second_start_reaches_the_open_app_alone_and_asks_for_its_window() {
+     let second = read(|name| name == SECOND);
+-    let code = second.split("#[cfg(test)]").next().expect("the code");
++    let code = sources_own::own(&second);
+     for word in
+         ["ureq", "http", "UdpSocket", "ToSocketAddrs", "lookup_host", "println", "UNSPECIFIED", "read_to", "fs::"]
+     {
+@@ -318,7 +321,7 @@ fn a_second_start_reaches_the_open_app_alone_and_asks_for_its_window() {
+ fn the_remote_listens_at_home_and_reaches_only_its_desk() {
+     let of = |file: &str| -> String {
+         let all = read(|name| name == file);
+-        let code = all.split("#[cfg(test)]").next().expect("the code");
++        let code = sources_own::own(&all);
+         code.lines().filter(|l| !l.trim_ascii_start().starts_with("//")).collect::<Vec<_>>().join("\n")
+     };
+     let [server, link, words] = REMOTE.map(of);
+@@ -344,7 +347,7 @@ fn the_remote_listens_at_home_and_reaches_only_its_desk() {
+ #[test]
+ fn the_way_through_the_door_is_trusted_by_the_system_alone() {
+     let all = read(|name| name == RELAY);
+-    let code = all.split("#[cfg(test)]").next().expect("the code");
++    let code = sources_own::own(&all);
+     for word in ["dangerous()", "ureq", "TcpListener", "println", "http://", "Origin:", "Cookie"] {
+         assert!(!code.contains(word), "{word}");
+     }
+diff --git a/rust/crates/neue-operator/tests/law.rs b/rust/crates/neue-operator/tests/law.rs
+index 28b3776b6e..caa3ad6728 100644
+--- a/rust/crates/neue-operator/tests/law.rs
++++ b/rust/crates/neue-operator/tests/law.rs
+@@ -22,6 +22,9 @@ use neue_operator::files::Files;
+ use neue_operator::keys::{Keys, WITHHELD};
+ use neue_operator::tools::served;
+ 
++#[path = "../../../shipped.rs"]
++mod sources_own;
++
+ fn crates() -> PathBuf {
+     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
+ }
+@@ -53,7 +56,7 @@ fn shipped() -> Vec<(String, String)> {
+     let read = |path: PathBuf| {
+         let name = path.strip_prefix(crates()).expect("inside").to_string_lossy().replace('\\', "/");
+         let text = fs::read_to_string(&path).expect("a source");
+-        let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
++        let text = sources_own::own(&text);
+         let code: Vec<&str> = text.lines().filter(|l| !l.trim_start_matches(' ').starts_with("//")).collect();
+         (name, code.join("\n"))
+     };
+diff --git a/rust/crates/neue-pages/tests/ai_settings.rs b/rust/crates/neue-pages/tests/ai_settings.rs
+index 5fae65cd3a..6e8333cce7 100644
+--- a/rust/crates/neue-pages/tests/ai_settings.rs
++++ b/rust/crates/neue-pages/tests/ai_settings.rs
+@@ -22,6 +22,9 @@ use neue_pages::menus::Ask;
+ use neue_pages::shell::PageId;
+ use neue_store::secrets::{Seal, Secrets};
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
+ const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (945, 2100), 2.625);
+ 
+@@ -428,10 +431,9 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
+     let of_tests: Vec<String> = all
+         .iter()
+         .flat_map(|(file, text)| {
+-            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
+-            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
++            let names = shipped::modules_of_tests(text).into_iter();
+             let folder = file.strip_suffix(".rs").expect("a source");
+-            names.map(move |(name, _)| format!("{folder}/{name}.rs"))
++            names.map(move |name| format!("{folder}/{name}.rs"))
+         })
+         .collect();
+     all.retain(|(file, _)| !of_tests.contains(file));
+@@ -452,8 +454,7 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
+             if file.ends_with("_tests.rs") {
+                 continue;
+             }
+-            let shipped = text.split("#[cfg(test)]").next().unwrap_or(text);
+-            assert!(mine || !shipped.contains(words), "{file} writes {words:?}");
++            assert!(mine || !shipped::own(text).contains(words), "{file} writes {words:?}");
+         }
+         for own in own {
+             assert!(all.iter().any(|(file, text)| file.ends_with(own) && text.contains(words)), "{own} no longer does");
+diff --git a/rust/crates/neue-pages/tests/builder_words.rs b/rust/crates/neue-pages/tests/builder_words.rs
+index fb416dc882..03fe09e3b3 100644
+--- a/rust/crates/neue-pages/tests/builder_words.rs
++++ b/rust/crates/neue-pages/tests/builder_words.rs
+@@ -7,6 +7,9 @@ use std::path::PathBuf;
+ 
+ use neue_core::kotlin as rules;
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ /// The Kotlin files the words are looked for in.
+ const KOTLIN: &[&str] = &[
+     "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder",
+@@ -80,7 +83,7 @@ fn plain(text: &str) -> String {
+ 
+ /// The string literals of a Rust file but for its tests and comments.
+ fn literals(source: &str) -> Vec<String> {
+-    let code = source.split("#[cfg(test)]").next().unwrap_or(source);
++    let code = shipped::own(source);
+     let code: String = code.lines().filter(|l| !rules::trim_start(l).starts_with("//")).collect::<Vec<_>>().join("\n");
+     let mut out = Vec::new();
+     let mut open: Option<String> = None;
+diff --git a/rust/crates/neue-pages/tests/hurt.rs b/rust/crates/neue-pages/tests/hurt.rs
+index 6ab23ba9e6..c211aac2d5 100644
+--- a/rust/crates/neue-pages/tests/hurt.rs
++++ b/rust/crates/neue-pages/tests/hurt.rs
+@@ -25,6 +25,9 @@ use neue_store::backup::Made;
+ use neue_store::{decks, guide_art};
+ use skia_safe::{Color, EncodedImageFormat, surfaces};
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ /// `does` done within a moment, on what `what` says. A computer that stands still for some seconds, as GitHub's Macs do, makes
+ /// anything late: so what was late is done again, five times at most, and what is late every time is the app's doing.
+ fn soon<T>(what: &str, mut does: impl FnMut() -> T) -> T {
+@@ -378,8 +381,7 @@ fn every_deck_from_outside_asks_the_one_limit() {
+     for file in files {
+         let name = file.strip_prefix(&crates).expect("beneath").to_string_lossy().replace('\\', "/");
+         let text = std::fs::read_to_string(&file).expect("read");
+-        // A module's own tests come last.
+-        let text = text.split("#[cfg(test)]").next().unwrap_or_default();
++        let text = shipped::own(&text);
+         let lines: Vec<&str> = text.lines().collect();
+         for (i, line) in lines.iter().enumerate() {
+             if line.contains("fn ") || line.contains("//") || !READS.iter().any(|read| line.contains(read)) {
+diff --git a/rust/crates/neue-pages/tests/not_here_yet.rs b/rust/crates/neue-pages/tests/not_here_yet.rs
+index 18e3b495e5..8f5ae23f26 100644
+--- a/rust/crates/neue-pages/tests/not_here_yet.rs
++++ b/rust/crates/neue-pages/tests/not_here_yet.rs
+@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
+ 
+ use neue_core::kotlin::trim;
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
+ const SAID: &[(&str, &str)] = &[
+     ("neue-pages/src/lounge/desk.rs", "TITLE"),
+@@ -35,11 +38,9 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
+     }
+ }
+ 
+-/// `text` without its comments and without the tests at its end, each run of blanks one.
++/// `text` without its comments and without its tests, each run of blanks one.
+ fn code(text: &str) -> String {
+-    // A module of tests in a file of its own ends nothing.
+-    let tests = |at: &usize| text[*at..].lines().nth(1).is_some_and(|line| line.ends_with('{'));
+-    let own = text.match_indices("#[cfg(test)]\nmod ").map(|(at, _)| at).find(tests).map_or(text, |at| &text[..at]);
++    let own = shipped::own(text);
+     let lines = own.lines().map(trim).filter(|line| !line.starts_with("//"));
+     lines.collect::<Vec<_>>().join(" ")
+ }
+diff --git a/rust/crates/neue-pages/tests/seams.rs b/rust/crates/neue-pages/tests/seams.rs
+index 495f0ec203..ef8bdedaf5 100644
+--- a/rust/crates/neue-pages/tests/seams.rs
++++ b/rust/crates/neue-pages/tests/seams.rs
+@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
+ 
+ use neue_core::kotlin::trim;
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ /// Who gives it: a shell itself, or `neue-runs` for both, whose own ways in stand in the list below.
+ const DESK: &str = "neue-app";
+ const PHONE: &str = "neue-android";
+@@ -86,11 +89,9 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
+     }
+ }
+ 
+-/// `text` without its comments and without the tests at its end, each run of blanks one.
++/// `text` without its comments and without its tests, each run of blanks one.
+ fn code(text: &str) -> String {
+-    // A module of tests in a file of its own ends nothing.
+-    let tests = |at: &usize| text[*at..].lines().nth(1).is_some_and(|line| line.ends_with('{'));
+-    let own = text.match_indices("#[cfg(test)]\nmod ").map(|(at, _)| at).find(tests).map_or(text, |at| &text[..at]);
++    let own = shipped::own(text);
+     let lines = own.lines().map(trim).filter(|line| !line.starts_with("//"));
+     lines.collect::<Vec<_>>().join(" ")
+ }
+diff --git a/rust/crates/neue-pages/tests/session_readers.rs b/rust/crates/neue-pages/tests/session_readers.rs
+index 094210d9b4..f485bc3453 100644
+--- a/rust/crates/neue-pages/tests/session_readers.rs
++++ b/rust/crates/neue-pages/tests/session_readers.rs
+@@ -13,6 +13,9 @@ use neue_pages::shell::{App, PageId};
+ use neue_pages::tools::{Caller, Host};
+ use serde_json::json;
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ const HIDDEN: &str = "my hidden hand holds the wardens";
+ 
+ fn session(id: &str, mode: &str, role: &str, said: &str) -> AiSession {
+@@ -82,7 +85,7 @@ fn no_reader_lists_stored_conversations_around_the_filter() {
+             }
+             // What the app ships, without its tests.
+             let whole = std::fs::read_to_string(&entry).expect("text");
+-            let text = whole.split("#[cfg(test)]").next().unwrap_or_default();
++            let text = shipped::own(&whole);
+             if entry.to_string_lossy().ends_with("_tests.rs") {
+                 continue;
+             }
+diff --git a/rust/crates/neue-pages/tests/world_page.rs b/rust/crates/neue-pages/tests/world_page.rs
+index 5cd953c6e5..4d41551f7e 100644
+--- a/rust/crates/neue-pages/tests/world_page.rs
++++ b/rust/crates/neue-pages/tests/world_page.rs
+@@ -25,6 +25,9 @@ use neue_pages::fingers::FingerPhase;
+ use neue_pages::shell::{App, Drawn, PageId};
+ use neue_pages::world::{LineKind, Worlds};
+ 
++#[path = "../../../shipped.rs"]
++mod shipped;
++
+ const SIZE: (i32, i32) = (1366, 768);
+ 
+ fn over(form: Form, size: (i32, i32), density: f32) -> Window {
+@@ -2517,7 +2520,7 @@ fn drawn_by() -> Vec<(String, usize, String)> {
+         let path = entry.expect("a file").path();
+         let name = path.file_name().expect("a name").to_string_lossy().to_string();
+         let text = std::fs::read_to_string(&path).expect("text");
+-        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
++        let code = shipped::own(&text);
+         let lines = code.lines().enumerate();
+         out.extend(lines.map(|(i, l)| (name.clone(), i + 1, l.split("//").next().unwrap_or_default().to_string())));
+     }
+diff --git a/rust/shipped.rs b/rust/shipped.rs
+new file mode 100644
+index 0000000000..d15a6a1937
+--- /dev/null
++++ b/rust/shipped.rs
+@@ -0,0 +1,164 @@
++//! What of a source is shipped: everything but what stands there for its tests alone. For the tests that read the sources, whichever crate they
++//! are of: `#[path = "../../../shipped.rs"] mod shipped;`.
++//!
++//! A test's item is taken out by itself and what follows it is read on (B1584). Cut off at the first `#[cfg(test)]`, a file whose `mod tests;`
++//! or test's own function stands near its top was hardly read at all.
++
++/// What is on a test's item.
++const ON: [&str; 2] = ["#[cfg(test)]", "#[cfg(all(test,"];
++
++/// `text` without its items under `#[cfg(test)]` and `#[cfg(all(test, …))]`, wherever they stand. Its lines keep their numbers.
++#[must_use]
++pub fn own(text: &str) -> String {
++    let mut out = String::with_capacity(text.len());
++    let mut at = 0;
++    // What stands after the last of them is taken as it is.
++    let last = ON.iter().filter_map(|on| text.rfind(on)).max().map_or(0, |at| at + 1);
++    while at < last {
++        let rest = &text[at..];
++        if ON.iter().any(|on| rest.starts_with(on)) {
++            let end = at + item(rest);
++            out.extend(text[at..end].chars().filter(|c| *c == '\n'));
++            at = end;
++        } else {
++            let end = at + piece(rest);
++            out.push_str(&text[at..end]);
++            at = end;
++        }
++    }
++    out.push_str(&text[at..]);
++    out
++}
++
++/// The modules `text` brings in for its tests alone, each of which stands in a file of its own.
++#[must_use]
++#[allow(dead_code)] // Not every test that reads the sources has to know.
++pub fn modules_of_tests(text: &str) -> Vec<&str> {
++    let named = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
++    named.map(|(name, _)| name).filter(|name| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).collect()
++}
++
++/// How long the first piece of `s` is: a comment, a string or a character whole, for what stands in one is no code; else one letter.
++#[must_use]
++pub fn piece(s: &str) -> usize {
++    let through = |from: usize, end: &str| s[from..].find(end).map_or(s.len(), |at| from + at + end.len());
++    if s.starts_with("//") {
++        return s.find('\n').unwrap_or(s.len());
++    }
++    if s.starts_with("/*") {
++        return through(2, "*/");
++    }
++    if let Some(hashes) = raw(s) {
++        let opens = s.find('"').unwrap_or_default() + 1;
++        return through(opens, &format!("\"{}", "#".repeat(hashes)));
++    }
++    let quote = s.chars().next();
++    // A lifetime's mark opens nothing: 'a' is a letter, and 'a alone is not.
++    let letter = quote == Some('\'') && (s[1..].starts_with('\\') || s.chars().nth(2) == Some('\''));
++    if quote == Some('"') || letter {
++        let mut escaped = false;
++        for (at, c) in s.char_indices().skip(1) {
++            if escaped {
++                escaped = false;
++            } else if c == '\\' {
++                escaped = true;
++            } else if Some(c) == quote {
++                return at + 1;
++            }
++        }
++        return s.len();
++    }
++    // A name is one piece: the r of `for"` begins no raw string.
++    let name = s.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(s.len());
++    if name > 0 { name } else { quote.map_or(0, char::len_utf8) }
++}
++
++/// With how many `#` a raw string that `s` begins with is framed; none where it begins with none.
++fn raw(s: &str) -> Option<usize> {
++    let framed = s.strip_prefix('b').or_else(|| s.strip_prefix('c')).unwrap_or(s).strip_prefix('r')?;
++    let bare = framed.trim_start_matches('#');
++    bare.starts_with('"').then_some(framed.len() - bare.len())
++}
++
++/// How long the item is that the attribute `s` begins with is on: its other attributes and its comments, and itself to its end.
++fn item(s: &str) -> usize {
++    let mut at = 0;
++    // What stands before it.
++    loop {
++        let rest = &s[at..];
++        let blank = rest.len() - rest.trim_ascii_start().len();
++        if blank > 0 {
++            at += blank;
++        } else if rest.starts_with("//") || rest.starts_with("/*") {
++            at += piece(rest);
++        } else if rest.starts_with("#[") {
++            at += bracketed(rest);
++        } else {
++            break;
++        }
++    }
++    let words = s[at..].split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|word| !word.is_empty());
++    let mut words = words.skip_while(|word| ["pub", "crate", "super", "self", "in"].contains(word));
++    let (first, second) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
++    // These go on to their semicolon past any bracket; a field, a branch and a value of a list end at a comma.
++    let to_semicolon =
++        ["use", "const", "static", "let", "type"].contains(&first) && !["fn", "unsafe"].contains(&second);
++    let is_item = to_semicolon
++        || [
++            "fn",
++            "mod",
++            "impl",
++            "struct",
++            "enum",
++            "trait",
++            "unsafe",
++            "async",
++            "extern",
++            "const",
++            "macro_rules",
++            "thread_local",
++        ]
++        .contains(&first);
++    let mut deep = 0_i32;
++    while at < s.len() {
++        let rest = &s[at..];
++        let long = piece(rest);
++        match rest.as_bytes()[0] {
++            b'(' | b'[' | b'{' => deep += 1,
++            // What it stands in ends before it did.
++            b')' | b']' | b'}' if deep == 0 => return at,
++            b')' | b']' => deep -= 1,
++            b'}' => {
++                deep -= 1;
++                if deep == 0 && !to_semicolon {
++                    return at + long;
++                }
++            }
++            b';' if deep == 0 => return at + long,
++            b',' if deep == 0 && !is_item => return at + long,
++            _ => {}
++        }
++        at += long;
++    }
++    s.len()
++}
++
++/// How long the bracket is that `s` begins with, a `#` before it.
++fn bracketed(s: &str) -> usize {
++    let (mut at, mut deep) = (0, 0);
++    while at < s.len() {
++        let rest = &s[at..];
++        at += piece(rest);
++        match rest.as_bytes()[0] {
++            b'[' => deep += 1,
++            b']' => {
++                deep -= 1;
++                if deep == 0 {
++                    return at;
++                }
++            }
++            _ => {}
++        }
++    }
++    s.len()
++}
+-- 
+2.43.0
+
