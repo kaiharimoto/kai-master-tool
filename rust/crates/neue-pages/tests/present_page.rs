@@ -1172,7 +1172,7 @@ fn a_press_beside_the_slide_ends_its_words() {
     for (touch, size, density) in [(false, (1920, 1080), 1.0), (true, (1600, 1000), 1.25)] {
         let form = if touch { Form::Tablet } else { Form::Desk };
         let mut window = blank(form, size, density);
-        for at in [(-20.0, 280.0), (-20.0, -20.0), (980.0, 280.0), (500.0, 560.0)] {
+        for at in [(-20.0, 280.0), (-20.0, -20.0), (500.0, -20.0), (980.0, 280.0), (500.0, 560.0)] {
             writing(&mut window);
             let at = place(&window, at);
             if touch {
