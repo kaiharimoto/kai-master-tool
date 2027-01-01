@@ -166,7 +166,8 @@ fn every_choice_of_what_waits_has_its_place() {
         t.click("duel:setup:where:1");
         for (i, kept) in ["off", "activations", "summons", "always"].into_iter().enumerate() {
             let name = format!("duel:setup:windows:{i}");
-            let at = t.window.hands.page.press_at(&name).expect("it is there");
+            // They stand under the code, and the last of them under the window's edge on the smallest phone.
+            let at = t.reach(&name);
             assert!((at[2] - at[0]) / density > 60.0 && at[2] <= size.0 as f32, "{size:?}: {name} at {at:?}");
             t.click(&name);
             assert_eq!(t.window.hands.app.settings().duel.windows, kept);
