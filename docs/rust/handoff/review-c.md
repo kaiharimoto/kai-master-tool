@@ -677,3 +677,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     it: it loses every game at its first draws (six of six), and counts at its share. By reading: **(C)** with no games logged the page says "too early to say" and `prep_state` gives Ai the percentage all the same; **(D)** *Choose for the field* asks `web_of` alone, so for a deck in no web it finds none where the page shows the event's.
     Nothing found that a 1.90.3 on another device drops or takes for something else. Clean: the odds and the ledger (one reading for every page), the drills, Siding's own steps, `still_asks`, `weak_spot`, `written_day`.
 99. hunt/duel `4ff6c89f2` (B1753): yes, by reading.
+    The rows: A is B1772, B B1773, C B1774, D B1775.
+100. **Yes**: `improve/a` `a16bc5483` as above; r713 `d2b6e8509` (B1736) and `d791fbe19` (LATER 85), with `duel_page`, `by_keys`, `editing`, `lists` and `lounge_guest` at `204086946`, which is right as code and waits for kai. The third reading, the guide with everything that goes out of it, is begun.
