@@ -915,7 +915,7 @@ fn what_comes_by_itself_in_the_lounge_is_said_once() {
     b.hands.app.listened = true;
     let news = |b: &mut Browser| -> Vec<String> {
         let said = b.hands.app.aloud.said().into_iter().map(|said| said.name).collect();
-        // They stand a while, and are gone.
+        // They stand a while, and are gone. What was said in one go is one of them (B1513).
         b.hands.wait(5_000);
         b.hands.wait(5_000);
         said
@@ -932,7 +932,7 @@ fn what_comes_by_itself_in_the_lounge_is_said_once() {
     b.told(Answer::Time);
     b.runs(&mut t);
     // Where no duel is on, a seat is free as soon as its line goes.
-    assert_eq!(news(&mut b), ["You are in the Lounge", "Seat 2 is free"]);
+    assert_eq!(news(&mut b), ["You are in the Lounge Seat 2 is free"]);
     ash.says(&LoungeWire::Say(lounge_wire::Say { text: "Good luck".into() }));
     b.runs(&mut t);
     assert_eq!(news(&mut b), ["Ash: Good luck"]);

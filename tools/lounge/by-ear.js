@@ -70,7 +70,16 @@ const code = ids => {
   await press('button', 'Come in');
   await wait(1500);
   holds((await news()).some(said => said.includes('not the passcode')), `a wrong passcode is said: ${JSON.stringify(await news())}`);
-  await writes(/passcode/i, 'made-up-night');
+  if (shape === 'desk') {
+    // Dictated, or by an input method: it comes as the field's words and no keys, over the dots that stand for the ones before.
+    const comes = change => page.evaluate(([name, change]) => {
+      const e = document.querySelector(`#heard input[aria-label="${name}"]`);
+      e.value = change === '-' ? e.value.slice(0, -1) : e.value + change;
+      e.dispatchEvent(new Event('input', { bubbles: true }));
+    }, ['Passcode', change]).then(() => wait(300));
+    for (let i = 0; i < 8; i++) await page.keyboard.press('Backspace');
+    for (const change of ['made-up-', 'nighx', '-', 't']) await comes(change);
+  } else await writes(/passcode/i, 'made-up-night');
   // A phone's own field is a password's, which no reader reads out.
   holds(!(await page.locator('#heard').ariaSnapshot()).includes('made-up') && (shape === 'desk' || await page.evaluate(() => document.getElementById('typed').type) === 'password'), 'the passcode is told to nobody');
   await press('button', 'Come in');

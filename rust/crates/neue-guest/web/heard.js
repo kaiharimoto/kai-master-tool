@@ -27,7 +27,10 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     if (node.is === 'field') { e.autocomplete = 'off'; e.spellcheck = false; }
     return e;
   };
+  // How many dots stood in a field that hides its words, as it was last told.
+  const hidden = new WeakMap();
   const written = (e, node) => {
+    hidden.set(e, node.hides ? node.value.length : 0);
     const kind = node.hides ? 'password' : 'text';
     if (e.tagName === 'INPUT' && e.type !== kind) e.type = kind;
     if (e.value !== node.value) e.value = node.value;
@@ -110,7 +113,17 @@ window.hears = (tell, canvas, typed, touch, kept) => {
   // A reader took the keys to it, and not the app.
   page.addEventListener('focusin', e => { if (!moves && e.target !== page && !e.target.dataset.asks) asks(e, 'focus'); });
   // A reader or a keyboard of the system's own wrote in it: the page's keys come by themselves.
-  page.addEventListener('input', e => asks(e, 'focus', { says: e.target.value }));
+  page.addEventListener('input', e => {
+    const now = e.target.value, dots = now.split('\u2022').length - 1;
+    // What stands in a field that hides its words are dots, and none of them is a letter: what came is put to what is there, and what
+    // went is taken from its end.
+    if (e.target.type !== 'password' || !dots) { asks(e, 'focus', { says: now }); return; }
+    const went = (hidden.get(e.target) || 0) - dots;
+    asks(e, 'focus');
+    for (let i = 0; i < went; i++) tell({ is: 'key', code: 'Backspace', key: 'Backspace', shift: false, ctrl: false, alt: false });
+    const came = now.replaceAll('\u2022', '');
+    if (came) tell({ is: 'typed', text: came });
+  });
 
   const turned = to => {
     on = to;
