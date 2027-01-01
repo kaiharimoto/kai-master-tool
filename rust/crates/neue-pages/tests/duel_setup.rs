@@ -428,3 +428,53 @@ fn the_app_says_when_it_can_play_nothing_and_is_not_there_with_ai_off() {
     t.click("duel:bar:new");
     assert!(!t.window.has("duel:setup:who:2") && t.window.has("duel:setup:who:3"));
 }
+
+/// Dealt from New duel with `who` across the table.
+fn dealt_with(t: &mut Table, who: usize) {
+    t.click("duel:bar:new");
+    t.click(&format!("duel:setup:who:{who}"));
+    t.click("duel:setup:deal");
+}
+
+/// That each sees their own hand is so in a duel against the app, and no setting's: two people at one screen find theirs as they
+/// left it, and Ai's knowledge is as it was chosen for Ai.
+#[test]
+fn a_duel_against_the_app_changes_no_setting_of_two_people_or_ai() {
+    let turns = |t: &Table| t.duel().takes_turns(&t.window.hands.app);
+    let eyes = |t: &Table| t.duel().viewers(&t.window.hands.app);
+    for (chosen, shown) in [("seat", vec![0]), ("all", vec![0, 1])] {
+        let mut t = stocked();
+        with_plain_monsters(&mut t);
+        t.window.hands.app.update_settings(|s| {
+            (s.ai.enabled, s.duel.opening_roll, s.duel.knowledge) = (true, false, chosen.into());
+            s.duel.ai_knowledge = "full".into();
+        });
+        let kept = |t: &Table| {
+            let duel = &t.window.hands.app.settings().duel;
+            (duel.knowledge.clone(), duel.ai_knowledge.clone())
+        };
+        dealt_with(&mut t, 1);
+        assert_eq!((eyes(&t), turns(&t)), (shown.clone(), chosen == "seat"));
+        dealt_with(&mut t, 2);
+        assert_eq!(eyes(&t), [0], "its hand is its own");
+        assert_eq!(t.duel().ai_knows(&t.window.hands.app), "self", "and so is the person's");
+        // The same once the app was closed and the duel is taken up again.
+        t.opened_again();
+        assert_eq!((eyes(&t), t.duel().ai_knows(&t.window.hands.app)), (vec![0], "self"));
+        // Both hands opened from Table, in this duel alone.
+        t.click("duel:bar:table");
+        t.choose("Both hands face-up");
+        assert_eq!(eyes(&t), [0, 1]);
+        t.click("duel:bar:table");
+        t.choose("Only this seat's eyes");
+        assert_eq!(eyes(&t), [0]);
+        t.click("duel:bar:table");
+        t.choose("Both hands face-up");
+        dealt_with(&mut t, 2);
+        assert_eq!(eyes(&t), [0], "the next one begins as they all do");
+        dealt_with(&mut t, 1);
+        assert_eq!((eyes(&t), turns(&t)), (shown, chosen == "seat"), "as the two had it");
+        assert_eq!(kept(&t), (chosen.to_string(), "full".to_string()));
+        assert_eq!(t.duel().ai_knows(&t.window.hands.app), "full");
+    }
+}

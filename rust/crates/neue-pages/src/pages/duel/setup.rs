@@ -22,7 +22,6 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::bar::{KNOW_ALL, KNOW_SEAT};
 use super::duels::Duels;
 use super::net::Role;
 use super::online;
@@ -40,7 +39,7 @@ const NOBODY: &str = "-";
 /// Who the person plays, asked first (`docs/usability/test-hand.md`).
 const WHO: [&str; 4] = ["Test hand", "Both sides", THE_APP, "A friend"];
 /// What the app's own player is called, wherever it sits: it needs no account, and is not Ai.
-const THE_APP: &str = "The app";
+pub(super) const THE_APP: &str = "The app";
 const TEST_HAND: usize = 0;
 const BOTH: usize = 1;
 const APP: usize = 2;
@@ -338,15 +337,12 @@ impl Setup {
             }));
             s.duel.names = vec![me.clone(), them.clone()];
             if its {
-                // Across the table, on its own turns, seeing what its seat sees, as the person sees what theirs does.
+                // Across the table, on its own turns. That each sees their own hand is this duel's (`Duels::hands`), no setting's.
                 (s.duel.ai_player, s.duel.ai_plays, s.duel.ai_seat) = (SEARCH.into(), true, 1);
-                s.duel.ai_knowledge = brief::SELF.into();
-                s.duel.knowledge = KNOW_SEAT.into();
                 // Slow enough for its turn to be watched: at Quick it is over before it is seen.
                 s.duel.ai_pace = s.duel.ai_pace.max(WATCHED);
             } else if s.duel.ai_player == SEARCH && s.duel.ai_plays && theirs.is_some() {
                 s.duel.ai_plays = false;
-                s.duel.knowledge = KNOW_ALL.into();
             }
         });
         // Said to whoever had chosen otherwise, and to nobody who never did.

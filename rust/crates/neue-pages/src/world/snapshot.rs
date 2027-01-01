@@ -202,7 +202,8 @@ fn fork(app: &App) -> Fork {
             .map_or(Duel::None, Duel::Told),
         None => Duel::Left,
     };
-    Fork { kept, seat: prefs.ai_seat, knows: prefs.ai_knowledge.clone() }
+    let knows = app.held::<Duels>().map_or(prefs.ai_knowledge.as_str(), |duels| duels.ai_knows(app));
+    Fork { kept, seat: prefs.ai_seat, knows: knows.to_string() }
 }
 
 impl WorldSnapshot {
