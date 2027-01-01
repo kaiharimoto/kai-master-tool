@@ -479,6 +479,7 @@ fn kept(input: &Value) -> Value {
         "again": r.as_ref().map(record::write),
         "verdict": r.as_ref().is_some_and(PlaybookSeriesRecord::has_verdict),
         "offers": Vec::from(offers),
+        "off": r.as_ref().and_then(PlaybookSeriesRecord::off_by_the_rules).map(|r| record::write(&r)),
         "next": Vec::from([None, Some("print-a"), Some("print-b"), Some("p1")].map(|p| record::next(r.as_ref(), p))),
         "after": Vec::from(after),
         "tried": Vec::from(["print-a", "print-c"].map(|p| record::write(&record::tried(r.as_ref(), "d2", p)))),

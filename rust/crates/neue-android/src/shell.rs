@@ -729,6 +729,7 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         );
     }
     backups::opened(&mut host.app);
+    neue_pages::ai::playbook_series::opened(&mut host.app);
     effects::start(&mut host.app);
     start::offer(&mut host.app, false);
     updates::check(&mut host.app, false);
