@@ -63,6 +63,12 @@ class Speaking(Device):
     """The emulator, with what the app says of its microphone and its voice."""
 
     tags = [*Device.tags, "NeueVoice"]
+    changed = (*Device.changed, ("secure", "stylus_handwriting_enabled"))
+
+    def made_ready(self, out, apk):
+        super().made_ready(out, apk)
+        # Android 16's keyboard laid its lesson on writing by hand over the page, and took a tap meant for the app (run 53063870856).
+        self.shell("settings put secure stylus_handwriting_enabled 0")
 
 
 class Talks(day.Day):
@@ -82,7 +88,12 @@ class Talks(day.Day):
         does()
         self.phone.wait(seconds)
         self.phone.picture(name)
-        frame = framed(self.phone.adb("exec-out", "screencap", text=False))
+        # TalkBack takes its frame away for a moment as the page is drawn again: the picture had it, and the look after it not.
+        for look in range(3):
+            self.phone.wait(look)
+            frame = framed(self.phone.adb("exec-out", "screencap", text=False))
+            if frame:
+                break
         new = [line for line in self.spoken(name) if line not in before]
         self.note(f"- {name}: the voice began {len(new)} times, and TalkBack's frame is {'at ' + ','.join(map(str, frame)) if frame else 'nowhere'}")
         return len(new), frame
@@ -138,6 +149,8 @@ class Talks(day.Day):
                           f"with no voice, answer {n}: nobody asked for the voice")
                 if phone.stands("duel:spot:shut", 2):
                     phone.tap("duel:spot:shut")
+                    if phone.stands("duel:spot:shut", 1):
+                        raise Gone("the box of commands does not shut: something else took the tap")
         finally:
             phone.shell(f"pm enable {VOICE}")
             phone.shell(f"am force-stop {phone.pkg}")
