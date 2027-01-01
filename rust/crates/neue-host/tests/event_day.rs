@@ -480,12 +480,17 @@ impl Day {
                 return Err(format!("the day does not say {row:?}"));
             }
         }
-        // What the ledger counts of the deck.
+        // What the ledger has of the deck's rounds, which are a match's results and none of its games of practice.
         let prep = self.host.app.held::<Prep>().ok_or("no Prep")?;
         let (deck, web) = (prep.active().and_then(|e| e.deck_id.clone()), prep.active().and_then(|e| e.web_id.clone()));
         let webs = self.host.app.held::<Webs>().ok_or("no webs")?;
-        let ledger = prep.ledger(&self.host.app, deck.as_deref(), webs.library().by_id(web.as_deref()));
-        let of = |how: &str| ledger.games.iter().filter(|g| g.round.is_some() && g.result == how).count();
+        let web = webs.library().by_id(web.as_deref());
+        let practised = prep.ledger(&self.host.app, deck.as_deref(), web);
+        if practised.games.iter().any(|g| g.round.is_some()) {
+            return Err("a round is counted as a game of practice".to_string());
+        }
+        let logged = prep.ledgers(&self.host.app).with_rounds(deck.as_deref(), web);
+        let of = |how: &str| logged.iter().filter(|g| g.round.is_some() && g.result == how).count();
         same("the ledger", format!("{:?}", (of(WIN), of(LOSS), of(DRAW))), format!("{:?}", (won, lost, drawn)))?;
         // What Ai is told.
         let told = self.told();
