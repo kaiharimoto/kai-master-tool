@@ -572,6 +572,13 @@ fn on_a_phone_a_plan_waits_for_a_computer_and_localhost_is_not_one() {
     assert_eq!(plan.as_deref(), Some("Desktop only"));
     s.press(LOCAL);
     s.press("Ollama");
+    // The line begins empty, and what is wrong is said only once it stands there.
+    assert!(
+        s.w.mentions("Paste their answer here, like 192.168.1.20") && !s.w.mentions("localhost"),
+        "{:?}",
+        s.w.said()
+    );
+    assert_eq!(s.w.why_not("ai:setup:check").as_deref(), Some("An address first"));
     s.write(4, "http://localhost:11434/v1");
     assert!(s.w.mentions("localhost here is this phone, not your computer."));
     assert!(s.w.mentions("Use the computer's address, like http://1"), "one of the network's: {:?}", s.w.said());
@@ -582,7 +589,7 @@ fn on_a_phone_a_plan_waits_for_a_computer_and_localhost_is_not_one() {
     s.press("Copy the message");
     let asked = s.w.asked();
     let [Ask::Copy { text, .. }] = &asked[..] else { panic!("{asked:?}") };
-    assert!(text.contains("OLLAMA_HOST") && text.contains("On a Mac"));
+    assert!(text.contains("Expose Ollama to the network") && text.contains("On a Mac"));
     // Everything of a step can be come to: it scrolls, and nothing is wider than the phone.
     for (press, at) in s.w.hands.page.presses() {
         assert!(at[0] >= -1.0 && at[2] <= 1081.0, "{} is off the side: {at:?}", press.name);

@@ -41,7 +41,7 @@ Also on a phone, the free zones no longer say "Sh…" after a card is set. That 
 
 **A model on another computer, from a phone.** In place of `OLLAMA_HOST`, an address and a port, there is a message to send to whoever looks after that computer. It says what to do on Windows and on a Mac, that this opens the model
 to the home network and not to the internet, and how to close it again. Nothing in it names the person. Their answer is pasted as it comes ("Done! It is 192.168.1.44") and the address is read out of it. The same for LM Studio. The
-steps are those of [Ollama's](https://docs.ollama.com/faq) and [LM Studio's](https://lmstudio.ai/docs/developer/core/server/serve-on-network) own pages; nobody has walked them on a Windows computer or a Mac yet.
+steps are Ollama's own (its app's switch *Expose Ollama to the network*, since 0.13) and those of [LM Studio's pages](https://lmstudio.ai/docs/developer/core/server/serve-on-network); nobody has walked them on a Windows computer or a Mac yet.
 
 ![Ai's setup on a phone, with a model on a computer](laid-tree/message.png)
 

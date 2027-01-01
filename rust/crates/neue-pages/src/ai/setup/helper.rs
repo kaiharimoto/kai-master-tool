@@ -4,23 +4,18 @@
 use neue_core::ai::providers::providers::{self, Provider};
 use neue_core::kotlin;
 
-/// Where Ollama is told to listen on the network, per `docs.ollama.com/faq`.
+/// Ollama's own switch, in its app's Settings since 0.13 (`app/ui/app/src/components/Settings.tsx` there). The variable of its
+/// documents, `OLLAMA_HOST`, is more steps, and on a Mac `launchctl` forgets it with every restart.
 const OLLAMA: &str = "\
 Can you help me for five minutes? I would like to use the model on your computer from my phone, with an app called Neue. \
 You need Ollama on the computer, and we both need to be on the same Wi-Fi at home.
 
-On Windows:
-1. Quit Ollama: its icon is by the clock.
-2. Open Windows' Settings and search for \"environment variables\". Open \"Edit environment variables for your account\".
-3. Press New. The name is OLLAMA_HOST and the value is 0.0.0.0. Press OK, and OK again.
-4. Open Ollama from the Start menu. If Windows asks about the network, allow private networks only.
-5. Your address: Settings, Network & internet, then the properties of your Wi-Fi. It is beside \"IPv4 address\".
-
-On a Mac:
-1. Open the app Terminal, paste this line and press Enter:
-launchctl setenv OLLAMA_HOST \"0.0.0.0:11434\"
-2. Quit Ollama and open it again.
-3. Your address: System Settings, Wi-Fi, Details. It is beside \"IP address\".
+On Windows and on a Mac:
+1. Open Ollama, and its Settings.
+2. Turn on \"Expose Ollama to the network\". If you have no such switch, your Ollama is an old one: get the newest from ollama.com.
+3. If the computer asks about the network, allow it, on Windows for private networks only.
+4. Your address. On Windows: Settings, Network & internet, then the properties of your Wi-Fi, beside \"IPv4 address\". On a Mac: \
+System Settings, Wi-Fi, Details, beside \"IP address\".
 
 No model yet? In a terminal: ollama pull qwen3
 
@@ -29,8 +24,7 @@ http://192.168.1.20:11434
 
 Good to know: this opens Ollama to your home network, not to the internet. Anybody on your Wi-Fi can then use it, without a \
 password, so do it at home only.
-To close it again: on Windows delete OLLAMA_HOST in the same place. On a Mac, in Terminal: launchctl unsetenv OLLAMA_HOST. \
-Then quit Ollama and open it again.";
+To close it again: turn \"Expose Ollama to the network\" off.";
 
 /// The same of LM Studio, per `lmstudio.ai/docs/developer/core/server`.
 const LM_STUDIO: &str = "\

@@ -595,7 +595,7 @@ impl Sheet<'_> {
         let read = if away { helper::address(w.address.text(), p) } else { w.address.text().to_string() };
         let typed = read.as_str();
         let place = if asks.is_some() {
-            "Paste their answer here".to_string()
+            "Paste their answer here, like 192.168.1.20".to_string()
         } else if away {
             providers::example_phone_address(p)
         } else {
