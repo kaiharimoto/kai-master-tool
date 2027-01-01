@@ -3,7 +3,7 @@
 //! has the search go another way.
 //!
 //! `NEUE_ROAD` names the folder (`cargo xtask duel-gate --logs <folder>`), `NEUE_ROAD_OUT` the file to write, a line a table, and
-//! `NEUE_ROAD_PART=<k>/<n>` a part of them.
+//! `NEUE_ROAD_PART=<k>/<n>` a part of them. With `NEUE_ROAD_BLANK` nothing is known of the other deck, as at a person's table.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -21,8 +21,9 @@ use neue_core::duel::search::turn_solve;
 use neue_core::duel::search::worlds::{Prior, Strategy};
 use neue_core::duel::state::DuelState;
 
-const WORLDS: i32 = 8;
+/// The search's effort unless `NEUE_ROAD_MOVES` and `NEUE_ROAD_WORLDS` say another: its fast strength.
 const MOVES: i32 = 5_000;
+const WORLDS: i32 = 8;
 
 struct Dice(u64);
 
@@ -98,6 +99,9 @@ fn an_evening_s_tables_solved() {
         .filter(|(n, _)| n % of == k)
         .collect();
     logs.sort();
+    let blank = std::env::var_os("NEUE_ROAD_BLANK").is_some();
+    let of = |name: &str, or: i32| std::env::var(name).ok().map_or(or, |v| v.parse().expect("a number"));
+    let (moves, worlds) = (of("NEUE_ROAD_MOVES", MOVES), of("NEUE_ROAD_WORLDS", WORLDS));
     let kit = bench::kit();
     let mut out = String::new();
     for (n, path) in logs {
@@ -114,12 +118,13 @@ fn an_evening_s_tables_solved() {
         let s = &game.state;
         let seen = Seen::of(&game, seat, &kit, brief::SELF);
         let field = game.header.seats.iter().map(|d| Strategy { share: 0.5, lists: vec![d.main.clone()] }).collect();
-        let d = regret::decide(&seen, &Prior::Field(field), &kit, &Ask::new(WORLDS, MOVES));
+        let prior = if blank { Prior::Blank } else { Prior::Field(field) };
+        let d = regret::decide(&seen, &prior, &kit, &Ask::new(worlds, moves));
         let mut ways: Vec<String> =
             d.all.iter().map(|w| format!("{} r{:.4} m{:.4}", root(s, &w.root), w.regret, w.mean)).collect();
         ways.sort();
         let chosen = d.choice.as_ref().map_or("nothing".to_string(), |w| root(s, &w.root));
-        let settings = Settings { budget: MOVES, ..Settings::default() };
+        let settings = Settings { budget: moves, ..Settings::default() };
         let turn = turn_solve::solve(&game, seat, &kit, brief::FULL, settings, None).map_or("-".to_string(), |t| {
             let steps: Vec<String> = t.result.steps.iter().map(|x| step(s, x)).collect();
             format!("{:.4} {} {}", t.result.value, t.result.complete, steps.join("; "))
