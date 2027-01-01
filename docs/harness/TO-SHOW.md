@@ -30,6 +30,7 @@ to already is not here (`DECISIONS.md` has those).
 | 22 | Where a cost of Ai's is shown, the day its prices are of: "at list prices, 1 January 2027" | hunt/ai | built at `72573935c3`; words alone, no picture needed |
 | 23 | **Bring decks in** (the rest of entry 110): several files, a folder or a drop become one question: what is new, what is here already and stays out until asked for, what could not be read; one Undo for all. Asked as one yes, with both of its questions answered by our advice: decks that are here stay out, and no tag by the folder's name | improve-a | a form with pictures (bring-decks-desk.png, bring-decks-phone.png), not built; critic A: yes, with one thing to add: a deck of the same cards with groups or plans that the one here has not |
 | 24 | Neue opening where its folder lies on a network drive: one computer at a time, a copy made on this computer first, and where another left it open the question "Is Neue still open on “…”?" with *Do not open* first (B1601) | r68a, rust-work/r68a whole | built; the trial on Windows waits; share-question.png. Only if it joins; nobody needs it for the week |
+| 25 | The World: a study's groups chosen by a press and not written (LATER 94), *Openings* with the groups under it | r76b, its steps 1 and 2 | To be built and drawn; small, and a line on the page |
 
 **Row 18, what is said where Android refuses** (hunt/platform with critic A's plainer words, 11:18 UTC, `cb622e622f`):
 
@@ -41,7 +42,7 @@ to already is not here (`DECISIONS.md` has those).
   nothing was copied. Copy a part of it."
 - "The microphone could not be used: a call or another app may have it. Try again once it is free." "Your phone's speech service needs a moment. Wait a little, then try again."
 
-**The page's words are written**: critic A, `docs/rust/handoff/critic-a-page-for-kai.md` on improve/a-critic: 25 numbers, the eleven questions first (two more below), each put so that yes is our advice; with a picture for each that needs one. Before it goes out the lead
+**The page's words are written**: critic A, `docs/rust/handoff/critic-a-page-for-kai.md` on improve/a-critic: 29 numbers, 15 to decide first (14 and 15 are the two below, and come out if kai has answered them), each put so that yes is our advice; with a picture for each that needs one. Before it goes out the lead
 puts row 5's sentences beside the page's own, takes off what is not built, and adds the two questions below if they are still open.
 
 Asked already and open: whether Enter on *Did you mean* only writes the guess (LATER 84); whether the sample decks may stay public.
