@@ -155,7 +155,9 @@ fn transcript() -> String {
                     Kind::Words => out.push_str(&format!("{line}{}\n", heard.words)),
                     Kind::Table(rows) => {
                         out.push_str(&format!("{line}table: {}\n", heard.words));
-                        rows.iter().for_each(|row| out.push_str(&format!("  {row}\n")));
+                        for row in rows {
+                            out.push_str(&format!("  {row}\n"));
+                        }
                     }
                 }
             }
