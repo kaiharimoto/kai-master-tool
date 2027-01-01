@@ -8,13 +8,15 @@ use neue_core::ai::web::search_results::{self, Hit};
 use neue_core::ai::web::url_guard;
 use neue_core::ai::wire::unreachable::{self, Fault};
 use neue_core::kotlin;
-use neue_net::live::{self, Ask, Got, Place, Stop};
+use neue_net::live::{self, Ask, Got, Head, Place, Stop};
 use std::time::Duration;
 
 /// `UrlGuard.get`'s most redirects.
 pub const HOPS: usize = 5;
 /// The most of a page that is read, in bytes: more than [`KEPT`] characters are, however many bytes each takes.
 const MOST: usize = 8 * 1024 * 1024;
+/// `MAX_FETCH`: the most a picture may be, in bytes: a card's art, never a whole site.
+pub const PICTURE: usize = 25 * 1024 * 1024;
 /// `MAX_BODY`: the most of it that is kept, in UTF-16 units.
 pub const KEPT: usize = 2_000_000;
 
@@ -31,6 +33,9 @@ pub struct Page {
 
 /// Whoever asks for one address: the network, or a test's own web. It follows nothing itself.
 pub type Asks<'a> = &'a mut dyn FnMut(&str) -> Result<Page, Fault>;
+
+/// One address's status, where it sends on to (empty when it does not), and what it holds.
+pub type Held<T = Vec<u8>> = (u16, String, T);
 
 /// The network, for a [`page`] or a [`search`]: `stop` ends what is under way.
 pub fn network(stop: &Stop) -> impl FnMut(&str) -> Result<Page, Fault> {
@@ -56,6 +61,13 @@ pub fn request(place: Place, url: &str) -> Ask {
 ///
 /// Why it brought nothing, or was stopped.
 pub fn read(ask: Ask, stop: &Stop) -> Result<Page, Fault> {
+    let (head, bytes) = held(ask, stop)?;
+    let body = if bytes.is_empty() { String::new() } else { words(&bytes, &head.content_type) };
+    Ok(Page { status: head.status, location: head.location, body })
+}
+
+/// A request's head, and what came after it: nothing of one that sends on.
+fn held(ask: Ask, stop: &Stop) -> Result<(Head, Vec<u8>), Fault> {
     let mut coming = live::ask(ask, stop);
     let ended = |got| if let Got::Failed(why) = got { why } else { refusal("Stopped.") };
     let head = match coming.got() {
@@ -63,12 +75,8 @@ pub fn read(ask: Ask, stop: &Stop) -> Result<Page, Fault> {
         other => return Err(ended(other)),
     };
     // Only where it sends on is read of one that does.
-    let body = if sends_on(head.status, &head.location) {
-        String::new()
-    } else {
-        words(&coming.bytes().map_err(ended)?, &head.content_type)
-    };
-    Ok(Page { status: head.status, location: head.location, body })
+    let bytes = if sends_on(head.status, &head.location) { Vec::new() } else { coming.bytes().map_err(ended)? };
+    Ok((head, bytes))
 }
 
 fn sends_on(status: u16, location: &str) -> bool {
@@ -102,21 +110,60 @@ fn words(bytes: &[u8], content_type: &str) -> String {
 ///
 /// Why it was not read, for [`unreachable::of`] to put in words.
 pub fn page(asks: Asks<'_>, url: &str) -> Result<String, Fault> {
+    let mut asks = |at: &str| asks(at).map(|page| (page.status, page.location, page.body));
+    followed(&mut asks, url).map(kept)
+}
+
+/// How a picture is asked for: as a page is, for a kind Skia reads before any other, and a byte more than it may be.
+#[must_use]
+pub fn picture_request(place: Place, url: &str) -> Ask {
+    let mut ask = request(place, url);
+    let kinds = "image/png,image/jpeg,image/webp,image/gif,image/*;q=0.5";
+    ask.headers = vec![("Accept".to_string(), kinds.to_string())];
+    ask.most = PICTURE + 1;
+    ask
+}
+
+/// What one request for a picture brings back.
+///
+/// # Errors
+///
+/// Why it brought nothing, or was stopped.
+pub fn read_picture(ask: Ask, stop: &Stop) -> Result<Held, Fault> {
+    held(ask, stop).map(|(head, bytes)| (head.status, head.location, bytes))
+}
+
+/// `fetchPicture`, of an address on the web: what it holds, whatever that is, every place it is sent on to asked of
+/// [`url_guard::refusal`] as a page's is. Kotlin asked a plain `http` one as well, and followed wherever it was sent.
+///
+/// # Errors
+///
+/// Why it was not read. One larger than [`PICTURE`] is refused: cut off there it would be half a picture.
+pub fn picture(asks: &mut dyn FnMut(&str) -> Result<Held, Fault>, url: &str) -> Result<Vec<u8>, Fault> {
+    let bytes = followed(asks, url)?;
+    if bytes.len() > PICTURE {
+        return Err(refusal(&format!("It is larger than {} MB.", PICTURE / (1024 * 1024))));
+    }
+    Ok(bytes)
+}
+
+/// What `url` holds, or the place it sends on to, each place asked of [`url_guard::refusal`] before it is asked for.
+fn followed<T>(asks: &mut dyn FnMut(&str) -> Result<Held<T>, Fault>, url: &str) -> Result<T, Fault> {
     let mut at = kotlin::trim(url).to_string();
     for _ in 0..=HOPS {
         if let Some(why) = url_guard::refusal(&at) {
             return Err(refusal(&why));
         }
-        let page = asks(&at)?;
-        if sends_on(page.status, &page.location) {
-            at = sent_on(&at, &page.location);
+        let (status, location, holds) = asks(&at)?;
+        if sends_on(status, &location) {
+            at = sent_on(&at, &location);
             continue;
         }
-        if !(200..300).contains(&page.status) {
-            let said = format!("{} answered {} {}", unreachable::host(&at), page.status, live::reason(page.status));
+        if !(200..300).contains(&status) {
+            let said = format!("{} answered {status} {}", unreachable::host(&at), live::reason(status));
             return Err(refusal(&said));
         }
-        return Ok(kept(page.body));
+        return Ok(holds);
     }
     Err(refusal(&format!("Too many redirects from \u{201c}{url}\u{201d}.")))
 }

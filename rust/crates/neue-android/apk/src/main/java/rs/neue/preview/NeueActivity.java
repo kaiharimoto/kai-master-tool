@@ -177,6 +177,8 @@ public final class NeueActivity extends GameActivity {
     static final int PLAY = 41;
     /** Not asked: a picture another app beside this one let go of over the page ({@link #dragged}). */
     static final int DROPPED = 42;
+    /** Not asked: a picture that a browser let go of over the page by its address alone ({@link #linked}). Done: it is being fetched. */
+    static final int LINKED = 43;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -707,7 +709,9 @@ public final class NeueActivity extends GameActivity {
                     // The name alone: the provider lends what lies in its one folder, and nothing beside it.
                     File file = new File(shared(), new File(dropped).getName());
                     Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
-                    brought(ClipData.newRawUri("", uri), DROPPED);
+                    if (!brought(ClipData.newRawUri("", uri), DROPPED)) {
+                        Rust.answered(DROPPED, NOT_FOUND, "", "");
+                    }
                 } catch (IOException | RuntimeException e) {
                     Say.line(ASK, "the walk's picture was not let go of: " + e.getClass().getSimpleName());
                 }
@@ -1051,28 +1055,34 @@ public final class NeueActivity extends GameActivity {
 
     /**
      * What another app beside this one carries over the page: a picture is taken as it is let go of ({@code droppedPicture}), and
-     * nothing else. Android lets it be read by the grant asked for that one drop, which goes back once it is read.
+     * nothing else. Android lets it be read by the grant asked for that one drop, which goes back once it is read. A browser may
+     * carry no more than the picture's address ({@code droppedLink}), which is fetched once the grant went back.
      */
     private boolean dragged(DragEvent event) {
         if (event.getAction() == DragEvent.ACTION_DRAG_STARTED) {
             ClipDescription carried = event.getClipDescription();
-            return carried != null && carried.hasMimeType("image/*");
+            return carried != null && (carried.hasMimeType("image/*") || carried.hasMimeType("text/html")
+                    || carried.hasMimeType("text/uri-list") || carried.hasMimeType("text/plain"));
         }
         if (event.getAction() == DragEvent.ACTION_DROP) {
             ClipData clip = event.getClipData();
             DragAndDropPermissions grant = requestDragAndDropPermissions(event);
             off(() -> {
+                boolean linked = false;
                 try {
                     if (ours(clip)) {
                         // This app lets go of nothing over itself: another names a file of ours, and gets no further with it.
                         Rust.answered(DROPPED, NOT_FOUND, "", "");
                     } else {
-                        brought(clip, DROPPED);
+                        linked = !brought(clip, DROPPED);
                     }
                 } finally {
                     if (grant != null) {
                         grant.release();
                     }
+                }
+                if (linked) {
+                    linked(clip);
                 }
             });
         }
@@ -1092,8 +1102,36 @@ public final class NeueActivity extends GameActivity {
         return false;
     }
 
-    /** The first picture on the clipboard, or in what was let go of here ({@code pictureIn}); none, said so. */
-    private void brought(ClipData clip, int what) {
+    /** The picture at the address a browser let go of ({@code fetchPicture}): what it says it is called is nobody's to go by. */
+    private void linked(ClipData clip) {
+        String address = null;
+        for (int i = 0; clip != null && address == null && i < clip.getItemCount(); i++) {
+            ClipData.Item item = clip.getItemAt(i);
+            CharSequence words = item.getText() != null ? item.getText() : item.getUri() != null ? item.getUri().toString() : "";
+            address = Rust.pictureAt(item.getHtmlText() != null ? item.getHtmlText() : "", words.toString());
+        }
+        if (address == null) {
+            Rust.answered(DROPPED, NOT_FOUND, "", "");
+            return;
+        }
+        try {
+            byte[] bytes = Rust.fetched(address);
+            if (bytes == null) {
+                Rust.answered(LINKED, NOT_FOUND, "", "");
+                return;
+            }
+            PictureRead read = readable("dropped.png", bytes);
+            Rust.picked(LINKED, read.name, read.bytes);
+        } catch (OutOfMemoryError e) {
+            Rust.answered(LINKED, TOO_LARGE, "", NO_MEMORY);
+        }
+    }
+
+    /**
+     * The first picture on the clipboard, or in what was let go of here ({@code pictureIn}); none, said so, but of what was let go of
+     * here: whether there was one is given back, since it may name one by its address.
+     */
+    private boolean brought(ClipData clip, int what) {
         for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
             Uri uri = clip.getItemAt(i).getUri();
             String type = null;
@@ -1113,20 +1151,23 @@ public final class NeueActivity extends GameActivity {
                 byte[] bytes = bytes(uri, Rust.most(PICTURE));
                 if (bytes == null) {
                     Rust.answered(what, TOO_LARGE, "", "");
-                    return;
+                    return true;
                 }
                 String name = displayName(uri);
                 PictureRead read = readable(name != null ? name : what == PASTE ? "pasted.png" : "picture.png", bytes);
                 Rust.picked(what, read.name, read.bytes);
-                return;
+                return true;
             } catch (IOException e) {
                 Say.line(ASK, "a picture was not read: " + e.getClass().getSimpleName());
             } catch (OutOfMemoryError e) {
                 Rust.answered(what, TOO_LARGE, "", NO_MEMORY);
-                return;
+                return true;
             }
         }
-        Rust.answered(what, NOT_FOUND, "", "");
+        if (what != DROPPED) {
+            Rust.answered(what, NOT_FOUND, "", "");
+        }
+        return false;
     }
 
     /**

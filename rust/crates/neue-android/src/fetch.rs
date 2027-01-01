@@ -10,12 +10,15 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_ai::web;
 use neue_core::data::pool_sync::{self, PoolCheck, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
 use neue_core::search::card_index::CardIndex;
 use neue_host::kept::{keep, kept_as};
 use neue_host::pool::{Ended, Steps};
+use neue_net::live::{Place, Stop};
 use neue_pages::art_library::Library;
+use neue_pages::brought;
 use neue_pages::faces;
 use neue_pages::offline::Job;
 use neue_profile::DataRoot;
@@ -62,6 +65,21 @@ pub fn tell(found: Found) {
 /// What the threads found since the last look.
 pub fn take() -> Vec<Found> {
     std::mem::take(&mut *lock(&FOUND))
+}
+
+/// What is at the address of a picture a browser let go of here, which may hold the picture itself. The log says how it went, and
+/// neither the address nor its host.
+pub fn dropped(address: &str) -> Option<Vec<u8>> {
+    let stop = Stop::new();
+    let mut asks = |at: &str| web::read_picture(web::picture_request(Place::Page, at), &stop);
+    let bytes = match brought::within(address) {
+        Some(bytes) => Some(bytes),
+        None => web::picture(&mut asks, address).ok(),
+    }
+    .filter(|bytes| !bytes.is_empty());
+    let how = bytes.as_ref().map_or_else(|| "nothing came".to_string(), |bytes| format!("{} bytes", bytes.len()));
+    say(NET, &format!("a dropped picture's address: {how}"));
+    bytes
 }
 
 /// Now, in epoch milliseconds.

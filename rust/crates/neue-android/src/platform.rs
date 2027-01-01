@@ -494,6 +494,41 @@ pub extern "system" fn Java_rs_neue_preview_Rust_words<'local>(
     .resolve::<LogErrorAndDefault>()
 }
 
+/// `Rust.pictureAt(html, text)`: the address of the picture a browser let go of ([`neue_pages::brought::link`]), and the app told
+/// that it is being fetched; null where there is none.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_pictureAt<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    html: JString<'local>,
+    text: JString<'local>,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let (html, text) = (html.try_to_string(env)?, text.try_to_string(env)?);
+        let Some(address) = neue_pages::brought::link(&html, &text) else { return Ok(JString::default()) };
+        crate::asks::answered(crate::asks::what::LINKED, crate::asks::outcome::DONE, String::new(), String::new());
+        wake();
+        env.new_string(address)
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// `Rust.fetched(address)`: what is at a picture's address, waited for on Java's own thread; null where nothing came.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_fetched<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    address: JString<'local>,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
+        match crate::fetch::dropped(&address.try_to_string(env)?) {
+            Some(bytes) => env.byte_array_from_slice(&bytes),
+            None => Ok(JByteArray::default()),
+        }
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
 /// `Rust.picked(ask, name, bytes)`: a file the person chose, or the picture on the clipboard.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_picked<'local>(

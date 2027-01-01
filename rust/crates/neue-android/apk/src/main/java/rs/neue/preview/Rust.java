@@ -85,6 +85,15 @@ final class Rust {
     /** The codes read out of a picture or by the camera. */
     static native void codesRead(int ask, String[] texts);
 
+    /**
+     * The address of the picture that a browser's {@code html} or {@code text} names ({@code droppedLink}), which the app is told is
+     * being fetched; null where neither names one.
+     */
+    static native String pictureAt(String html, String text);
+
+    /** What is at a picture's address ({@code fetchPicture}), waited for; null where nothing came. */
+    static native byte[] fetched(String address);
+
     /** A file the person chose, or the picture on the clipboard ({@code NeueActivity.ask}'s numbers). */
     static native void picked(int ask, String name, byte[] bytes);
 

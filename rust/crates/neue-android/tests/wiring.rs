@@ -674,10 +674,10 @@ fn nothing_of_ours_is_taken_from_another_apps_hand() {
             && at("} else {") < at("brought(clip, DROPPED);")
     );
     assert_eq!(drop.matches("brought(").count(), 1);
-    let ours = part("private boolean ours(ClipData clip) {", "private void brought(");
+    let ours = part("private boolean ours(ClipData clip) {", "private boolean brought(");
     assert!(ours.contains("lender.substring(lender.lastIndexOf('@') + 1).startsWith(getPackageName() + \".\")"));
     // Nor is another app's word for where it lies the way to a file here: only what a lender hands over is read.
-    let read = part("private void brought(ClipData clip, int what) {", "Rust.answered(what, NOT_FOUND");
+    let read = part("private boolean brought(ClipData clip, int what) {", "Rust.answered(what, NOT_FOUND");
     let (scheme, bytes) =
         (read.find("if (what == DROPPED && !\"content\".equals(uri.getScheme())) {"), read.find("bytes(uri, "));
     assert!(scheme.is_some() && scheme < bytes);
@@ -686,6 +686,31 @@ fn nothing_of_ours_is_taken_from_another_apps_hand() {
     for named in manifest.split("android:authorities=\"").skip(1) {
         assert!(named.starts_with("${applicationId}."), "{}", named.lines().next().unwrap_or_default());
     }
+}
+
+/// A browser lets go of a picture's address alone (B1672): it is fetched by the door a page of the web is, off the thread that draws,
+/// where no picture was carried itself, nothing of ours was named, and the grant of the drop went back.
+#[test]
+fn a_picture_dropped_by_its_address_is_fetched_by_the_guarded_door() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let part = |from: &str, to: &str| java.split(from).nth(1).and_then(|rest| rest.split(to).next()).expect(from);
+    let drop = part("private boolean dragged(DragEvent event) {", "private boolean ours(");
+    let at = |line: &str| drop.find(line).expect(line);
+    for kind in ["image/*", "text/html", "text/uri-list", "text/plain"] {
+        assert_eq!(drop.matches(&format!("carried.hasMimeType(\"{kind}\")")).count(), 1, "{kind}");
+    }
+    assert!(
+        at("off(() -> {") < at("} else {")
+            && at("} else {") < at("linked = !brought(clip, DROPPED);")
+            && at("grant.release();") < at("linked(clip);")
+    );
+    assert!(part("private void linked(ClipData clip) {", "\n    }\n").contains("= readable("));
+    assert_eq!(java.matches("Rust.fetched(").count(), 1);
+    let fetch = include_str!("../src/fetch.rs").split_whitespace().collect::<Vec<_>>().join(" ");
+    let door =
+        fetch.split("pub fn dropped(address: &str)").nth(1).and_then(|rest| rest.split(" } /// ").next()).expect("it");
+    assert!(door.contains("web::picture(&mut asks, address)") && door.contains("picture_request(Place::Page, at)"));
+    assert!(!door.contains("{address}"), "the log never holds it");
 }
 
 /// Whatever file a person gives, one the device has no memory for is said to be too large, and does not end the app: a photo too (B1638).

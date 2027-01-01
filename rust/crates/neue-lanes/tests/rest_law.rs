@@ -390,7 +390,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     (
         "wake(",
         "neue-android/src/platform.rs",
-        10,
+        11,
         "the system handed something over, or the input method said what it holds: after a telling, or by the person's hand",
     ),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),

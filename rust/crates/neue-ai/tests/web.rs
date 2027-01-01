@@ -1,6 +1,6 @@
 //! `AiWebClientTest`, transcribed by name over a web made up here, and where a page may send on to. Nothing is asked for.
 
-use neue_ai::web::{self, HOPS, KEPT, Page, page, search, sent_on};
+use neue_ai::web::{self, HOPS, KEPT, Page, page, picture, search, sent_on};
 use neue_core::ai::wire::unreachable::{self, Fault};
 use neue_net::live::{Place, Stop};
 
@@ -239,4 +239,46 @@ fn an_address_is_parted_at_its_first_marks() {
     ] {
         assert_eq!(sent_on(from, to), at, "{to} from {from}");
     }
+}
+
+/// A picture's address goes where a page's may and nowhere else, whoever sends it on, and comes whole or not at all.
+#[test]
+fn a_picture_is_fetched_as_a_page_is_and_never_half() {
+    let fetch = |url: &str, to: &str, holds: usize| {
+        let mut asked = Vec::new();
+        let mut asks = |at: &str| {
+            asked.push(at.to_string());
+            let sent = asked.len() == 1 && !to.is_empty();
+            Ok(if sent { (302, to.to_string(), Vec::new()) } else { (200, String::new(), vec![7; holds]) })
+        };
+        (picture(&mut asks, url).map(|bytes| bytes.len()).ok(), asked.len())
+    };
+    assert_eq!(fetch("https://example.com/a.png", "", 9), (Some(9), 1));
+    assert_eq!(fetch("https://example.com/a.png", "//example.net/b.png", 9), (Some(9), 2));
+    for to in ["http://example.net/", "https://127.0.0.1/", "https://192.168.0.1/", "https://[::1]/", "file:///a"] {
+        assert_eq!(fetch("https://example.com/a.png", to, 9), (None, 1), "{to}");
+        assert_eq!(fetch(to, "", 9), (None, 0), "{to}");
+    }
+    assert_eq!(fetch("https://example.com/a.png", "", web::PICTURE), (Some(web::PICTURE), 1));
+    assert_eq!(fetch("https://example.com/a.png", "", web::PICTURE + 1), (None, 1));
+
+    let mut gone = |_: &str| Ok((404, String::new(), vec![7]));
+    let why = picture(&mut gone, "https://example.com/a.png").expect_err("gone");
+    assert_eq!(why.message.as_deref(), Some("example.com answered 404 Not Found"));
+}
+
+/// Its bytes are left as they came, and nothing is read of a place that sends on.
+#[test]
+fn a_picture_is_read_as_its_bytes() {
+    let bytes = [0x89, b'P', 0xFF, 0, b'\r', b'\n', 0xE9];
+    let at = server::server(vec![
+        said("200 OK\r\nContent-Type: image/png; charset=utf-16", &bytes),
+        said("302 Found\r\nLocation: https://example.org/", b"Not read."),
+    ])
+    .0;
+    let read = || web::read_picture(web::picture_request(Place::Model, &at), &Stop::new()).expect("read");
+    assert_eq!(read(), (200, String::new(), bytes.to_vec()));
+    assert_eq!(read(), (302, "https://example.org/".to_string(), Vec::new()));
+    let ask = web::picture_request(Place::Page, "https://example.com/");
+    assert_eq!((ask.most, ask.place, ask.raw), (web::PICTURE + 1, Place::Page, true));
 }

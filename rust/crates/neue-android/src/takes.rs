@@ -57,7 +57,7 @@ mod tests {
             assert!(takes.contains(&format!("case \"{what}\":")), "{what}");
         }
         let (activity, asks) = (read("NeueActivity.java"), include_str!("asks.rs"));
-        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26), ("PLAY", 41), ("DROPPED", 42)] {
+        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26), ("PLAY", 41), ("DROPPED", 42), ("LINKED", 43)] {
             assert!(activity.contains(&format!("static final int {name} = {number};")), "{name}");
             assert!(asks.contains(&format!("pub const {name}: i32 = {number};")), "{name}");
         }
@@ -71,16 +71,14 @@ mod tests {
         // and nowhere else, asked for by its bytes and never by what it is called (B1589).
         let kinds = [
             (
-                "chosen(Uri uri, int what) {",
+                "void chosen(Uri uri, int what) {",
                 "if (what == PICTURE && bytes != null) {\n                PictureRead read = readable(name, bytes);",
             ),
-            ("brought(ClipData clip, int what) {", "Rust.picked(what, read.name, read.bytes);"),
+            ("boolean brought(ClipData clip, int what) {", "Rust.picked(what, read.name, read.bytes);"),
         ];
         for (door, line) in kinds {
-            let door = activity
-                .split(&format!("    private void {door}"))
-                .nth(1)
-                .and_then(|rest| rest.split("\n    }\n").next());
+            let door =
+                activity.split(&format!("    private {door}")).nth(1).and_then(|rest| rest.split("\n    }\n").next());
             assert!(door.is_some_and(|door| door.contains(line) && door.contains("= readable(")), "{line}");
         }
         let read = read("PictureRead.java");

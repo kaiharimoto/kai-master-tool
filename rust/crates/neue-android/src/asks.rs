@@ -108,6 +108,8 @@ pub mod what {
     pub const PLAY: i32 = 41;
     /// Not asked: a picture another app beside this one let go of over the page, read as the clipboard's is.
     pub const DROPPED: i32 = 42;
+    /// Not asked: a picture that a browser let go of over the page by its address alone. Done is that it is being fetched.
+    pub const LINKED: i32 = 43;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -129,7 +131,7 @@ pub mod outcome {
 /// What the file `ask` brings is for.
 pub fn opens(ask: i32) -> Opens {
     match ask {
-        what::SCAN_PICTURE | what::PICTURE | what::PASTE | what::PHOTO | what::DROPPED => Opens::Picture,
+        what::SCAN_PICTURE | what::PICTURE | what::PASTE | what::PHOTO | what::DROPPED | what::LINKED => Opens::Picture,
         what::BACKUP => Opens::Backup,
         what::TALK => Opens::Talk,
         what::ART => Opens::Art,
@@ -356,6 +358,10 @@ impl Asks {
     /// A file the person chose, or the picture on the clipboard, to whoever its kind is for.
     fn picked(&mut self, host: &mut Host, from: i32, name: String, bytes: Vec<u8>) {
         say(ASK, &format!("{}: {}, {} bytes", source(from), given(&name, "a file"), bytes.len()));
+        if from == what::LINKED {
+            brought::fetched(&mut host.app, &name, &bytes);
+            return;
+        }
         if from == what::DROPPED {
             brought::dropped(&mut host.app, &name, &bytes);
             return;
@@ -381,6 +387,7 @@ impl Asks {
             what::DROPPED if ended == outcome::NOT_FOUND => {
                 "No picture could be read from what was dropped.".to_string()
             }
+            what::LINKED if ended == outcome::NOT_FOUND => brought::UNFETCHED.to_string(),
             what::DATA_FOLDER if ended == outcome::FAILED => {
                 "No Files app on this device would show the data folder.".to_string()
             }
@@ -492,6 +499,8 @@ impl Asks {
                 self.whose.taken(host.app.folder.as_ref());
                 no_code(host, from, ended);
             }
+            // It is being fetched: what is there now is what it is for.
+            Answer::Ended { ask: what::LINKED, outcome: outcome::DONE, .. } => brought::fetching(&mut host.app),
             Answer::Codes { ask: from, texts } => self.codes(app, host, from, &texts),
             Answer::Picked { ask: from, name, bytes } => self.picked(host, from, name, bytes),
             Answer::Ended {
@@ -500,6 +509,7 @@ impl Asks {
                     | what::PASTE
                     | what::PHOTO
                     | what::DROPPED
+                    | what::LINKED
                     | what::BACKUP
                     | what::TALK
                     | what::ART
@@ -719,6 +729,7 @@ fn source(what: i32) -> &'static str {
         what::PASTE => "the clipboard's picture",
         what::PHOTO => "a photo",
         what::DROPPED => "a dropped picture",
+        what::LINKED => "a dropped picture's address",
         what::CHOOSE_FOLDER => "folder",
         what::COPY => "copy",
         what::BACKUP => "backup",

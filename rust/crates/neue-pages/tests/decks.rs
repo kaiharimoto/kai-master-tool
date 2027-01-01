@@ -1589,6 +1589,35 @@ fn what_another_app_lets_go_of_here_is_a_picture_or_nothing() {
     assert!(shelf.says("Your own art"), "{:?}", shelf.said());
 }
 
+/// A browser lets go of a picture's address alone, and by the time it is fetched something else may be there: it is for what was
+/// there as it was let go of, and is put nowhere else (B1672).
+#[test]
+fn a_picture_fetched_is_for_what_it_was_dropped_on() {
+    use neue_pages::brought;
+    const UNUSED: &str = "The picture was not used: what it was dropped on has changed. Drop it there again.";
+    let (mut shelf, _) = reading();
+    let art = two_colours(800, 400);
+    let said = |shelf: &Shelf| shelf.hands.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+    // Nobody let go of one.
+    brought::fetched(&mut shelf.hands.app, "dropped.png", &art);
+    assert_eq!((said(&shelf).as_str(), shelf.hands.app.dialog_open()), (UNUSED, false));
+    // Another card is read by then, or none.
+    brought::fetching(&mut shelf.hands.app);
+    let (hovered, selected) = (shelf.hands.app.builder.hovered.take(), shelf.hands.app.builder.selection.take());
+    brought::fetched(&mut shelf.hands.app, "dropped.png", &art);
+    assert_eq!((said(&shelf).as_str(), shelf.hands.app.dialog_open()), (UNUSED, false));
+    (shelf.hands.app.builder.hovered, shelf.hands.app.builder.selection) = (hovered, selected);
+    // What came is a page and no picture.
+    brought::fetched(&mut shelf.hands.app, "dropped.png", b"<html>");
+    assert_eq!(said(&shelf), "That is not a picture Neue can read.");
+    brought::fetched(&mut shelf.hands.app, "dropped.png", &art);
+    shelf.hands.lay_out();
+    assert!(shelf.says("Your own art"), "{:?}", shelf.said());
+    // And that dialog took the card's place: another for the card is not the dialog's.
+    brought::fetched(&mut shelf.hands.app, "dropped.png", &art);
+    assert_eq!(said(&shelf), UNUSED);
+}
+
 #[test]
 fn a_picture_dropped_is_cropped_into_the_cards_art_box_and_kept_as_its_own() {
     let (mut shelf, card) = reading();
