@@ -2371,3 +2371,10 @@ not wait: they keep what would be lost.
 **1 January, 16:41 UTC. Two people at one screen are offered a duel (LATER 107).** Reviewer C, two at a shared screen, and critic A, a tablet between two people, met the same within an hour: nothing
 offers it, and both hands lie open until somebody finds *Only this seat's eyes*. It is built by reviewer C's form: a choice of its own among *Who you play*, the dice without a cover, *Hand over*
 at such a table alone, one defaulted field in the duel's header. On commits of its own; kai looks at it with a picture before it joins, and it is no sixteenth question.
+
+**1 January, 17:03 UTC: the duel gate is asked before a round is named.** The locked round fell at *Whole duels*: 88 of 400
+duels are not as kept, the game's rules broken by none. Each has the search at a seat; B1709 changed how it shares its turn
+among the battles, and its prints were not written with the other kept answers. Whoever changes the search, the rules or the
+referee runs `xtask duel-gate --to 400` and `--hands` in release first and says how many duels move; r710a-sync asks it before
+it names a hash. The prints are written again only once the lead has held that nothing but that file moved them, and read who
+wins more by it. The round's other runs go on.
