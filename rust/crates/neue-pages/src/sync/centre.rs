@@ -672,15 +672,10 @@ impl SyncCenter {
                         ways.log(&format!("sync: {path} cannot be read on one of its sides: it waits as it is"));
                     }
                 }
-                if let Some(first) = report.aside.first() {
-                    app.note(aside(app, first, report.aside.len()));
-                } else if let Some(first) = report.replaced.first() {
-                    app.note_lasting(replaced(app, first, report.replaced.len()), 20_000);
-                }
                 if !counted(&report).is_empty() {
                     self.did = Some(report.clone());
                 }
-                if let Some(words) = gave_way(&report.gave_way) {
+                if let Some(words) = put_by(app, &report) {
                     app.notes.beside(Note::new(words).lasting(20_000));
                 }
                 (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
@@ -1267,6 +1262,14 @@ fn art(art: Art) -> String {
             format!(" Guide artwork this session \u{b7} {sent} sent \u{b7} {received} received.")
         }
     }
+}
+
+/// All that a sync put aside, in one note: a second would take the place of the first.
+pub(super) fn put_by(app: &App, report: &SyncReport) -> Option<String> {
+    let of = |all: &[String], said: fn(&App, &str, usize) -> String| all.first().map(|one| said(app, one, all.len()));
+    let all = [of(&report.aside, aside), of(&report.replaced, replaced), gave_way(&report.gave_way)];
+    let all: Vec<String> = all.into_iter().flatten().collect();
+    (!all.is_empty()).then(|| all.join(" "))
 }
 
 /// What is said of the files changed on two devices, whose older version was put aside.

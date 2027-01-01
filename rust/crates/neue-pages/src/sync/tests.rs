@@ -1354,6 +1354,15 @@ fn what_gave_way_is_said_by_its_kind() {
         )
     );
     assert_eq!(super::centre::gave_way(&[]), None);
+    // All that one sync put aside is one note, or the last would stand alone.
+    let app = Device::new("Phone").app;
+    let mut report = SyncReport { aside: strings(&["ai/SOUL.md"]), gave_way: all, ..SyncReport::default() };
+    report.replaced = strings(&["duel/rulings.json"]);
+    let said = super::centre::put_by(&app.borrow(), &report).expect("said");
+    for part in ["Ai's voice was changed", "The table's list of house rulings was not the same", "Your list"] {
+        assert!(said.contains(part), "{said}");
+    }
+    assert_eq!(super::centre::put_by(&app.borrow(), &SyncReport::default()), None);
     let kept = super::centre::kept;
     assert_eq!(kept("Yours is", false, true), "Yours is kept on this device. To have it back, change it here again.");
     assert!(kept("The others are", true, true).ends_with("To have one back, change it here again."));
