@@ -2,7 +2,6 @@
 //! holds for it, and who goes first where they choose. Of the other player it says nothing: they are known by what they played.
 
 use neue_core::duel::log::SeatSetup;
-use neue_core::kotlin;
 use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -34,14 +33,18 @@ pub(super) struct Plan {
 pub(super) fn plans(app: &App, id: &str, across: Option<&SeatSetup>) -> Vec<Plan> {
     let stored = app.library.as_deref().and_then(|library| decks::by_id(library, id).ok().flatten());
     let Some(stored) = stored else { return Vec::new() };
-    let theirs = |m: &Matchup| {
-        across.is_none_or(|seat| match &m.deck_id {
-            Some(id) => seat.deck_id.as_ref() == Some(id),
-            None => kotlin::equals_ignore_case(kotlin::trim(&m.name), kotlin::trim(&seat.deck_name)),
-        })
+    let siding = webs::siding_of(app, &stored);
+    // Of several against one deck every page sides by the same one, and so does a table (B1864).
+    let counts = |m: &&Matchup| {
+        let used = siding.against(m.deck_id.as_deref(), Some(&m.name));
+        used.is_some_and(|used| used.id == m.id)
+    };
+    let of: Vec<&Matchup> = match across {
+        Some(seat) => siding.against(seat.deck_id.as_deref(), Some(&seat.deck_name)).into_iter().collect(),
+        None => siding.matchups.iter().filter(counts).collect(),
     };
     let mut plans = Vec::new();
-    for matchup in webs::siding_of(app, &stored).matchups.iter().filter(|m| theirs(m)) {
+    for matchup in of {
         for turn in [Turn::First, Turn::Second] {
             let cards = matchup.plan(turn).clone();
             if cards.sided() {
