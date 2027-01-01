@@ -70,6 +70,9 @@ and every step that was not done already went through. Five steps of thirteen st
 of run 53069356885, 2.0.0 (1.90.3's code) and 2.1.0 (the joined tree at `8a6c809e28`), then 2.0.0, 1.3.9 and 1.90.3 again. At each turn a deck, a web, a game, a play and a word of memory were made, and a goal where there are goals. **Nothing of it was
 lost at any turn, nor anything made on the way**, and each was open in 0.6 to 3.2 s. The joined tree's own files under `ai/run/` go as said above. On Linux; the other systems have the same code for the folder, and their own walk of the installers. **To be asked again of the second tree before its release**: some two minutes, with its program in the place of 2.1.0.
 
+**And again with the second tree as it stood that morning** (`cb48538a1f`, sixteen of its seventeen series, built as a release): 1.3.9, 1.90.3, 2.0.0, 2.1.0, 2.0.0, 1.3.9, 1.90.3, 2.1.0, and straight from 1.3.9 to 2.1.0 and back,
+twice. Nothing lost at any of the twelve turns; the same three files of `ai/run` are swept by 2.0.0. 2.1.0 opened after 0.4 to 0.6 s. To be asked once more of the commit that is released.
+
 ## Two things that would have broken on the day of 2.0.0
 
 1. **The switch trial took the newest release for the Kotlin app**, and `rust-android-day.yml` the latest APK: ours, from 2.0.0 on. Both take the newest version under 2 since 31 December, in the base of 1.90.3, whose runs are all made anew. So nothing is left to do on the day.
