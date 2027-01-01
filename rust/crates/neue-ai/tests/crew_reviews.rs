@@ -9,6 +9,8 @@ use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
 use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, unreadable_waiting};
 use neue_core::ai::playbook::playbook::{self, Playbook};
+use neue_core::ai::questions::asking::{self, Ask, Held, Here};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Tray};
 
 const BOOK: &str = "../guides/d-1.book.json";
 
@@ -451,4 +453,62 @@ fn a_proven_entry_is_undone_with_its_check() {
     plays(&room, CHECKS, &[a_proven]);
     plays(&room, None, &[("a", "First", Some(60))]);
     assert!(room.crews.reviews().undo("s", 1, &Saves(&room), 9).is_err_and(|why| why.contains("changed since")));
+}
+
+/// The question about the write `of`, which the person said no to, as its file holds it.
+fn refused(of: &str, data: &str) -> Tray {
+    let ask = Ask {
+        claim: format!("What a worker wrote is right: {of}"),
+        why: "It did not say.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "It is in the guide already.".into(),
+        does: Some(Deed {
+            kind: tray::WROTE.into(),
+            of: of.into(),
+            data: data.into(),
+            key: of.into(),
+            was: String::new(),
+            deck: String::new(),
+        }),
+        by: Asker { who: "crew".into(), run: String::new(), task: String::new() },
+        outside: vec!["web_fetch a page".into()],
+        unlike: String::new(),
+    };
+    let Held::New(tray, id) = asking::hold(&Tray::of("d-1"), &ask, 5) else { panic!("not held") };
+    let print = tray.get(&id).expect("there").print();
+    let here = Here { now: 6, on: "desk-1", via: "desk" };
+    asking::answer(&tray, &id, &print, false, "", &here).expect("taken")
+}
+
+/// What the person said no to in the list of questions, and what could not be taken out, is kept by nobody but their own press: not by Claude, not by a
+/// phone's letter and not by the app itself; nor is anything where that list does not read.
+#[test]
+fn what_the_person_said_no_to_is_kept_by_their_own_press_alone() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    reviews.outside().taint("s", "t1", &["a made-up page".into()]).expect("written");
+    writes(&room, WORKER, "guide:d-1", "- One.\n");
+    writes(&room, WORKER, "guide:d-1", "- One.\n- Two.\n");
+    let asked = |text: &str| room.put("../questions/d-1.json", text);
+    let write = |n: i32| reviews.of("s").into_iter().find(|w| w.n == n).expect("there");
+    let proves = |n: i32| reviews.proves("s", &write(n), (&write(n).added, "so"), &|_| true);
+    asked(&tray::encode(&refused("s/1", r#"{"resource":"guide:d-1","added":["One."]}"#)).expect("text"));
+    for said in [reviews.keep("s", 1, "Claude, for you at the desk"), reviews.keep("s", 1, ""), proves(1)] {
+        assert!(said.is_err_and(|why| why.starts_with("The person said no to this write")));
+    }
+    assert!(reviews.may_keep("s", &write(1)).is_err());
+    assert_eq!(reviews.may_keep("s", &write(2)), Ok(()), "a no is to the one write");
+    let again = CrewWrite { n: 9, ..write(1) };
+    assert!(reviews.may_keep("s", &again).is_err_and(|why| why.contains("the same in another write")));
+    // One that does not read may hold a no: nothing is kept, whichever deck's it is.
+    room.put("../questions/d-2.json", "{\"questions\":");
+    for said in [reviews.keep("s", 2, "Claude, for you at the desk"), proves(2), reviews.may_keep("s", &write(2))] {
+        assert!(said.is_err_and(|why| why.contains("questions/d-2.json is there and could not be read")));
+    }
+    assert!(reviews.of("s").iter().all(CrewWrite::pending));
+    // What they press on what the window shows them is their newest word.
+    assert_eq!(reviews.keep_pressed("s", 1), Ok(()));
+    room.put("../questions/d-2.json", "{}");
+    assert_eq!(reviews.keep("s", 2, ""), Ok(()));
 }
