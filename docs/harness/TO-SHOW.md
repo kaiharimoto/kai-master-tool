@@ -57,7 +57,7 @@ to already is not here (`DECISIONS.md` has those).
 | 47 | r64b | To look at, not asked: *Notes…* opens what Ai noted on a course, a chapter at a time (B1900). Picture to come | not shown yet |
 | 48 | r62-book | To look at, not asked: in the reader a tap on a paragraph brings *Highlight* and *Note*, which stood under every one (B1899). Picture to come | not shown yet |
 | 49 | hunt/platform | B1903: on a phone put down, one notification "Ai asks you something" with the question's first line, and "It waits for your answer" in the place of "is working" | not shown yet; the picture is to come |
-| 50 | r78a | *Next match* at the foot of the Companion's board, one press with Undo (`fd4da81c2f`) | not shown yet; the picture is to come |
+| 50 | r78a | *Next match* at the foot of the Companion's board, one press with Undo (`fd4da81c2f`) | not shown yet; the picture is to come; picture next-match.png in for-kai/show |
 | 51 | hunt/ai | In the tray: a swarm asks for matches between two decks; a yes opens the deck and the comparison and plays nothing (LATER 99). Picture to come | not shown yet |
 | 52 | r67b-apps | To look at, not asked: a new phone in place of the old one (B1893): what a backup does not hold is said as it is made, and offered as it is taken back. Six pictures b1893-* in for-kai/show | not shown yet |
 | 53 | r713 | To look at, not asked: *How to use Neue*, the first row under *App & support*, opens the help in the browser (B1912). Picture to come | not shown yet |

@@ -2389,3 +2389,13 @@ of 1 GB at the most, never the runner's own; its workflow part goes into rust-po
 was opened: twelve are answered there, and no road leads to it. A row *How to use Neue* (r713), a page "Something is wrong"
 first in the list (usability). A page that describes what the app has not got stands on no list. The README's line goes in with
 the switch; the site's waits for kai, as everything on the site does.
+
+**1 January, 17:58 UTC: the 88 duels that moved are meant.** Played here four times, 400 each: with the search's file as it was 36
+still move; with the three files of the word "tribute" (B1753) out as well none does, every line as Kotlin's. 52 are B1709's, 36
+B1753's; who wins is the same, and no rule is broken. The 1,000 tables by hand are as Kotlin's with everything in. The prints are
+written once, for the next round, with each of its own changes' share said. The round `27e7deb92b` keeps its no; the next round's
+hash has to be green whole.
+
+**A key is read by what is printed on it** (B1915), as the older app reads it: 1.90.3 and 2.0.0 read it by its place. kai is asked
+whether a keyboard of theirs is another than the American one; if none is, it goes into the first version after 2.0.0, and 2.0.0's
+notes say so in one line.
