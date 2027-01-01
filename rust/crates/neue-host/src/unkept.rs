@@ -41,6 +41,8 @@ pub(crate) struct Owing {
     pub(crate) at: Option<Instant>,
     /// Something other than the deck was among it.
     rest: bool,
+    /// Why the settings were, in the library's words.
+    pub(crate) why: Option<String>,
     /// What was being written to Ai is: nothing else says so.
     to_ai: bool,
     /// And what is half written in a dialog.
@@ -99,7 +101,8 @@ impl Host {
         self.owing.at = Some(Instant::now() + TRY_AGAIN);
         if !self.app.dialog_is::<Unkept>() {
             let refused = self.refused.as_deref().filter(|_| deck);
-            let why = self.app.folder.as_ref().map_or(Why::Said(None), |root| Why::of(root, refused));
+            let library = [refused, self.owing.why.as_deref(), webs::why_not(&self.app), prep::why_not(&self.app)];
+            let why = self.app.folder.as_ref().map_or(Why::Said(None), |root| Why::of(root, refused, &library));
             let code = deck.then(|| ydke_encode(&self.app.builder.deck));
             let asks = Unkept { words: words(&self.app, deck, rest, &why), code };
             self.app.open_dialog(asks);
@@ -149,7 +152,7 @@ impl Host {
         let rest = settings
             || duel(&self.app)
             || slides(&self.app)
-            || world::owes(&self.app)
+            || world::waits(&self.app)
             || self.owing.to_ai
             || self.owing.drafts;
         self.owing.rest |= rest;
@@ -263,18 +266,17 @@ enum Why {
 }
 
 impl Why {
-    /// By the kind of what a small file meets in `root` now, whatever language the system speaks; else `refused`, which the library said of
-    /// the deck.
-    fn of(root: &DataRoot, refused: Option<&str>) -> Self {
+    /// By the kind of what a small file meets in `root` now, whatever language the system speaks, or by what the `library` said of anything;
+    /// else `refused`, which it said of the deck.
+    fn of(root: &DataRoot, refused: Option<&str>, library: &[Option<&str>]) -> Self {
         const TRIED: &str = "operator/room";
         if !neue_store::stands(root) {
             return Why::Away;
         }
-        // As much as the library may ask for at once: a smaller file may have room where it has none.
-        let tried = root.write(TRIED, &vec![1; 512 * 1_024]);
+        let tried = root.write(TRIED, &[1; 4_096]);
         let _ = root.remove_file(TRIED);
-        // SQLite has its own words, and they are always these.
-        let library = refused.is_some_and(|why| why.contains(neue_profile::FULL));
+        // It may have no room where a small file has.
+        let library = library.iter().flatten().any(|why| why.contains(neue_profile::FULL));
         if library || tried.as_ref().is_err_and(neue_profile::Refusal::is_full) {
             Why::Full
         } else {
@@ -318,7 +320,8 @@ fn words(app: &App, deck: bool, rest: &[String], why: &Why) -> String {
     if let Some(first) = said.get_mut(..1) {
         first.make_ascii_uppercase();
     }
-    let saved = if all.len() == 1 { "it is saved by itself" } else { "they are saved by themselves" };
+    let one = all.len() == 1 && !all.iter().any(|one| one.starts_with("your ") || one == "the slides");
+    let saved = if one { "it is saved by itself" } else { "they are saved by themselves" };
     let why = match why {
         Why::Full => format!(": the disk is full. Make some room, and {saved}."),
         Why::Away => format!(": Neue cannot reach the folder its data is in. Connect it again, and {saved}."),
@@ -409,6 +412,10 @@ mod tests {
         assert!(
             said(&app, false, &rest[..1], Why::Said(None))
                 .starts_with("The duel could not be saved. Neue goes on trying")
+        );
+        assert!(
+            said(&app, false, &rest[1..], Why::Full).contains("Make some room, and they are saved by themselves."),
+            "one thing may be many"
         );
         assert!(
             said(&app, true, &[], Why::Said(Some("made up".into())))

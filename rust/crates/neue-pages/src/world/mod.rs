@@ -243,15 +243,32 @@ pub fn owes(app: &App) -> bool {
     })
 }
 
+/// Whether anything of a world waits that the app writes unasked. What is typed in the editor does only once the disk refused it: until then
+/// it is the person's to save, and is kept at the close.
+pub fn waits(app: &App) -> bool {
+    let editor = |w: &Worlds| w.refused && w.edited && w.editor_path.is_some();
+    app.held::<Worlds>()
+        .is_some_and(|w| editor(w) || w.desk.keeps_at().is_some() || w.apps.waits() || !w.owed.is_empty())
+}
+
 /// Whether the disk refused a world itself, which nothing but this writes again: its next change, [`tries_again`] or the close.
 pub fn refused(app: &App) -> bool {
     app.held::<Worlds>().is_some_and(|w| !w.owed.is_empty())
 }
 
-/// The worlds the disk refused written once more.
+/// What waits written once more, whichever page is open: the World's own looks at it only there. Nothing is said of it again.
 pub fn tries_again(app: &mut App) {
-    if refused(app) {
-        on_worlds(app, |w, _| w.keeps_refused());
+    if waits(app) {
+        on_worlds(app, |w, app| {
+            let typed = w.editor_path.clone().filter(|_| w.refused && w.edited && !w.is_typing());
+            if let Some(path) = typed {
+                let text = w.editor_text.clone();
+                w.refused = w.write(app, &path, &text, YOU).is_err();
+            }
+            w.desk.flush();
+            w.keep_apps();
+            w.keeps_refused();
+        });
     }
 }
 

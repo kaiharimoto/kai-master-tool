@@ -125,8 +125,8 @@ pub struct Webs {
     ais: RefCell<Option<(String, u64, Rules)>>,
     /// The rules asked of what is on show, by their deck and when they were read.
     rules: RefCell<Option<RulesOf>>,
-    /// The last write failed, and the person was told.
-    failed: bool,
+    /// Why the last write failed, which the person was told.
+    failed: Option<String>,
     /// The last write, until it is heard of.
     writing: Option<shelf::Asked<Result<(), prefs::SaveError>>>,
     /// A web's typed name or notes are still to be written, and whether the window was told since they were.
@@ -296,12 +296,12 @@ impl Webs {
         self.writing = None;
         if let Err(why) = came {
             // As Prep's: said once, and still owed where only the disk refused it.
-            if !std::mem::replace(&mut self.failed, true) {
+            if self.failed.replace(why.to_string()).is_none() {
                 app.note_lasting(format!("The webs were not saved: {why}.{}", crate::library::again(&why)), 20_000);
             }
             (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
         } else {
-            self.failed = false;
+            self.failed = None;
         }
     }
 
@@ -665,7 +665,12 @@ pub fn typed(app: &mut App) -> bool {
 
 /// Whether something the disk refused is still to be written.
 pub fn owes(app: &App) -> bool {
-    app.held::<Webs>().is_some_and(|of| of.typed && of.failed)
+    app.held::<Webs>().is_some_and(|of| of.typed && of.failed.is_some())
+}
+
+/// Why the last write failed, while none went well since.
+pub fn why_not(app: &App) -> Option<&str> {
+    app.held::<Webs>()?.failed.as_deref()
 }
 
 /// Whether anything typed is not in the library yet, for whatever reason.
