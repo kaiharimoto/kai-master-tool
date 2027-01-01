@@ -2093,6 +2093,7 @@ impl Host {
             }
         }
         let failed = own.or(other);
+        self.owing.why = failed.as_ref().map(ToString::to_string).or(self.owing.why.take());
         if failed.is_none() {
             self.saw(seen);
         }

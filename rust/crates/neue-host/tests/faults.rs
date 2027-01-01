@@ -639,7 +639,10 @@ fn whatever_else_could_not_be_kept_is_asked_about_by_its_name() {
         )
         .expect("refuses");
     assert!(!host.closes());
-    assert!(says(&mut host, "Your events could not be saved."));
+    assert!(says(
+        &mut host,
+        "Your events could not be saved: the disk is full. Make some room, and they are saved by themselves."
+    ));
     press(&mut host, "unkept:keep");
     let library = host.app.library.as_deref().expect("a library");
     library.execute_batch("DROP TRIGGER temp.no_room; DROP TRIGGER temp.no_room_new").expect("takes again");
