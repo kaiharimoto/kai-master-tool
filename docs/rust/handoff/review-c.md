@@ -706,3 +706,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     The rows: A and C are B1795, B and D B1796, E B1797, all r76b's.
 106. r712 at `36303608a`: **yes** to `3ec690c83`, `05ee011b9` (B1722), `8cb840bf2` (B1723). **Not yet** `68916d63a` with `c13e8b1fd` and `8e4cb12ff` (B1721): the door opened to the network by the press is bound to one address, and a computer
     that changes its network meanwhile is shown a new one where nobody answers; and the old listener cannot be woken to end. `24ab38893` and usability's `90d0059cc` mend two things twice; one of the two is to be taken back.
+107. The fifth area's rest, run: the guide (its PDF) and Present's odds give the one right number in all three cases, two artworks, the last copy out, a group that holds one printing. **F** Shootout's *Opening patterns* counts going second in the opening
+    five, 49.8 % where every other place says 56.7 in six, and from 4,000 dealt hands; neither is said beside the number. Not run: Ai's `facts`, the page in a browser.
