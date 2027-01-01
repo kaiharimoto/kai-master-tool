@@ -2090,7 +2090,7 @@ impl Host {
         }
         if let Some(why) = failed.filter(|_| !told) {
             let (words, lasts) = match why {
-                SaveError::Sqlite(why) => {
+                SaveError::Sqlite(_) => {
                     self.owing = self.owing.or(self.keep_at);
                     (format!("The settings could not be kept: {why}. They will be tried again."), 20_000)
                 }

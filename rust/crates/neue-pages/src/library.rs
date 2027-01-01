@@ -910,6 +910,11 @@ pub fn set_covers(app: &mut App, id: &str, cards: Option<Vec<i32>>) {
     });
 }
 
+/// What is said after `why` something of the settings' kind was not saved: only what the disk refused is tried again.
+pub(crate) fn again(why: &neue_store::prefs::SaveError) -> &'static str {
+    if matches!(why, neue_store::prefs::SaveError::Sqlite(_)) { " It will be tried again." } else { "" }
+}
+
 /// The deck called `id` deleted, and everything kept for it; the builder opens the next one when it was on it
 /// (`NeueApp.kt`'s `Delete the deck`).
 ///

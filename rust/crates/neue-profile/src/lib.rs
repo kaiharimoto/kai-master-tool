@@ -311,6 +311,18 @@ pub enum Refusal {
     },
 }
 
+/// What is said where there is no room left, whichever file it was for and whatever language the system speaks.
+pub const FULL: &str = "the disk is full";
+
+/// The file that `path` was to become, where it is the one written beside it first ([`beside`]): a person knows no other, and its number is
+/// another at each try, so that the same would be said again and again.
+fn meant(path: &str) -> &str {
+    path.rsplit_once(WRITING).filter(|(_, rest)| rest.strip_suffix(".tmp").is_some()).map_or(path, |(file, _)| file)
+}
+
+/// What the name of a file that is being written has after its own.
+const WRITING: &str = ".writing-";
+
 /// Whose folder a refusal speaks of.
 const WHOSE: &str = if cfg!(feature = "switched") { "Neue Master Tool" } else { "the preview" };
 
@@ -346,7 +358,9 @@ impl fmt::Display for Refusal {
                 )
             }
             Self::Outside { path } => write!(f, "{path:?} would leave {WHOSE}'s data folder"),
-            Self::Io { path, error } => write!(f, "{path:?} cannot be used: {}", system_words(error)),
+            // Which file it was is of no help there, and making room is.
+            Self::Io { .. } if self.is_full() => write!(f, "{FULL}"),
+            Self::Io { path, error } => write!(f, "{:?} cannot be used: {}", meant(path), system_words(error)),
             Self::Held { path, error } => write!(f, "{path:?} could not be replaced: {}", system_words(error)),
         }
     }
@@ -755,7 +769,7 @@ impl Refusal {
 /// file of its own (B850).
 fn beside(relative: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    format!("{relative}.writing-{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
+    format!("{relative}{WRITING}{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
 /// `inItsPlace`: `from` put where `to` is in one step, or refused with `to` as it was. Another program that holds the file on Windows

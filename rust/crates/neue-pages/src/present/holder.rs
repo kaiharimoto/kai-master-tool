@@ -792,11 +792,11 @@ impl Presentations {
             Err(why) => {
                 // Kept, for the next edit or the next flush to try again.
                 (self.pending[at].begun, self.pending[at].due) = (false, Some(i64::MAX));
-                let said = format!("Presentation could not be saved. {why}");
+                let said = format!("Presentation could not be saved: {why}");
                 // The same is said once.
                 let new = self.save_problem.as_ref() != Some(&said);
                 self.save_problem = Some(said.clone());
-                new.then_some(said)
+                new.then(|| format!("{said}. It will be tried again."))
             }
         }
     }
@@ -855,7 +855,7 @@ impl Presentations {
             Done::Removed(id, Err(why)) => {
                 self.deleted.remove(&id);
                 self.load();
-                Some(format!("Presentation could not be deleted. {why}"))
+                Some(format!("Presentation could not be deleted: {why}"))
             }
             Done::Kept(name, picture, result) => {
                 self.decoding.remove(&name);
@@ -865,7 +865,7 @@ impl Presentations {
                 };
                 self.without.remove(&name);
                 self.pictures.put(&name, picture);
-                result.err().map(|why| format!("The picture could not be kept. {why}"))
+                result.err().map(|why| format!("The picture could not be kept: {why}"))
             }
             Done::Did(turn, made) => {
                 // One given up may end after the next began.

@@ -326,7 +326,7 @@ impl Prep {
         if let Err(why) = came {
             // Said once, and still owed where only the disk refused it: the window tries again.
             if !std::mem::replace(&mut self.failed, true) {
-                app.note_lasting(format!("Prep was not saved: {why}"), 20_000);
+                app.note_lasting(format!("Prep was not saved: {why}.{}", crate::library::again(&why)), 20_000);
             }
             (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
         } else {
