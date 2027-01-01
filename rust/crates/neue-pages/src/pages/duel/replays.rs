@@ -62,7 +62,7 @@ pub struct ReplayInfo {
 
 /// The replay a duel was kept as when it was left, as it was written then: where the same duel is left again, it is that one.
 pub(super) struct Left {
-    duel: String,
+    pub(super) duel: String,
     id: String,
     print: String,
     name: String,
