@@ -15,7 +15,7 @@ mod mount;
 mod opening;
 pub mod reading;
 mod runs;
-mod snapshot;
+pub(crate) mod snapshot;
 mod talk;
 mod ui_words;
 

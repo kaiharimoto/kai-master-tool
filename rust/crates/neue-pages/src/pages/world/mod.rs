@@ -27,6 +27,7 @@ mod marks;
 pub mod pages;
 mod phone;
 mod studies;
+mod study_own;
 mod tabs;
 mod taskbar;
 mod terminal;

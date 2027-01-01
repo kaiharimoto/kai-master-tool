@@ -168,7 +168,7 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
 }
 
 /// Each group's name and the cards in it, in the deck's own order.
-fn named(groups: &deck_groups_codec::StoredGroups) -> Vec<(String, Vec<i32>)> {
+pub(crate) fn named(groups: &deck_groups_codec::StoredGroups) -> Vec<(String, Vec<i32>)> {
     let g = &groups.groups;
     let of = |id: &str| g.assignments.iter().filter(|(_, group)| group == id).map(|(card, _)| card.0).collect();
     let mut out: Vec<(String, Vec<i32>)> = Vec::new();

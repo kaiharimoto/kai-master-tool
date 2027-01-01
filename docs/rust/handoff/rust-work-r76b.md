@@ -11,6 +11,9 @@ of Wayland's to do it for. Tried in a real X11 window made to hand out empty buf
 **1 January, on the second tree** (`8f8cc70668`): it beside 1.90.3 ([the table](two-builds.md)). B1699 mended (`c0003f6b8a`, and reviewer C's two points in `b2bc781c54`); B1725 mended (`ed4d3ad585`), and the form for
 [a study's groups](groups-in-a-study.md) for kai to see. The night of `7a5a5203c5` is run 53125505525.
 
+**Then**: B1779 (a study's form offers the groups of the deck it names), and on top of it, for kai to see first, [a study's groups as words](groups-in-a-study.md) (LATER 94, steps 1 and 2). Every small mistake in `layout` and `motion`:
+1,974 of 2,223 caught, 187 got through and 62 never reached, most of both in `duel_layout.rs`; not gone through yet.
+
 **31 December, evening** (the second tree's row in `docs/harness/NEXT.md`, laid on the joined tree `3903b9609f`):
 
 - **Done**: the week's build and the joined tree beside each other ([the table](two-builds.md), `tools/perf/two_builds.py`). As quick or quicker, but for a millisecond in

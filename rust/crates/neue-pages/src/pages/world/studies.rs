@@ -2,8 +2,8 @@
 //! each with its question; on the right the one chosen, a field for each argument it declares, Run, its answer and its last
 //! runs. A study runs away from the frame's thread, its lines go to the Terminal too and its boards open as pages.
 
-use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin;
+use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::browser_tabs::Opening;
 use neue_core::world::desk::desk_model::DeskOp;
 use neue_core::world::desk::world_address::WorldAddress;
@@ -17,10 +17,10 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::World;
+use super::study_own::{Own, Owned};
 use super::view::View;
 use crate::parts::{self, Writing};
 use crate::shell::{App, Drawn, Field, Menu, Row};
-use crate::webs::Webs;
 use crate::world::Worlds;
 
 /// What everything to press in Instruments starts with.
@@ -40,6 +40,10 @@ const CHOICE: &str = "world:study:choice:";
 const CHOICES: &str = "world:study:choices:";
 /// A group of the open deck's put in a condition: the argument, a colon and its place, one past the last for *Ungrouped*.
 const GROUP: &str = "world:study:group:";
+/// One of what a field is when nothing is written in it: the argument, a colon and its place.
+const OWN: &str = "world:study:own:";
+/// An argument's line opened, to write what is taken by itself, and closed again.
+const WRITE: &str = "world:study:write:";
 /// A run listed, by when it was: its pages, and the run itself.
 const PAGES: &str = "world:study:pages:";
 const RAN: &str = "world:study:ran:";
@@ -61,6 +65,11 @@ pub(super) struct Study {
     answer: Option<String>,
     /// Its run was asked for here, and what came of it is waited for.
     waits: bool,
+    /// What its fields are where nothing is written in them, and what of that is left out: the argument, and the name.
+    own: Owned,
+    left_out: Vec<(String, String)>,
+    /// The arguments whose lines are open to be written in.
+    open: Vec<String>,
     /// Its answer has just come, and is to be seen where the form is longer than its window.
     shows: bool,
 }
@@ -75,7 +84,8 @@ impl Study {
     /// The form as it opens, each argument at its default.
     fn of(chosen: &'static InstrumentForm) -> Self {
         let values = chosen.fields.iter().map(|f| (f.name.to_string(), f.default.to_string())).collect();
-        Study { chosen, values, problem: None, answer: None, waits: false, shows: false }
+        let (own, left_out, open) = (Owned::default(), Vec::new(), Vec::new());
+        Study { chosen, values, problem: None, answer: None, waits: false, own, left_out, open, shows: false }
     }
 
     fn value(&self, name: &str) -> &str {
@@ -86,6 +96,26 @@ impl Study {
         if let Some((_, v)) = self.values.iter_mut().find(|(k, _)| k == name) {
             *v = value;
         }
+    }
+
+    /// The names of what is left out of the argument `name`'s own.
+    fn out_of(&self, name: &str) -> Vec<String> {
+        self.left_out.iter().filter(|(field, _)| field == name).map(|(_, one)| one.clone()).collect()
+    }
+
+    /// What the argument `name` is taken from by itself: nothing is written in it, and its line is not open.
+    fn by_itself(&self, name: &str) -> Option<Own> {
+        Own::of(name).filter(|_| kotlin::is_blank(self.value(name)) && !self.open.iter().any(|open| open == name))
+    }
+
+    /// The fields as they are sent: one of which something is left out has the rest of it.
+    fn sent(&self) -> Vec<(String, String)> {
+        let one = |(name, value): &(String, String)| {
+            let out = self.out_of(name);
+            let own = self.by_itself(name).filter(|own| self.own.all(*own).iter().any(|one| out.contains(&one.name)));
+            (name.clone(), own.map_or_else(|| value.clone(), |own| self.own.written(own, &out)))
+        };
+        self.values.iter().map(one).collect()
     }
 
     fn field(&self, name: &str) -> Option<&'static FormField> {
@@ -126,16 +156,6 @@ fn runs<'w>(w: &'w Worlds, name: &str) -> Vec<&'w WorldEvent> {
 /// Why nothing can be run now.
 fn blocked(w: &Worlds) -> Option<&'static str> {
     if w.open.is_none() { Some("Open a world first") } else { w.running().map(|_| "Something is running") }
-}
-
-/// The groups of the deck that the form names, by their names in their order: of the one on the builder where it names none (B1779).
-fn groups(app: &App, deck: &str) -> Vec<String> {
-    if deck.is_empty() || app.builder.deck_id.as_deref() == Some(deck) {
-        return app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
-    }
-    let stored = app.held::<Webs>().and_then(|webs| webs.deck(deck));
-    let read = stored.map(|deck| deck_groups_codec::read(deck.extended.as_ref())).unwrap_or_default();
-    read.groups.ordered().iter().map(|g| g.name.clone()).collect()
 }
 
 /// The decks a study may be about: the open one, which is said by nothing, and the library's by their names.
@@ -259,8 +279,17 @@ impl View<'_> {
                 let shown = all.iter().find(|(id, _)| id == value).unwrap_or(&all[0]);
                 said.push(menu(&shown.1, "deck", true));
             }
+            FieldKind::Json if let Some(own) = self.page.study.by_itself(f.name) => {
+                said.extend(self.owned(f, own));
+                return Node::column(0, Bias::START, said);
+            }
             FieldKind::Conditions | FieldKind::Cards | FieldKind::Json => {
                 said.push(self.several(f, value));
+                if let Some(own) = Own::of(f.name) {
+                    let words = own.words(false);
+                    let back = Press::new(format!("{WRITE}{}", f.name)).caption("Use what is there");
+                    said.push(self.act_flush(words, ActionStyle::default(), back));
+                }
                 if f.kind == FieldKind::Conditions {
                     said.extend(self.group_words(f.name));
                 }
@@ -358,9 +387,36 @@ impl View<'_> {
         ])
     }
 
+    /// What a field is where nothing is written in it, and the way to write it: one that may be left out is a word to press.
+    fn owned(&self, f: &FormField, own: Own) -> Vec<Node> {
+        let (kit, study) = (self.kit, &self.page.study);
+        let (all, out) = (study.own.all(own), study.out_of(f.name));
+        let mut said = vec![kit.words(own.words(all.is_empty()), false, true)];
+        let words = |one: &super::study_own::One| match own {
+            Own::Combos => one.name.clone(),
+            _ => format!("{} {}", one.name, one.beside),
+        };
+        if own.leaves_out() && !all.is_empty() {
+            let one = |(i, of): (usize, &super::study_own::One)| {
+                let on = !out.contains(&of.name);
+                let press =
+                    Press::new(format!("{OWN}{}:{i}", f.name)).caption(if on { "Leave out" } else { "Put back" });
+                let words = words(of);
+                kit.toggle(on, &words, true).pressing(Press { label: Some(words), ..press })
+            };
+            said.push(kit.across(0, all.iter().enumerate().map(one).collect()).outside(vec![kit.flush_start()]));
+        } else {
+            said.extend(all.iter().map(|one| kit.words(&words(one), false, false)));
+        }
+        let it = if own == Own::Field { "Write it out" } else { "Write them out" };
+        let press = Press::new(format!("{WRITE}{}", f.name));
+        said.push(self.act_flush(it, ActionStyle::default(), press));
+        said
+    }
+
     /// `GroupChips`: the deck's groups, each a word that puts its clause in; nothing while it has none.
     fn group_words(&self, field: &str) -> Option<Node> {
-        let mut names = groups(self.app, self.page.study.value("deck"));
+        let mut names: Vec<String> = self.page.study.own.all(Own::Groups).iter().map(|g| g.name.clone()).collect();
         if names.is_empty() {
             return None;
         }
@@ -427,7 +483,16 @@ impl World {
             };
             self.study.put(&field, next);
         } else if let Some((field, i)) = placed(GROUP) {
-            self.add_group(app, &field, i);
+            self.add_group(&field, i);
+        } else if let Some((field, i)) = placed(OWN) {
+            let named = Own::of(&field).and_then(|own| self.study.own.all(own).get(i)).map(|one| one.name.clone());
+            let Some(one) = named.map(|name| (field, name)) else { return };
+            match self.study.left_out.iter().position(|out| *out == one) {
+                Some(at) => _ = self.study.left_out.remove(at),
+                None => self.study.left_out.push(one),
+            }
+        } else if let Some(field) = of(WRITE).map(str::to_string) {
+            self.write_out(&field);
         } else if let Some(field) = of(CHOICES).map(str::to_string) {
             self.held.read_decks(app);
             let Some(f) = self.study.field(&field) else { return };
@@ -468,7 +533,7 @@ impl World {
                 });
                 app.menu = Some(Menu::new("study", drawn.under_choice(WHICH), rows.collect()));
             }
-            RUN if blocked(w).is_none() => match self.study.chosen.args(&self.study.values) {
+            RUN if blocked(w).is_none() => match self.study.chosen.args(&self.study.sent()) {
                 Err(why) => self.study.problem = Some(why),
                 Ok(args) => {
                     (self.study.problem, self.study.answer) = (None, None);
@@ -482,12 +547,31 @@ impl World {
         }
     }
 
+    /// An argument's line opened with what would have been sent, or emptied and closed: it is what it is by itself again.
+    fn write_out(&mut self, field: &str) {
+        let Some(own) = Own::of(field) else { return };
+        let study = &mut self.study;
+        let value = if study.by_itself(field).is_some() {
+            study.open.push(field.to_string());
+            study.own.written(own, &study.out_of(field))
+        } else {
+            study.open.retain(|open| open != field);
+            String::new()
+        };
+        study.put(field, value);
+        let name = format!("{FIELD}{field}");
+        if self.writing.as_ref().is_some_and(|w| w.name == name) {
+            self.writing = None;
+        }
+    }
+
     /// A group of the deck's put in a condition as its clause.
-    fn add_group(&mut self, app: &App, field: &str, i: usize) {
+    fn add_group(&mut self, field: &str, i: usize) {
         let Some(f) = self.study.field(field) else { return };
-        let clause = groups(app, self.study.value("deck"))
-            .get(i)
-            .map_or("Ungrouped<=1".to_string(), |name| format!("\"{name}\">=1"));
+        let clause = {
+            let groups = self.study.own.all(Own::Groups);
+            groups.get(i).map_or("Ungrouped<=1".to_string(), |group| format!("\"{}\">=1", group.name))
+        };
         let value = self.study.value(field);
         let had = kotlin::trim_end(value);
         let next = match f.kind {
@@ -520,6 +604,10 @@ impl World {
     /// What was chosen in a menu of the form's, and what came of the run it asked for. Whether anything did.
     pub(super) fn settles_study(&mut self, app: &mut App, w: &mut Worlds) -> bool {
         let mut changed = false;
+        if w.desk.desk.window(BuiltInApp::Instruments.id()).is_some() {
+            let (deck, combos) = (self.study.value("deck").to_string(), self.study.field("combos").is_some());
+            changed |= self.study.own.follow(app, &deck, combos);
+        }
         if let Some(chosen) = w.chosen_in_menu.take() {
             match chosen.split_once('\n') {
                 Some(("", study)) => self.choose_study(app, study),
