@@ -26,6 +26,10 @@ name = "lock"
 required-features = ["testing"]
 
 [[test]]
+name = "line"
+required-features = ["testing"]
+
+[[test]]
 name = "settled"
 required-features = ["testing"]
 

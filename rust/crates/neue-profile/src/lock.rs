@@ -12,6 +12,7 @@
 use std::fs::File;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -30,7 +31,14 @@ const STEP: Duration = Duration::from_millis(200);
 /// The folder held, until this is dropped or the process ends.
 #[derive(Debug)]
 pub struct Hold {
-    _file: File,
+    file: Arc<File>,
+}
+
+impl Hold {
+    /// The file the lock is on: what is written by it goes by the connection the lock goes by.
+    pub(crate) fn file(&self) -> &Arc<File> {
+        &self.file
+    }
 }
 
 /// Takes the lock at `path`, trying for `wait`; none while another process holds it to the end.
@@ -43,7 +51,7 @@ pub fn take(path: &Path, wait: Duration) -> io::Result<Option<Hold>> {
     let until = Instant::now() + wait;
     loop {
         if locked(&file)? {
-            return Ok(Some(Hold { _file: file }));
+            return Ok(Some(Hold { file: Arc::new(file) }));
         }
         if Instant::now() >= until {
             return Ok(None);

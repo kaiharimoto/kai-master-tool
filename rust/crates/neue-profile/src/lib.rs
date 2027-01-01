@@ -53,12 +53,14 @@ use std::time::SystemTime;
 
 pub mod halves;
 pub mod lexical;
+pub mod line;
 pub mod lock;
 pub mod names;
 mod settled;
 pub mod together;
 
 use lexical::{Lexical, fold};
+use line::When;
 #[cfg(any(test, feature = "testing"))]
 pub use settled::refusing;
 pub use settled::settled;
@@ -302,6 +304,8 @@ pub enum Refusal {
         /// The system's words.
         error: String,
     },
+    /// The folder is on a share, and the line to it was cut since it was held, or never stood: nothing is written there before it is held anew.
+    Cut,
     /// A file was written and could not take its place, as where another program has the one there open: that one is as it was.
     Held {
         /// The one there.
@@ -346,6 +350,9 @@ impl fmt::Display for Refusal {
                 )
             }
             Self::Outside { path } => write!(f, "{path:?} would leave {WHOSE}'s data folder"),
+            Self::Cut => f.write_str(
+                "the network drive with Neue's folder was away, and nothing is written there before Neue holds the folder again",
+            ),
             Self::Io { path, error } => write!(f, "{path:?} cannot be used: {}", system_words(error)),
             Self::Held { path, error } => write!(f, "{path:?} could not be replaced: {}", system_words(error)),
         }
@@ -1139,6 +1146,8 @@ pub struct DataRoot {
     library: Option<Box<DataRoot>>,
     /// What lay half written in the folders something was deleted from.
     halves: halves::Seen,
+    /// Where the folder lies on a share: whether the line to it stands ([`line`]).
+    line: Option<line::Line>,
     /// The files a test has refused, and how often still.
     #[cfg(feature = "testing")]
     refused: Refused,
@@ -1264,6 +1273,7 @@ impl DataRoot {
             taken: true,
             library: None,
             halves: halves::Seen::default(),
+            line: None,
             #[cfg(feature = "testing")]
             refused: Refused::default(),
         })
@@ -1439,6 +1449,7 @@ impl DataRoot {
             taken: false,
             library: None,
             halves: halves::Seen::default(),
+            line: None,
             #[cfg(feature = "testing")]
             refused: Refused::default(),
         })
@@ -1467,9 +1478,34 @@ impl DataRoot {
             taken: true,
             library: None,
             halves: halves::Seen::default(),
+            line: None,
             #[cfg(feature = "testing")]
             refused: Refused::default(),
         })
+    }
+
+    /// [`DataRoot::open_taken_at`], as if the folder lay on a share ([`line`]): nothing is written before it is held.
+    #[cfg(feature = "testing")]
+    pub fn open_shared_at(dir: &Path) -> Result<Self, Refusal> {
+        Ok(Self { line: Some(line::Line::new()), ..Self::open_taken_at(dir)? })
+    }
+
+    /// The made-up share goes away, or is back. **Only in a test** (the `testing` feature), as the two after it.
+    #[cfg(feature = "testing")]
+    pub fn share_goes(&self, away: bool) {
+        self.line.as_ref().expect("a share").away(away);
+    }
+
+    /// So much time goes by for the line to it.
+    #[cfg(feature = "testing")]
+    pub fn share_waits(&self, time: std::time::Duration) {
+        self.line.as_ref().expect("a share").passes(time);
+    }
+
+    /// How often the server was asked since this was asked last.
+    #[cfg(feature = "testing")]
+    pub fn share_was_asked(&self) -> u32 {
+        self.line.as_ref().expect("a share").asked_it()
     }
 
     /// The same for a made-up APK's: `dir` is what the system gives an app, with its files in `files` and its library in `databases`
@@ -1649,7 +1685,49 @@ impl DataRoot {
     /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
     pub fn hold(&self, wait: std::time::Duration) -> Result<Option<lock::Hold>, Refusal> {
         let path = self.inside(if self.taken { lock::KOTLINS } else { lock::FILE })?;
-        lock::take(&path, wait).map_err(|error| io(&path, &error))
+        let hold = lock::take(&path, wait).map_err(|error| io(&path, &error))?;
+        if let (Some(line), Some(hold)) = (&self.line, &hold) {
+            line.held(self, hold.file()).map_err(|error| io(&path, &error))?;
+        }
+        Ok(hold)
+    }
+
+    /// Whether the folder is on a share, where others may have it too ([`line`]).
+    #[must_use]
+    pub fn on_a_share(&self) -> bool {
+        self.line.is_some()
+    }
+
+    /// Whether the line to a folder on a share stands, asked of the server; always, for a folder on this computer's own disk.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Cut`].
+    pub fn line_stands(&self) -> Result<(), Refusal> {
+        self.may_write(When::InPlace)
+    }
+
+    fn may_write(&self, when: When) -> Result<(), Refusal> {
+        self.line.as_ref().map_or(Ok(()), |line| line.asked(self, when))
+    }
+
+    /// Whether another computer had the folder since this root, or the one it is a clone of, was made: nothing is written by it any more.
+    #[must_use]
+    pub fn another_was_here(&self) -> bool {
+        self.line.as_ref().is_some_and(line::Line::is_past)
+    }
+
+    /// The same folder for whoever begins now, as it stands: for the window alone, once it has read anew what it had read.
+    #[must_use]
+    pub fn renewed(&self) -> Self {
+        Self { line: self.line.as_ref().map(line::Line::renewed), ..self.clone() }
+    }
+
+    /// Which file of [`line::OPEN`] is this computer's own, and so no other's.
+    pub fn is_own_there(&self, name: &str) {
+        if let Some(line) = &self.line {
+            line.own(name);
+        }
     }
 
     /// The bytes of a file inside the folder.
@@ -1719,6 +1797,7 @@ impl DataRoot {
         kept: Kept,
         stands: impl FnOnce() -> bool,
     ) -> Result<Option<PathBuf>, Refusal> {
+        self.may_write(When::Begins)?;
         let target = self.inside(relative)?;
         let temporary = self.inside(&beside(relative))?;
         let mut options = fs::OpenOptions::new();
@@ -1763,6 +1842,7 @@ impl DataRoot {
             let _ = fs::remove_file(temporary);
             return Ok(false);
         }
+        self.may_write(When::InPlace).inspect_err(away)?;
         in_its_place(temporary, target).map_err(|error| {
             let _ = fs::remove_file(temporary);
             Refusal::Held { path: target.display().to_string(), error: error.to_string() }
@@ -1775,6 +1855,7 @@ impl DataRoot {
     /// more when the file is open and before a byte goes into it, with the open file the very one the path then names where
     /// the system can tell (its device and number). The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn append(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.may_write(When::Begins)?;
         let target = self.inside(relative)?;
         let opened = fs::OpenOptions::new().append(true).create(true).open(&target);
         let mut file = opened.map_err(|error| io(&target, &error))?;
@@ -1790,7 +1871,9 @@ impl DataRoot {
     pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
         let (from, to) = (self.inside(from)?, self.inside(to)?);
         let whole = fs::OpenOptions::new().write(true).open(&from).and_then(|file| settled(&file));
-        whole.and_then(|()| in_its_place(&from, &to)).map_err(|error| io(&to, &error))?;
+        whole.map_err(|error| io(&to, &error))?;
+        self.may_write(When::InPlace)?;
+        in_its_place(&from, &to).map_err(|error| io(&to, &error))?;
         let _ = names_settled(&to);
         Ok(())
     }
@@ -1808,6 +1891,7 @@ impl DataRoot {
     }
 
     fn adds_line(&self, relative: &str, line: &[u8], settles: bool) -> Result<(), Refusal> {
+        self.may_write(When::Begins)?;
         let target = self.inside(relative)?;
         let opened = fs::OpenOptions::new().read(true).append(true).create(true).open(&target);
         let mut file = opened.map_err(|error| io(&target, &error))?;
@@ -1838,6 +1922,7 @@ impl DataRoot {
     /// A file inside the folder cut back to its first `length` bytes, never made longer: for a line that was only half
     /// written, on a disk that is full.
     pub fn cut(&self, relative: &str, length: u64) -> Result<(), Refusal> {
+        self.may_write(When::InPlace)?;
         let target = self.inside(relative)?;
         let opened = fs::OpenOptions::new().write(true).open(&target);
         let file = opened.map_err(|error| io(&target, &error))?;
@@ -1868,6 +1953,7 @@ impl DataRoot {
     }
 
     fn make_dir(&self, relative: &str, forced: bool) -> Result<(), Refusal> {
+        self.may_write(When::Begins)?;
         let mut so_far = String::new();
         for part in relative.split('/') {
             if !so_far.is_empty() {
@@ -1944,7 +2030,9 @@ impl DataRoot {
                     let ended = whose.strip_suffix(".tmp").and_then(|whose| whose.split_once('-'));
                     let own = std::process::id().to_string();
                     let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-                    if ended.is_some_and(|(pid, n)| number(pid) && number(n) && pid != own) {
+                    let ended = ended.is_some_and(|(pid, n)| number(pid) && number(n) && pid != own);
+                    // On a share it is so only while the folder is this computer's.
+                    if ended && self.may_write(When::Begins).is_ok() {
                         let _ = fs::remove_file(path.join(&name));
                     }
                     continue;
@@ -1979,6 +2067,7 @@ impl DataRoot {
 
     /// Gives a file inside the folder another name in it, one nothing has yet: never written over.
     pub fn rename(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        self.may_write(When::InPlace)?;
         let (from, to) = (self.inside(from)?, self.inside(to)?);
         if fs::symlink_metadata(&to).is_ok() {
             return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
@@ -2025,6 +2114,7 @@ impl DataRoot {
             return Ok(true);
         }
         if clear {
+            self.may_write(When::InPlace)?;
             removed(&path).map_err(|error| io(&path, &error))?;
             let _ = names_settled(&path);
         }
@@ -2033,6 +2123,7 @@ impl DataRoot {
 
     /// Removes a file inside the folder, and what an app that was ended left half written of it ([`halves`]), whether or not it is there.
     pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
+        self.may_write(When::InPlace)?;
         let path = self.inside(relative)?;
         let gone = fs::remove_file(&path);
         if gone.as_ref().err().is_none_or(|error| error.kind() == io::ErrorKind::NotFound) {

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::line::When;
 use crate::{DataRoot, Refusal};
 
 /// So many files are waited for at once: a phone's memory card does no more with more.
@@ -161,6 +162,9 @@ impl Together {
             }
             Some((self.root.inside(relative).ok()?, self.root.inside(&crate::beside(relative)).ok()?, bytes))
         };
+        if self.root.may_write(When::Begins).is_err() {
+            return;
+        }
         let files = files.into_iter().filter_map(one).collect();
         self.ahead.write(files);
     }

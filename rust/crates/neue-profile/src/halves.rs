@@ -106,6 +106,9 @@ impl DataRoot {
     /// that may be the only words there are stays, as does one that a person may have named so. How many went.
     pub fn clear_halves(&self, folder: &str, deep: bool, age: Duration) -> usize {
         let mut went = 0;
+        if self.line_stands().is_err() {
+            return went;
+        }
         let now = SystemTime::now();
         self.folders(folder, deep, &mut |at, names| {
             let Ok(folder) = self.inside(at) else { return };
