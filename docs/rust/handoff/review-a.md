@@ -234,7 +234,9 @@ the deck changed while a lesson is kept.
    **kai's week, the two check files** (boxes 10 to 15): the lead's e02d8ff016 and a4407f2086 (box 10 takes its earlier copy and both files away first, box 11 its program): yes, by reading; Windows runs the boxes. rel-installs' reader of the
    two files, 4d45162f47: **not yet**. It says yes to a copy that broke off halfway, as both checks of 1.90.3 do: it is to tell how many files were counted, and its rows are to say boxes 10, 13 and 14.
    rel-installs' mended reader, 46ea8f0535: **yes** (its own test, my probes, and 32 made-up files each in a place of its own). Its boxes on a Windows PC were not run by me.
-   **Next**: what was not read of the one difference below; r67c's joins on the second tree, and what comes after 8bdc5d1d3a.
+   r67c's laying, 4cdaa906c7: **yes**, the join alone. hunt/platform's c2bcde99c2, fd17e76834, dc54883a62, 6cf99a1086, and its sync's merge as laid (f8f4f26986, 687c16e83c, 7a16cca973; last of all,
+   once no Kotlin app syncs): **yes**. Its plays against the older engines are its own, not run by me.
+   **Next**: what was not read of the one difference below, and whatever joins the second tree after 732f1b1b2f.
 
 **The second tree (44ff01bbbd) against 1.90.3 as one difference, the stores' half.** What two series do together, each missed by reading one alone:
 
