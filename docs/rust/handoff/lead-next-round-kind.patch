@@ -1,0 +1,34 @@
+From 97bee57195c7e3caefb297408e18994f89de74c7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 10:20:14 +0000
+Subject: [PATCH] Ask an older app of who the next round is against too
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mSf6aes9jMAkfMz1bN
+---
+ rust/crates/xtask/src/older_kinds.rs | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/rust/crates/xtask/src/older_kinds.rs b/rust/crates/xtask/src/older_kinds.rs
+index f42661fa1a..d7281ffadf 100644
+--- a/rust/crates/xtask/src/older_kinds.rs
++++ b/rust/crates/xtask/src/older_kinds.rs
+@@ -81,6 +81,7 @@ use neue_core::json::{self, Element, Object};
+ use neue_core::kotlinx::{self, Config, Map, Typed};
+ use neue_core::operator::operator_inbox::{self, InboxMessage, OperatorReader};
+ use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
++use neue_core::prep::next_round::NextRound;
+ use neue_core::present::present_model::Presentation;
+ use neue_core::present::record::take::Take;
+ use neue_core::shootout::store::shootout_log::ShootoutLog;
+@@ -220,6 +221,7 @@ pub const FILES: &[(&str, Make)] = &[
+     }),
+     ("world/*/log.jsonl", of::<WorldEvent>),
+     ("world/*/apps/*/app.json", of::<AppManifest>),
++    ("prep/next-round.json", of::<NextRound>),
+     ("companion/match.json", of::<CompanionSession>),
+     ("site/site.json", of::<SiteState>),
+     ("crashes/*.json", of::<CrashEntry>),
+-- 
+2.43.0
+
