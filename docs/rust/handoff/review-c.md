@@ -679,3 +679,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 99. hunt/duel `4ff6c89f2` (B1753): yes, by reading.
     The rows: A is B1772, B B1773, C B1774, D B1775.
 100. **Yes**: `improve/a` `a16bc5483` as above; r713 `d2b6e8509` (B1736) and `d791fbe19` (LATER 85), with `duel_page`, `by_keys`, `editing`, `lists` and `lounge_guest` at `204086946`, which is right as code and waits for kai. The third reading, the guide with everything that goes out of it, is begun.
+101. **The third area: the guide's book, its reader and what goes out of it**, 781d720f37 beside b670a5dabc, around B1707. One made-up book
+    with every kind of block (`fixtures/guide-forms/book.json`) through print, slides, the page at three widths, the own-design page and the
+    reader: no words lost, no number of the print missing from the page. Four places do differ, and none of them loses anything kept; 1.90.3 has
+    the same lines. **A**, run: the page that is up draws the deck and its odds, and is called behind only when the *book* was written since; a deck
+    changed after it went up leaves Settings saying all is as it was (`tests/a_page_whose_deck_changed_since.patch`). **B**, run: a PDF or slide PDF
+    made while another deck is on the builder leaves out the Extra and the Side Deck, which the page and the reader show
+    (`tests/a_print_whichever_deck_is_open.patch`; `exports.rs` `lists(false)`). **C**, by reading: "From an older deck" is said in the reader alone,
+    and not on what goes out nor before Publish. **D**, by reading: the own-design page has no "Updated" date. Not done: no file opened in a
+    browser or on a phone; `book_writer` and `reader_guide_tool` not read line by line.

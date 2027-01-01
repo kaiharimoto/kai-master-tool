@@ -1,0 +1,22 @@
+diff --git a/rust/crates/neue-pages/tests/guide_forms.rs b/rust/crates/neue-pages/tests/guide_forms.rs
+index 64f0ccc634..d8bcfb29ec 100644
+--- a/rust/crates/neue-pages/tests/guide_forms.rs
++++ b/rust/crates/neue-pages/tests/guide_forms.rs
+@@ -119,3 +119,17 @@ fn its_files_are_made_from_the_same_guide() {
+         }
+     }
+ }
++
++/// The page has the Extra and Side Decks whichever deck is on the builder, and so have the prints.
++#[test]
++fn a_print_is_the_same_whichever_deck_is_open() {
++    let mut desk = Reading::new(Form::Desk, (1920, 1080), 1.0);
++    let deck = desk.deck.clone();
++    let pages = |desk: &mut Reading| {
++        [Kind::Pdf, Kind::Slides].map(|kind| desk.made(kind).windows(12).filter(|at| *at == b"/Type /Page ").count())
++    };
++    let open = pages(&mut desk);
++    let other = library::duplicate(&mut desk.hands.app, &deck).expect("a copy");
++    assert!(library::load(&mut desk.hands.app, &other));
++    assert_eq!(pages(&mut desk), open, "a print made with another deck open leaves pages out");
++}

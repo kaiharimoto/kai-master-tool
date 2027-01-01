@@ -1,0 +1,32 @@
+diff --git a/rust/crates/neue-pages/tests/site.rs b/rust/crates/neue-pages/tests/site.rs
+index 857d34a0fa..dc0938a730 100644
+--- a/rust/crates/neue-pages/tests/site.rs
++++ b/rust/crates/neue-pages/tests/site.rs
+@@ -1103,3 +1103,27 @@ fn a_write_sent_on_to_another_host_is_not_made_there() {
+     assert!(desk.holds("GitHub answered 307: Temporary Redirect"), "{:?}", desk.window.said());
+     assert_eq!(place(&mut desk)[2], "d1", "it is still known to be up");
+ }
++
++/// The page draws the deck and works out its odds, so a deck that changed leaves the page that is up behind, its words untouched.
++#[test]
++fn a_page_whose_deck_changed_since_is_said_to_be_behind() {
++    let mut desk = Desk::ready();
++    let roles = r#"{"roles":[{"name":"Starters","cards":[{"card":"Made-up Lantern","copies":2}]}],"#;
++    let words = r#"{"type":"text","id":"c1/0""#;
++    let drawn = r#"{"type":"cells","id":"c1/9"},{"type":"odds","id":"c1/8","title":"Opening one","rows":[{"label":"Any starter","role":"Starters"}]},"#;
++    let book = guide("Rowing upstream", 5, "").replacen('{', roles, 1);
++    desk.write("ai/guides/d1.book.json", &book.replacen(words, &format!("{drawn}{words}"), 1));
++    desk.publish("d1");
++    let was = desk.github.page();
++    desk.settings();
++    desk.rest();
++    assert!(!desk.holds("has changed since"), "{:?}", desk.window.said());
++    desk.window.keep("d1", "Reed Boats", &[0, 1, 1, 2, 2, 2], None);
++    desk.settings();
++    desk.rest();
++    let said = desk.holds("changed since");
++    desk.window.click("settings:site:update");
++    desk.rest();
++    assert!(was != desk.github.page(), "the deck and its odds are on the page");
++    assert!(said, "the page that is up is of the deck before, and nothing says so");
++}
