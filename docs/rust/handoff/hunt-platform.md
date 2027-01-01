@@ -44,6 +44,22 @@
       go through (public https alone, every redirect asked, 25 MB at the most; Kotlin also took plain `http`). A picture that stands in the address itself is read from it. What was let go
       of over a dialog, Ai's box or a card is for that alone: where another is there by the time it came, it says so and is put nowhere. Android's decoder reads what Skia does not, as
       at every other door. **Run on no device**: a finger in Chrome beside the app wants somebody's hand. A desk's half waits for winit (LATER 15).
+- **What a person is told where Android says no** (1 January; read in the sources, tried on no device). No numbers yet: they are the lead's.
+
+  | Android says | What happens | What is said | Enough? |
+  |---|---|---|---|
+  | No room for a picture brought to Ai's box | It waits in memory, and is written as the message goes: the message and the picture stay in the box | "The picture could not be kept: "ai/images/…" cannot be used: No space left on device" | Yes, though with a file's path in it |
+  | No room for a card's own art | It is not kept, and the dialog stays | "That picture could not be saved." | **No**: not why, which `own_art::keep` lets go of. So in Kotlin, and on a desk |
+  | No camera app opens for a photo, or the last photo cannot be cleared away | Nothing | Nothing; the log has it | **No** |
+  | No picture from the clipboard (empty, or refused: Android gives the same nothing) | Nothing is pasted | "There is no picture on the clipboard." | Yes, where a picture was asked for |
+  | No words from it, at Ctrl V of a keyboard at the tablet | Nothing is pasted | Nothing | Yes: as every text field does, and a desk's |
+  | Words too many to copy (about a megabyte) | Nothing is copied | "It could not be copied: java.lang.RuntimeException: android.os.TransactionTooLargeException: …" | **No**: a program's words. Kotlin says nothing at all |
+  | Notifications withdrawn while Ai works | The app is held alive all the same, and Ai goes on. That it answered, and a question from the desk, are told by no notification | Nothing, then or later: it was asked for once, and never again | **No**, for somebody who follows a desk. So in Kotlin |
+  | The service that holds the app alive refused, or over its six hours of a day (Android 15) | Ai goes on for as long as Android lets the app be; it may end in the middle of an answer | Nothing; only the system's own log has it, and the app's has not | **No**. So in Kotlin |
+  | The microphone taken by a call in the middle of a take | The take goes on in silence, and keeps where; the sound is back after. Where the call covers the app, the take ends and is kept | "The microphone is off, or another app has it: this part of the take has no sound."; "The app went out of sight, so … was stopped and kept" | Yes. Android 8 and 9 tell no app of it |
+  | The same while Ai listens | The listening ends | By Android's number for it, most likely "The recogniser stopped (3)." | Half: a number for a reason |
+  | The sync's folder taken away, or its grant | Nothing is synced, nothing is taken for deleted, and it is tried again | "The sync folder can no longer be read. Choose it again in Settings › Data & offline › Device sync.": over the page where the person pressed Sync, and else in Settings | Yes, where they look |
+  | No room in that folder | The sync ends, and is tried again | "A file could not be saved in the sync folder: …" with the system's reason | Yes |
 - **`neue-android`'s Java: a mistake in each file, and who would see it** (31 December). By reading, but for the three marked *run*: no emulator runs here. "Held" is a
   line in `tests/wiring.rs` or another test on Linux, "walk" is `walk.sh`, `walk-life.sh` is its second half.
 
