@@ -1408,3 +1408,25 @@ fn a_press_let_go_over_the_pad_reads_nothing_under_it() {
     }
     assert!(met > 20, "{met}");
 }
+
+/// The pointer on a button that stands over the table is on the button alone: the card or the die under it is neither told of nor lit.
+#[test]
+fn a_button_over_the_table_says_nothing_of_what_lies_under_it() {
+    let mut t = Table::desk();
+    t.click("duel:score:0");
+    t.window.settled();
+    let presses = t.window.hands.page.presses();
+    let pad = |name: &str| name.starts_with("duel:lp:") || name.starts_with("duel:concede");
+    let boxes: Vec<_> = presses.iter().filter(|(p, _)| pad(&p.name)).map(|(p, at)| (p.name.clone(), *at)).collect();
+    let mut met = 0;
+    for (name, [left, top, right, foot]) in boxes {
+        for i in 1..20 {
+            let to = (left + (right - left) * i as f32 / 20.0, f32::midpoint(top, foot));
+            t.window.hands.dispatch(Input::Moved(to.0, to.1));
+            let said = t.window.hands.app.desk.caption.as_ref().map(|c| c.words.clone());
+            assert_eq!((said, t.duel().hovered), (None, None), "{name} at {to:?}");
+            met += 1;
+        }
+    }
+    assert!(met > 100, "{met}");
+}

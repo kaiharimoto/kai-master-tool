@@ -438,6 +438,9 @@ impl Duel {
                 let target = CursorTarget { bounds: on_page(&slot), ..target };
                 return cursor::caption(app.desk.caption.as_ref(), (&name, Some(&target)), None, at, drawn.density);
             }
+            if on_a_button(drawn, at) {
+                return None;
+            }
             // The dice lie over the cards.
             let piece = scene.piece_words(app, duels, (x, y)).filter(|_| scene.covers(x, y));
             let emphasis = piece.is_none();
@@ -470,7 +473,7 @@ impl Duel {
                 Self::scrub(duels, drawn, at.0)
             } else if page.hands.busy() {
                 page.hands.moved(app, duels, &scene, Who::Mouse, (x, y), held)
-            } else if scene.covers(x, y) && duels.spot.open.is_none() {
+            } else if scene.covers(x, y) && duels.spot.open.is_none() && !on_a_button(drawn, at) {
                 // While the Shortcut window asks for a zone, the one under the pointer is the one Enter takes.
                 let zone = scene.zone_at(x, y).filter(|_| !over_window(drawn, at));
                 duels.hover_zone(zone) | page.hands.hover(duels, &scene, (x, y))
@@ -848,6 +851,12 @@ fn answering(app: &App) -> bool {
 fn over_window(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> bool {
     let at = drawn.placed.whole("duel:shortcut");
     at.is_some_and(|[left, top, right, bottom]| (left..right).contains(&x) && (top..bottom).contains(&y))
+}
+
+/// Whether a point of the page is on something to press that stands over the table, as the life points' pad does: what lies under it is
+/// neither told of nor lit.
+fn on_a_button(drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
+    drawn.placed.pressed(at.0, at.1).is_some()
 }
 
 impl Page for Duel {
