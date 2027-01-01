@@ -107,6 +107,9 @@ fn help<'a>(site: &site::Shown<'a>) -> &'a str {
             "Its deck is deleted, so it can no longer be updated. Take down puts the placeholder back."
         }
         _ if site.stands == Stands::Behind => "The guide has changed since it went up. Update puts it up as it is now.",
+        _ if site.stands == Stands::OtherList => {
+            "The deck\u{2019}s list has changed since the guide went up. Update puts it up as it is now."
+        }
         _ => site.said.unwrap_or("Up as it is in the reader."),
     }
 }
@@ -220,7 +223,7 @@ impl Sheet<'_> {
                 does.push(self.action(
                     UPDATE,
                     "Update",
-                    ActionStyle { primary: site.stands == Stands::Behind, ..PLAIN },
+                    ActionStyle { primary: matches!(site.stands, Stands::Behind | Stands::OtherList), ..PLAIN },
                     off,
                 ));
             }
