@@ -274,6 +274,10 @@ taking out; Neue's own way back loses none of them. 138 are a switch set and set
 back, the only loss there is, one setting to its other value. 28 were an older version of a deck that only the device put back still held: the plays' own fault, for the app sends a copy in the sync that makes it (B1236) and a library put back alone meets the store
 afresh; asked again with plays that do as the app does, 900 of each, no deck, no Prep game, no memory line and no mark in a guide is lost (10:30 UTC). What those lose is a setting, or the words of Ai's voice, changed after the putting back and before the next sync, as without the merge: left so. It joins last, once no Kotlin app syncs.
 
+**1 January, 10:50 UTC. A whole duel on the Lounge's page by NVDA** (r713, run 53124893784, on Windows with a real NVDA): the way in with a wrong passcode first, a deck pasted, a seat, the roll,
+who goes first, the phases, a card brought out, a typed question answered, a take-back asked for and the turn ended, each of them said. What is left of it: after two Escapes the keys stand on the element that
+speaks and on no control, so a word to the host could not be written. VoiceOver says the card search's field on a Mac and its results; a search opened again keeps the letters of before and types behind them.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
