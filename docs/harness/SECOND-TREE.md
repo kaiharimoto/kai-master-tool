@@ -29,7 +29,7 @@ git push origin "$(git commit-tree 'HEAD^{tree}' -p origin/<your branch> -p HEAD
 
 **`7a5a5203c597bfbd3390f43324dd34b9936958b2`** on rust-work/r710a-sync, 1 January, 10:25 UTC: the second tree, its kept answers and pictures alone in the last commit. Its runs, started at 10:26 UTC: *Checks* 53125478574, Android 53125480558,
 the switch's trial with 2.1.0 53125482455, a night of five hours on Windows with a large library 53125505525. **The next round is laid on it**, and holds what is below with a reader's yes and is not in it: rows 22, 29, 31, 32, 34, B1695, B1675, B1676, B1678, improve-a's, and what
-is found from now on. Three commits of usability's wait for a reader: `3f11a7d698`, `d4d5eef460`, `040b69e97d`.
+is found from now on. Reviewer A read what r710a-sync settled by hand, against both sides of each: yes (10:28 UTC).
 
 ## Who, in the order they are joined
 
@@ -66,7 +66,7 @@ is found from now on. Three commits of usability's wait for a reader: `3f11a7d69
 | 29 | hunt/duel, whole, **for the next round** (it moves fourteen lanes) | `1a3c9c6329`..`d56910f047`, laid on d4ece7d642 there: B1653 to B1657, B1670 (`530d9fe986`), B1684 (`22351db2e3`), old duels there and back | Reviewer C: yes to all of it, up to `d56910f047` |
 | 30 | The pages for whoever builds after the switch (CLAUDE.md, docs/areas, docs/rust/start) | `docs/rust/handoff/the-pages-after-the-switch.patch`, `git apply` from the root; tried on d4ece7d642 | The lead: yes |
 | 31 | r76b, for the next round | `530db724ad` (the rest of LATER 24: on a Mac only what changed is painted) | Reviewer C: yes |
-| 32 | r72a-decks, for the next round | `2bc1c48117` (B1679, a video's large cards), `ed703c6b4b` (LATER 82's other half: a show and an export ask for the originals first); then `docs/rust/handoff/cover-stays-here.patch` at `7d9370cebf` (B1677), after usability's covers, which reviewer A reads | hunt/pages: yes to both, by reading. A talk with a card the pool does not know waits ten seconds at each render (told to r72a-decks, no reason to wait) |
+| 32 | r72a-decks, for the next round | `2bc1c48117` (B1679, a video's large cards), `ed703c6b4b` (LATER 82's other half: a show and an export ask for the originals first); then `docs/rust/handoff/cover-stays-here.patch` at `7d9370cebf` (B1677), after usability's covers; reviewer A: yes | hunt/pages: yes to both, by reading. A talk with a card the pool does not know waits ten seconds at each render (told to r72a-decks, no reason to wait) |
 | 33 | r713, in this round if its yes is there in time | `bc0601b18a` (B1697) | Reviewer A: yes |
 | 34 | r64b-studying, for the next round | `7912065659` (B1696); `2fef28f1d5`, `2c0d1a92b9` (B1663, once kai has seen it), with B1660 to B1662 before them where they are not in yet | reviewer B reads |
 | 35 | r78a, for the next round | `a0e9fa2adc`, `05ab547f28` (B1674), `0dd9a7c94e` (B1665 knows its deck by the name it has now), `5e3fdc633c` (the walk) | hunt/pages reads; run 53125599294 |
