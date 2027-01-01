@@ -603,7 +603,7 @@ fn a_no_in_words_stands_beside_a_question_and_a_card_about_the_same_card() {
     let no = format!(
         "\u{201c}One {one} should go out of the deck\u{201d} \u{2014} you said no: \u{201c}I like three\u{201d}"
     );
-    for words in ["Like it, asked before", &no, "How this is another", "It did not say."] {
+    for words in ["Like it, asked before", &no, "How this one is different", "It did not say."] {
         assert!(w.mentions(words), "{words}: {:?}", w.said());
     }
     w.click("tray:close");
@@ -620,7 +620,7 @@ fn a_no_in_words_stands_beside_a_question_and_a_card_about_the_same_card() {
         w.settled();
     };
     shows(&mut w, &card.content);
-    for words in ["You said no before", &no, "How this is another", "It did not say.", "Apply"] {
+    for words in ["You said no before", &no, "How this one is different", "It did not say.", "Apply"] {
         assert!(w.mentions(words), "{words}: {:?}", w.said());
     }
     // Said once more with its word, it is the same card.
