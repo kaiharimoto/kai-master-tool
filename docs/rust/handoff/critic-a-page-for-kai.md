@@ -182,7 +182,7 @@ are. *May we rename them?*
 | 20 | `site-another-repository.png` |
 | 21 | `laid-tree/publish.png` |
 | 22 | `lesson-at-a-start-phone.png` |
-| 23 | `9-a-goal-reached-or-not.png`, drawn anew with the presses under the question, its two left windows |
+| 23 | `docs/rust/handoff/for-kai-r67c/9-a-goal-reached-or-not.png` on `rust-work/r67c`, `ab1badbc24`: read, yes. Both halves |
 | 25 | `docs/usability/laid-tree/message-read.png` on `usability/practice`, `56f07e31b4`: read, yes. Its top half alone |
 | 26 | `docs/usability/laid-tree/undo.png` there, both halves |
 | 27 | `panel-close.png`, its second phone alone |
@@ -192,6 +192,10 @@ are. *May we rename them?*
 | 33 | The one dialog, drawn anew on `rust-work/r712` once it is one |
 | 34 | `fixtures/ui/duel/lounge-open.png` there, its top alone: the address, the line and the two presses; the address a made-up one |
 | 35 | `docs/rust/handoff/hunt-duel/asked-of-you-desk.png` on `hunt/duel`: the line at the top and the row of cards under it alone. On the page it is the fourth question, with the duel's |
+| 37 of TO-SHOW | `docs/rust/handoff/rust-work-r62-book/earlier-phone.png` on `rust-work/r62-book`: form yes, drawn again when its first sentence is mended and "See ." is "See …" |
+
+**To look at, no question** (TO-SHOW 36 and 37), to go under 19 and with Claude at the desk when their pictures are there: "**A chapter back as it was.** When Ai has changed a chapter of your guide, *Earlier versions* in the guide's tools has the last few, and puts one back. It works without Ai." And: "**What Claude did, by its name.** *History*
+says which steps were Claude's."
 
 **To be drawn**, one page or state each:
 
