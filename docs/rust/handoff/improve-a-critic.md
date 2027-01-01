@@ -1084,5 +1084,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **1 January, 17:05 UTC.** By words and pictures, their tests not run by me: **yes** to hunt/pages' B1851 and B1853, to improve-a's `adc955f040` (B1874 to B1876), to hunt/duel's four pictures (`0b611c7301`). Kai's page has 36 rows, sixteen of them questions.
 
+**1 January, 17:20 UTC.** usability/practice at `1eb59c01d2`: **yes** to `330d32210b` (B1822, B1823) but for one sentence in the chat, to `b0f5712b34` (LATER 96) with a title of its own, to `25387cb448` by its message, and to the form `a-word-at-end-turn.md` (B1817). own_server 3, ai_setup 40.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
