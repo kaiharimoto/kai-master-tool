@@ -18,7 +18,7 @@ pub const TEXT: &str = r#"# Yu-Gi-Oh! TCG rules primer
 - Opponent's LP from 8000 to 0 (both at once: a draw). Having to draw from an empty Deck loses. A few cards win outright (Exodia).
 
 ## The turn
-- Draw, Standby, Main 1, Battle (Start, Battle, Damage and End Steps), Main 2, End. The player going first skips the first draw and cannot attack that turn.
+- Draw, Standby, Main 1, Battle (Start, Battle, Damage and End Steps), Main 2, End. The player going first skips the first draw and cannot attack that turn. In the End Phase the turn player, holding more than 6 cards, discards down to 6.
 
 ## The field (Master Rule, April 2020 revision)
 - Each player: 5 Main Monster Zones, 5 Spell & Trap Zones (the outer two are the Pendulum Zones), a Field Zone. 2 shared Extra Monster Zones: each player may occupy only one.

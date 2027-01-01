@@ -74,6 +74,10 @@ When one effect lets you do something and another says you cannot, the prohibiti
 - A lingering effect is what an activated effect leaves behind for a time ("until the end of this turn", "for the rest of this turn"). It stays even if its source leaves the field; negating the source later does not end it. Summon locks are lingering.
 - A lock written "the turn you activate this" also forbids activating the card if you already did the forbidden thing earlier in the turn; "for the rest of this turn" only reaches forward.
 
+## Field Spells, and cards over six
+- Each player has one Field Zone. A new Field Spell may be activated or Set over your own, which goes to the GY: that is no destruction. Your opponent's stays.
+- In the End Phase the turn player discards down to 6 cards. It is no effect and no cost, and a card discarded so has still been discarded.
+
 ## Face-down cards and FLIP effects
 - A monster Set face-down was not Summoned: "If Normal Summoned" does not trigger on a Set, and a Flip Summon is not a Normal Summon. Face-down monsters have no effects that apply, and cannot be Synchro, Xyz or Link material.
 - A monster cannot be Flip Summoned, or changed by hand from face-down Defense to face-up Attack, the turn it was Set. Each monster may change position by hand once per turn, not the turn it arrived and not after it attacked.

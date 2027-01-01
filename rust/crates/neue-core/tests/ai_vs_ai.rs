@@ -316,6 +316,17 @@ fn what_only_an_effect_does_is_refused_outside_a_resolution() {
     }
 }
 
+/// A seat is told to discard down to six itself, by a word the table takes in its End Phase (B1817).
+#[test]
+fn a_seat_discards_down_to_six_as_it_is_told() {
+    let ran = run(table(rules()), trier(&["ep", "discard h1"]), quiet());
+    let told = match_prompt::system(&match_prompt::Playing { name: "Opal", ..Default::default() }, &rules());
+    assert!(told.contains("discard down to six (`discard h1`) before `end`") && told.contains("discards down to 6."));
+    assert!(ran.heard[0].iter().any(|h| h.starts_with("\u{2713} discard h1")), "{:?}", ran.heard[0]);
+    let seat = &ran.game.state.seats[0];
+    assert_eq!((seat.hand.len(), seat.gy.len()), (4, 1));
+}
+
 #[test]
 fn the_same_moves_are_made_while_resolving_its_own_link() {
     // Every card of the first seat is Alpha Charm, a Normal Spell: it activates one and, once passed, resolves it, and
