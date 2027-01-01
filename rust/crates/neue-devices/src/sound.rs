@@ -2,7 +2,9 @@
 //! open keeps nobody waiting, and one that hangs is let go of as soon as it comes back.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError, channel, sync_channel};
+use std::sync::mpsc::{
+    Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, TrySendError, channel, sync_channel,
+};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -103,45 +105,64 @@ fn hold(held: &Receiver<()>, doubt: &Doubt) -> Result<bool, String> {
     Ok(false)
 }
 
-/// What opens a microphone: the first time with what it is begun at, and after that at whatever rate another app has given it, since the
-/// two would else change it back and forth.
-struct Opening<'a> {
-    device: &'a cpal::Device,
-    config: SupportedStreamConfig,
-    /// What its sound is told at, and how.
+/// `opens`' microphone, held for as long as somebody holds `held`'s other end. `says` is told once it is there, before any of its sound,
+/// which is told at `rate` from first to last. Where another app gives it another rate it is opened anew, and tried for a while where it
+/// does not open in that very moment.
+fn kept<S>(
     rate: u32,
-    mixes: fn(u16, u32, u32) -> Result<Mixed, String>,
+    (tells, held): (&SyncSender<Sound>, &Receiver<()>),
+    says: impl FnOnce(),
+    mut opens: impl FnMut(bool, &Arc<Doubt>) -> Result<S, String>,
+    plays: impl Fn(&S) -> Result<(), String>,
+) -> Result<(), String> {
+    let let_go = || held.try_recv() == Err(TryRecvError::Disconnected);
+    let mut doubt = Arc::new(Doubt::new(Instant::now()));
+    let mut stream = opens(true, &doubt)?;
+    // Let go of while it opened: it is never started.
+    if let_go() {
+        return Ok(());
+    }
+    says();
+    let _ = tells.try_send(Sound::Open);
+    plays(&stream)?;
+    while hold(held, &doubt)? {
+        drop(stream);
+        if let Some(log) = TOLD.get() {
+            log("another app changed the microphone's rate: the recording goes on at the new one");
+        }
+        let (next, until) = (Arc::new(Doubt::new(Instant::now())), Instant::now() + ANOTHER);
+        stream = loop {
+            match opens(false, &next) {
+                Ok(stream) => break stream,
+                Err(why) if Instant::now() >= until => return Err(why),
+                Err(_) if let_go() => return Ok(()),
+                Err(_) => thread::sleep(LOOKS),
+            }
+        };
+        // What was said meanwhile is lost; that it took as long is not, or all after it would be early.
+        let _ = tells.try_send(Sound::Samples(silence(doubt.silent(Instant::now()), rate)));
+        plays(&stream)?;
+        doubt = next;
+    }
+    Ok(())
 }
 
-impl Opening<'_> {
-    /// Opened, and held for as long as somebody holds `held`'s other end; `says` is told once it is there, before any of its sound.
-    fn held(self, tells: &SyncSender<Sound>, held: &Receiver<()>, says: impl FnOnce(u32)) -> Result<(), String> {
-        let mixed = (self.mixes)(self.config.channels(), self.config.sample_rate(), self.rate)?;
-        let mut doubt = Arc::new(Doubt::new(Instant::now()));
-        let mut stream = built(self.device, &self.config, mixed, tells.clone(), &doubt)?;
-        // Let go of while it opened: it is never started.
-        if held.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected) {
-            return Ok(());
-        }
-        says(self.rate);
-        let _ = tells.try_send(Sound::Open);
-        stream.play().map_err(|why| why.to_string())?;
-        while hold(held, &doubt)? {
-            drop(stream);
-            if let Some(log) = TOLD.get() {
-                log("another app changed the microphone's rate: the recording goes on at the new one");
-            }
-            let config = self.device.default_input_config().map_err(|why| why.to_string())?;
-            let mixed = (self.mixes)(config.channels(), config.sample_rate(), self.rate)?;
-            let next = Arc::new(Doubt::new(Instant::now()));
-            stream = built(self.device, &config, mixed, tells.clone(), &next)?;
-            // What was said meanwhile is lost; that it took as long is not, or all after it would be early.
-            let _ = tells.try_send(Sound::Samples(silence(doubt.silent(Instant::now()), self.rate)));
-            stream.play().map_err(|why| why.to_string())?;
-            doubt = next;
-        }
-        Ok(())
+/// What opens `device`: the first time as `config` has it, and after that at whatever rate another app has given it, since the two would
+/// else change it back and forth. Its sound is `mixes`' of its channels and its rate.
+fn opened<'a>(
+    device: &'a cpal::Device,
+    config: SupportedStreamConfig,
+    tells: &'a SyncSender<Sound>,
+    mixes: impl Fn(u16, u32) -> Result<Mixed, String> + 'a,
+) -> impl FnMut(bool, &Arc<Doubt>) -> Result<cpal::Stream, String> + 'a {
+    move |first, doubt| {
+        let config = if first { config } else { device.default_input_config().map_err(|why| why.to_string())? };
+        built(device, &config, mixes(config.channels(), config.sample_rate())?, tells.clone(), doubt)
     }
+}
+
+fn plays(stream: &cpal::Stream) -> Result<(), String> {
+    stream.play().map_err(|why| why.to_string())
 }
 
 /// `time` of nothing at `rate` samples a second; a minute of it at most.
@@ -204,8 +225,7 @@ impl Microphones for SystemMicrophones {
 fn listen(tells: &SyncSender<Sound>, held: &Receiver<()>) -> Result<(), String> {
     let device = cpal::default_host().default_input_device().ok_or("there is no microphone")?;
     let config = device.default_input_config().map_err(|why| why.to_string())?;
-    let mixes = |channels, rate, _| Mixed::new(channels, rate);
-    Opening { device: &device, config, rate: 16_000, mixes }.held(tells, held, |_| {})
+    kept(16_000, (tells, held), || {}, opened(&device, config, tells, Mixed::new), plays)
 }
 
 /// A name for each device, as the system has it.
@@ -279,9 +299,14 @@ fn recorded(
     let device = name.and_then(named).or_else(|| host.default_input_device()).ok_or("there is no microphone")?;
     let config = for_a_take(&device)?;
     let rate = config.sample_rate();
-    Opening { device: &device, config, rate, mixes: Mixed::at }.held(tells, held, |rate| {
-        let _ = rates.try_send(rate);
-    })
+    let says = || _ = rates.try_send(rate);
+    kept(
+        rate,
+        (tells, held),
+        says,
+        opened(&device, config, tells, move |channels, its| Mixed::at(channels, its, rate)),
+        plays,
+    )
 }
 
 /// `device`'s stream, whatever its samples are, each piece `mixed` and told.
@@ -485,7 +510,8 @@ enum Ended {
     Gone,
 }
 
-/// How long the system is given to have another speaker once one has gone: headphones pulled out, a headset switched off.
+/// How long the system is given to have another speaker once one has gone: headphones pulled out, a headset switched off; and a microphone
+/// to open again at another rate.
 const ANOTHER: Duration = Duration::from_secs(5);
 /// A speaker that has played for so long was there, and the next that goes has as long again.
 const PLAYED: Duration = Duration::from_secs(1);
@@ -627,16 +653,18 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::Ordering;
-    use std::sync::mpsc::{Sender, channel};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::{Sender, channel, sync_channel};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     use cpal::{Error, ErrorKind};
 
     use super::{
-        ANOTHER, Doubt, Ended, Mixed, Shared, a_hitch, another_is_the_systems, another_rate, carried, hold, silence,
+        ANOTHER, Doubt, Ended, Mixed, Shared, a_hitch, another_is_the_systems, another_rate, carried, hold, kept,
+        silence,
     };
+    use neue_sound::source::Sound;
     use neue_sound::speaker::{self, Feed, Playing, Speaker};
 
     /// Only the word that the system's own microphone is another now leaves one open; whatever else ends a stream still does (B1604).
@@ -692,6 +720,56 @@ mod tests {
         assert_eq!(hold(&held, &doubt), Ok(true));
         assert_eq!(silence(Duration::from_millis(300), 48_000), vec![0; 14_400]);
         assert_eq!(silence(Duration::from_hours(1), 10).len(), 600);
+    }
+
+    /// The one before is let go of first, a first refusal is no end, and the time it took is there as silence, told at the rate of the start.
+    #[test]
+    fn a_recording_goes_on_past_a_change_of_its_microphones_rate() {
+        struct Open(Arc<AtomicUsize>, Arc<Doubt>);
+        impl Drop for Open {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let (tells, told) = sync_channel(99);
+        let (holds, held) = channel::<()>();
+        let holds = Mutex::new(Some(holds));
+        let (open, played, mut firsts) = (Arc::new(AtomicUsize::new(0)), AtomicUsize::new(0), Vec::new());
+        let ended = kept(
+            1_000,
+            (&tells, &held),
+            || tells.try_send(Sound::Samples(vec![1])).expect("room"),
+            |first, doubt| {
+                assert_eq!(open.load(Ordering::SeqCst), 0, "two at once");
+                firsts.push(first);
+                if firsts.len() == 2 {
+                    return Err("busy".to_string());
+                }
+                open.fetch_add(1, Ordering::SeqCst);
+                Ok(Open(Arc::clone(&open), Arc::clone(doubt)))
+            },
+            |stream| {
+                // Its first sound comes at once; then the rate turns, and the second time it is let go of.
+                stream.1.goes(Instant::now());
+                tells.try_send(Sound::Samples(vec![2])).map_err(|why| why.to_string())?;
+                let mut holds = holds.lock().expect("its other end");
+                if played.fetch_add(1, Ordering::SeqCst) == 0 {
+                    stream.1.turned.store(true, Ordering::SeqCst);
+                } else {
+                    *holds = None;
+                }
+                Ok(())
+            },
+        );
+        assert_eq!((ended, firsts.as_slice(), open.load(Ordering::SeqCst)), (Ok(()), &[true, false, false][..], 0));
+        let all: Vec<Sound> = told.try_iter().collect();
+        let [Sound::Samples(says), Sound::Open, Sound::Samples(first), Sound::Samples(silent), Sound::Samples(last)] =
+            all.as_slice()
+        else {
+            panic!("{all:?}")
+        };
+        assert_eq!((says.as_slice(), first.as_slice(), last.as_slice()), (&[1][..], &[2][..], &[2][..]));
+        assert!(silent.iter().all(|sample| *sample == 0) && (200..5_000).contains(&silent.len()), "{}", silent.len());
     }
 
     /// The rate a take was begun at is its file's to the end, whatever the microphone gives.
@@ -782,6 +860,24 @@ mod tests {
         assert_eq!((played, opened), (Ok(()), 5));
         assert_eq!(all, (1..=900).collect::<Vec<_>>(), "none twice and none left out");
         assert!(playing.over() && playing.heard() == Duration::from_millis(900));
+    }
+
+    /// Pulled out again and again over a day, each time after a while: none of it adds up to an end.
+    #[test]
+    fn headphones_may_come_and_go_as_often_as_they_like() {
+        let (_playing, feed) = begun(900);
+        let (mut opened, asked) = (0, Instant::now());
+        let played = carried(feed, |_: &Shared, ends: Sender<Ended>| {
+            opened += 1;
+            let ended = if opened < 8 { Ended::Gone } else { Ended::Over(Duration::ZERO) };
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(1_100));
+                let _ = ends.send(ended);
+            });
+            Ok(())
+        });
+        assert_eq!((played, opened), (Ok(()), 8));
+        assert!(asked.elapsed() > ANOTHER + Duration::from_secs(3));
     }
 
     /// With no speaker from the start nothing is waited for, and a stop is heard while the next is looked for.
