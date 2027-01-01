@@ -661,6 +661,33 @@ fn a_recogniser_without_the_language_is_followed_by_the_ordinary_one() {
     assert!(part("void listen(String first, String second) {", "void allowed").contains("stopped = false;"));
 }
 
+/// What another app lets go of over the page is never a file that this one lends: what it lends to Files and to the share sheet is for
+/// them, and a drop that names one is no picture.
+#[test]
+fn nothing_of_ours_is_taken_from_another_apps_hand() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let part = |from: &str, to: &str| java.split(from).nth(1).and_then(|rest| rest.split(to).next()).expect(from);
+    let drop = part("private boolean dragged(DragEvent event) {", "private boolean ours(");
+    let at = |line: &str| drop.find(line).expect(line);
+    assert!(
+        at("if (ours(clip)) {") < at("Rust.answered(DROPPED, NOT_FOUND")
+            && at("} else {") < at("brought(clip, DROPPED);")
+    );
+    assert_eq!(drop.matches("brought(").count(), 1);
+    let ours = part("private boolean ours(ClipData clip) {", "private void brought(");
+    assert!(ours.contains("lender.substring(lender.lastIndexOf('@') + 1).startsWith(getPackageName() + \".\")"));
+    // Nor is another app's word for where it lies the way to a file here: only what a lender hands over is read.
+    let read = part("private void brought(ClipData clip, int what) {", "Rust.answered(what, NOT_FOUND");
+    let (scheme, bytes) =
+        (read.find("if (what == DROPPED && !\"content\".equals(uri.getScheme())) {"), read.find("bytes(uri, "));
+    assert!(scheme.is_some() && scheme < bytes);
+    // Every lender of this app is named after it.
+    let manifest = include_str!("../apk/src/main/AndroidManifest.xml");
+    for named in manifest.split("android:authorities=\"").skip(1) {
+        assert!(named.starts_with("${applicationId}."), "{}", named.lines().next().unwrap_or_default());
+    }
+}
+
 /// Whatever file a person gives, one the device has no memory for is said to be too large, and does not end the app: a photo too (B1638).
 #[test]
 fn what_the_device_has_no_memory_for_is_said() {

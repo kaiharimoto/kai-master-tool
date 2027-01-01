@@ -30,7 +30,7 @@
   11. **1 January: laid on the joined tree `8a6c809e28`** (`a2b32ab17b`; reviewer A's yes to the laying), with `c2bcde99c2` after it, which B1647 needs: the law of a guest's page
       fell by `table_says`, and only `neue-lanes`' whole run shows it.
   12. **B1605 to B1608 are mended** (`8978815d1b`, `7466c0865f`, `d2183e29c3`, `f33d6b1d5a`, and `fd17e76834` with what reviewer A asked to have held). On no real device: headphones pulled out
-      on Windows and Android, and another app that changes a Mac's microphone, want somebody's hand. Small ones left: a link dropped from a browser, our own providers in a drop.
+      on Windows and Android, and another app that changes a Mac's microphone, want somebody's hand. A link dropped from a browser cannot be taken on a desk: winit hands on files alone (LATER 15).
   13. **The sync's merge is laid anew** on top of that, five commits from `Sync makes one of two edits…` on, still the last of all to join. Played against the engines of **1.90.3**
       (`b670a5dabc`) and of **Kotlin 1.3.9**, each on one device and both at once (`041`, `140`, `441`; 16,560 plays each) and 1.90.3 on one or two (62,100 each): to the letter as today. Where
       syncs are cut off they end otherwise than with 1.90.3 alone, by B1475 and not by the merge: the tree without the merge ends the same to the letter. 1.90.3 on two devices loses
