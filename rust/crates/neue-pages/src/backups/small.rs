@@ -7,6 +7,7 @@ use neue_core::model::deck::Deck;
 use neue_core::present::present_model::{Presentation, Slide};
 use neue_core::stored::generated::{AiConnection, PrepEvent};
 use neue_core::world::desk::app_ref::AppRef;
+use neue_store::adopt;
 use neue_store::start;
 use present::holder::Presentations;
 
@@ -520,4 +521,154 @@ fn a_kept_copy_is_said_by_its_version_and_its_moment() {
     let goes = "Everything as an earlier Neue left it, kept on 21 Dec, 22:50, goes back the next time this Neue opens.";
     assert!(asked && words.starts_with(goes), "{words}");
     assert_eq!(left_by(&app, &root, "backups/before-1.3.3-9"), "Neue 1.3.3 left them", "one that is gone");
+}
+
+/// Present writes again once a restore is over, whatever came of it.
+#[test]
+fn present_writes_by_itself_again_after_a_restore() {
+    let whole = zipped(&[("decks/g1.json", r#"{"id":"g1","name":"There","main":[]}"#)]);
+    for (bytes, says) in [(whole, "Restored 1 decks from "), (b"no backup".to_vec(), "That file is not a ")] {
+        let mut one = one();
+        let create = |app: &mut App, id: &str| {
+            app.with(|present: &mut Presentations, _| {
+                present.create(Presentation { slides: vec![Slide::new("s")], ..Presentation::new(id, "A talk") });
+                present.wakes()
+            })
+        };
+        assert!(create(&mut one.app, "p").is_some());
+        restore(&mut one.app, "one.nmtbackup".into(), bytes);
+        assert!(one.said().starts_with(says), "{}", one.said());
+        assert!(create(&mut one.app, "q").is_some(), "{says}");
+    }
+}
+
+/// Another device's conversations are noted as such before any of them is in its place; where they cannot be, they stay out.
+#[test]
+fn a_conversation_that_cannot_be_noted_as_anothers_stays_out() {
+    let (talk, here) = (r#"{"id":"t","turns":[{"role":"user","text":"made up"}]}"#, "ai/sessions/t.json");
+    for (entries, noted, asks, comes) in [
+        (&[(here, talk), ("ai/MEMORY.md", "- kept")][..], true, 1, true),
+        (&[(here, talk), ("ai/MEMORY.md", "- kept")][..], false, 1, false),
+        (&[("ai/MEMORY.md", "- kept")][..], false, 0, false),
+    ] {
+        let one = one();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let (told, root) = (Arc::clone(&asked), one.root.clone());
+        let arrivals: Arrivals = Arc::new(move |talks: &[String]| {
+            assert!(root.read(here).is_err(), "before it is in its place");
+            told.lock().expect("held").extend(talks.iter().cloned());
+            if noted { Ok(()) } else { Err("made up".into()) }
+        });
+        let (tell, heard) = channel();
+        let work = Work {
+            newer: Newer::default(),
+            root: one.root.clone(),
+            version: "0.4.0".into(),
+            device: "A desk".into(),
+            arrivals: Some(arrivals),
+            zone: |_| 0,
+            clock: || NOW,
+            came_from: Arc::default(),
+            tell,
+            waker: one.app.waker.clone(),
+        };
+        work.restore("one.nmtbackup", &zipped(entries));
+        assert_eq!(*asked.lock().expect("held"), vec!["t"; asks]);
+        assert_eq!(one.root.read(here).is_ok(), comes);
+        assert_eq!(one.root.read("ai/MEMORY.md").expect("the rest"), b"- kept");
+        let said = heard.try_iter().find_map(|told| match told {
+            Told::Restored(_, said) => Some(said),
+            _ => None,
+        });
+        let out = "One file could not be written, and was left out (t.json)";
+        assert_eq!(said.expect("restored").contains(out), !noted && asks == 1);
+    }
+}
+
+#[test]
+fn what_a_start_did_with_what_was_there_is_said() {
+    let says = |began_as: &Began| {
+        let mut one = one();
+        began(&mut one.app, began_as);
+        one.said()
+    };
+    assert_eq!(
+        says(&Began::Gone),
+        "The file with your decks is not in the data folder, though Neue was used here, so this is an empty Neue. If the file may \
+         come back, close Neue and wait for it. If not, Settings \u{203a} Data & offline \u{203a} Backups & restore can restore your \
+         decks."
+    );
+    assert_eq!(
+        says(&Began::NotPutBack(Stops::Nothing)),
+        "Nothing was put back, and everything is as it was: the kept copy is not there."
+    );
+    assert_eq!(
+        says(&Began::NotPutBack(Stops::Midway("a file is in use".into()))),
+        "Not everything could be put back: a file is in use. What was kept is in the data folder's backups/before-\u{2026}, and what \
+         it replaced in backups/replaced."
+    );
+    let back = |aside: Option<&str>| {
+        let place = "backups/before-1.3.7-1".into();
+        says(&Began::PutBack(adopt::Back { place, put: 1, aside: aside.map(str::to_string), since: 0 }))
+    };
+    assert_eq!(back(None), "Your decks, settings and files are as Neue 1.3.7 left them.");
+    let aside =
+        "Your decks, settings and files are as Neue 1.3.7 left them. What they replaced is kept in backups/replaced.";
+    assert_eq!(back(Some("backups/replaced")), aside);
+    for (links, said) in [
+        (0, ""),
+        (1, " What one link in the data folder leads to is not in the copy."),
+        (2, " What 2 links in the data folder lead to is not in the copy."),
+    ] {
+        let held = neue_store::check::Snapshot { decks: Vec::new(), cards: Vec::new(), saved: None, prefs: Vec::new() };
+        let place = "backups/before-1.3.7-1".into();
+        let kept = adopt::Copied { place, version: 1, held, files: 0, links, recovered: 0, unrecovered: 0 };
+        let whole = format!(
+            "This is the new Neue. Your settings are here. Everything as it was is kept too, in Settings \u{203a} Data & offline \
+             \u{203a} Backups & restore.{said}"
+        );
+        assert_eq!(says(&Began::Kept(kept)), whole);
+    }
+}
+
+/// The press that asks for what was kept says what is to be done then, or why nothing will be.
+#[test]
+fn what_was_kept_goes_back_once_neue_is_opened_again() {
+    for gone in [false, true] {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_taken_at(dir.path()).expect("a made-up one");
+        let mut app = crate::sync::app_in(&root);
+        let place = "backups/before-1.3.7-1";
+        root.create_dir(place).expect("made");
+        root.write(&format!("{place}/sums.txt"), b"").expect("written");
+        let mut asks = PuttingBack(place.into());
+        if gone {
+            root.remove_file(&format!("{place}/sums.txt")).expect("gone");
+        }
+        assert_eq!(asks.chose(&mut app, BEFORE_CANCEL), After::Closes);
+        assert!(app.notes.said().is_none() && !start::is_asked(&root));
+        assert_eq!(asks.chose(&mut app, BEFORE_YES), After::Closes);
+        let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+        let (words, asked) = if gone {
+            ("Nothing will be put back: the kept copy is not there.", None)
+        } else {
+            ("Close Neue and open it again to put everything back", Some(place.to_string()))
+        };
+        assert_eq!((said.as_str(), start::asked(&root)), (words, asked));
+    }
+}
+
+#[test]
+fn the_setting_says_the_last_one_and_when_the_others_are_made() {
+    const WHEN: &str = "One is made by itself the first time a new version opens, before it changes anything, and once a week; the last \
+                        ten are kept. Each holds your decks, webs, Prep, settings, Ai's notes and your own pictures.";
+    let mut one = one();
+    one.app.with(|_: &mut Backups, _| ());
+    assert_eq!(help(&one.app), format!("None yet. {WHEN}"));
+    one.deck("d1", "Lantern Parade");
+    opened(&mut one.app);
+    at_once(&mut one.app, || NOW + MINUTE);
+    back_up(&mut one.app);
+    assert_eq!(files(&one.root).len(), 2);
+    assert_eq!(help(&one.app), format!("Last: 21 Dec, 22:56 \u{b7} by hand. {WHEN}"));
 }
