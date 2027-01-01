@@ -2291,3 +2291,6 @@ ends for everything else they say, and the round after is the one that has to be
 **1 January 2027, 14:12 UTC. What a drawn duel does to a match is Konami's own word, read in their [policy 2.5](https://img.yugioh-card.com/en/downloads/penalty_guide/YGOTCG_Tournament_Policy_v_2_5.pdf).** A match may go past
 three duels where one is drawn; whoever first wins two has it; after a draw somebody is chosen by chance again. Every table, the Lounge, Prep's form and the simulated matches do that and no rule of their own (B1818 to
 B1820).
+
+**1 January 2027, 14:28 UTC. The closing question stays asked.** The lead had said that Neue closes when it is closed again while the question is open. hunt/pages and r712 would not, and they are right: a double press of Alt and F4 would
+lose the deck the question is there to save. Where something would be lost only an answer closes the app; the system's own end is held up by nobody, as before.
