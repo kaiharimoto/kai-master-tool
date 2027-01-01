@@ -118,7 +118,9 @@ pub fn goes_over(app: &mut App, by_itself: bool) {
 /// The installer is here, minutes after the press as it may be, and `busy` goes on, which closing for it would cut short: whether it waits
 /// for the person's next press. They are told once, in its window or where that is closed by a note.
 pub fn waits(app: &mut App, busy: &[String]) -> bool {
-    if busy.is_empty() || !in_place(app) || app.with(|updates: &mut Updates, _| updates.waits.take()).is_some() {
+    // A desk's installer that is only opened closes nothing. A phone's does, with no word, once the person says yes to it.
+    let closes = in_place(app) || app.android;
+    if busy.is_empty() || !closes || app.with(|updates: &mut Updates, _| updates.waits.take()).is_some() {
         return false;
     }
     if asking(app) {
@@ -163,6 +165,11 @@ pub fn came_back(app: &mut App) {
 
 fn in_place(app: &App) -> bool {
     app.held::<Updates>().is_some_and(|updates| updates.in_place)
+}
+
+/// What is pressed for the newer version.
+fn goes_on(app: &App) -> &'static str {
+    if in_place(app) { "Install" } else { "Download" }
 }
 
 /// How much of the newer version's installer is here, of a hundred, while it comes.
@@ -508,9 +515,10 @@ impl Dialog for Newer {
         }
         if let Some(busy) = app.held::<Updates>().and_then(|updates| updates.waits.as_ref()) {
             return Some(format!(
-                "You have {}. The new version is downloaded. Installing it closes Neue and ends what goes on: {busy}. Press Install \
+                "You have {}. The new version is downloaded. Installing it closes Neue and ends what goes on: {busy}. Press {} \
                  again to go on.",
-                app.version
+                app.version,
+                goes_on(app)
             ));
         }
         let then = if wanted(app).is_some() && in_place(app) {
@@ -562,10 +570,7 @@ impl Dialog for Newer {
             let here = coming(app).map(|part| format!("Downloading {part}%"));
             let style = ActionStyle { primary: true, disabled: here.is_some(), ..ActionStyle::default() };
             let press = Press::new(INSTALL).unless(here.is_some(), Some("Downloading"));
-            row.push(
-                kit.action(here.as_deref().unwrap_or(if in_place(app) { "Install" } else { "Download" }), style)
-                    .pressing(press),
-            );
+            row.push(kit.action(here.as_deref().unwrap_or(goes_on(app)), style).pressing(press));
         }
         row
     }

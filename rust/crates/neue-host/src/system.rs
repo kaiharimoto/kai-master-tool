@@ -314,12 +314,19 @@ impl Host {
         }
     }
 
+    /// Whether the newer version waits for another press, since closing for it would cut short what goes on: the person is told what. A sync
+    /// goes on again by itself, and on a phone the deck is saved before its installer opens ([`Host::before_the_installer`]).
+    pub fn installer_waits(&mut self) -> bool {
+        let phone = self.app.android;
+        let mut busy = guard::blockers(&self.app);
+        busy.retain(|one| one != guard::SYNC && !(phone && one == guard::UNSAVED));
+        updates::waits(&mut self.app, &busy)
+    }
+
     /// The installer the app fetched as `name`, put over it or opened. What a close would cut short is said first, and waits for another
     /// press; a sync goes on again by itself.
     fn installs(&mut self, system: &mut (dyn System + 'static), name: &str) {
-        let mut busy = guard::blockers(&self.app);
-        busy.retain(|one| one != guard::SYNC);
-        if updates::waits(&mut self.app, &busy) {
+        if self.installer_waits() {
             return;
         }
         let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(name)));

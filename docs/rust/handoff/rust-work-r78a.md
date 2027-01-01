@@ -155,3 +155,15 @@ By the log of run 53087367023. Windows spends 93 minutes in the tests, and 27 of
 - **A phone's deck that the library refuses** is copied beside it as the app goes out of sight (B1815).
 - **B1759:** a hand that the person and Ai both judged is one hand in Shootout's results, in every count of them (`ShootoutLog::hands`), and "N answers, Ai's
   among them" stands beside. What the ratings are worked out from is as it was: every answer.
+
+## An update on a phone in the middle of things (1 January 2027)
+
+`neue-host/tests/update_in_the_middle.rs` does a moment's work in a process of its own, hands over to Android's installer as the phone does, and ends it
+with `abort` from 0 to 2,000 ms after. Ten times over, opened again: a deck nobody saved, a duel half played, the event and who is next, and half a
+question to Ai all stand. A backup was cut short in eight of the ten: no half of one stands under a backup's name or beside them, and the next is made.
+
+- **Told first, as on a desk:** what the installer would cut short (Ai's answer, a swarm, a course's study, a backup, a take and the rest of `guard::WORK`) is
+  said in the update's window or a note, and the installer waits for a second press (`Host::installer_waits`). It went over the app at once before.
+- **Held elsewhere, not asked again here:** a conversation and a swarm ended by force (`neue-runs`, `evening_tests`), a sync cut off anywhere
+  (`sync/tests`), the copy a new version makes of the library first (`neue-store`, `homes`).
+- **Not asked:** the newer version itself over the older on a device; a take being recorded; a lesson open in Ai's panel.

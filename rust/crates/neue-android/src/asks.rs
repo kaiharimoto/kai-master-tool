@@ -332,6 +332,8 @@ impl Asks {
                 // The soft keyboard pastes by itself.
                 Ask::Companion | Ask::Rotate | Ask::Web { .. } => {}
                 Ask::Show(path) => plays(app, host, &path),
+                // What it would cut short is told first, and it waits for another press.
+                Ask::OpenInstaller(_) if host.installer_waits() => {}
                 Ask::OpenInstaller(name) => {
                     let place = host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
                     match place.as_deref().and_then(Path::to_str) {
