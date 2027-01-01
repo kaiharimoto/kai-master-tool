@@ -1,5 +1,6 @@
 //! The setup drawn: one step at a time, in the panel, or over the whole window the first time with the way through beside it.
 
+use neue_core::ai::cli::account::Pays;
 use neue_core::ai::providers::providers::{self, COMPATIBLE, ConnectKind, Os, Provider, Wire};
 use neue_core::ai::providers::setup_guide;
 use neue_core::ai::providers::setup_steps::SetupStep;
@@ -478,8 +479,14 @@ impl Sheet<'_> {
             let over = self.kit.px(4.0);
             lines.push(self.words(caution).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, over, 0, over)]));
         }
-        if self.w.signed_in == Some(true) {
-            lines.push(self.flush(self.action("Next", NEXT, ON)));
+        if let Some(account) = self.w.account.as_ref().filter(|a| a.signed_in == Some(true)) {
+            // By a key the plan is still one press away; by a plan the person may see that it is somebody else's.
+            let (style, other) = match account.pays {
+                Pays::Key => (PLAIN, self.action("Sign in", TERMINAL, ON)),
+                _ => (ON, self.action("Another account", TERMINAL, ActionStyle { opens: true, ..PLAIN })),
+            };
+            let next = self.action("Next", NEXT, style);
+            lines.push(self.actions(if account.pays == Pays::Key { vec![other, next] } else { vec![next, other] }));
             return lines;
         }
         lines.push(self.quiet(if p.wire == Wire::ClaudeCli {
@@ -489,7 +496,7 @@ impl Sheet<'_> {
             "Sign Codex in with your ChatGPT account: a terminal opens, your browser asks you to log in, then come back here."
         }));
         lines.extend(self.commands());
-        lines.push(self.actions(vec![self.action("Sign in", TERMINAL, PLAIN), self.again()]));
+        lines.push(self.actions(vec![self.action("Sign in", TERMINAL, ON), self.again()]));
         lines
     }
 
@@ -753,10 +760,13 @@ impl Sheet<'_> {
         vec![
             self.words(&if w.key().is_empty() {
                 thinks
+            } else if providers::typed_address(p) {
+                // Many a list of models is open to anybody, so that there is one says nothing of the key.
+                format!("{thinks} Your key is kept. Whether it is accepted shows at the first question.")
             } else {
                 format!("{thinks} Your key is kept, and is not asked for again.")
             }),
-            said("What it costs", &way::costs(p, through, address, model)),
+            said("What it costs", &way::costs(p, through, address, model, w.account.as_ref().map(|a| a.pays))),
             said(
                 "What it may do",
                 "Change a deck when you ask: every change has an Undo. It asks you before it deletes anything.",

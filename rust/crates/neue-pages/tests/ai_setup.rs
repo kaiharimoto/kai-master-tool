@@ -34,6 +34,8 @@ const KEY: &str = "sk-made-up-0123456789-lantern";
 struct Machine {
     program: Option<String>,
     signed_in: bool,
+    /// What a plan's program says more of its sign-in.
+    account: String,
     models: Option<Result<Vec<String>, String>>,
     /// The status of an answer that lists none; none where no answer came.
     status: Option<u16>,
@@ -93,7 +95,7 @@ impl Ways for Fake {
             let out = if args.contains(&"--version") {
                 "\n2.0.1 (Made up)\n".to_string()
             } else {
-                format!("{{\"loggedIn\": {}}}", m.signed_in)
+                format!("{{\"loggedIn\": {}{}}}", m.signed_in, m.account)
             };
             Ran { exit: 0, out, err: String::new() }
         })
@@ -379,9 +381,12 @@ fn a_plan_s_app_is_found_signed_in_and_connected() {
     s.until("Not signed in yet.");
     s.press("Sign in");
     assert!(s.asked().last().expect("asked").starts_with("terminal \"/opt/made up/claude\""), "{:?}", s.asked());
-    s.fake.has(|m| m.signed_in = true);
+    s.fake.has(|m| {
+        (m.signed_in, m.account) =
+            (true, r#","authMethod":"claude.ai","email":"robin@example.com","subscriptionType":"pro""#.into());
+    });
     s.press("Check again");
-    s.until("Signed in.");
+    s.until("Signed in as robin@example.com, Claude Pro.");
     s.press("Next");
     assert!(s.w.mentions("Nothing more than your plan."));
     s.finishes();
@@ -1603,4 +1608,39 @@ fn a_computer_that_moved_is_asked_for_its_address_and_stays_one_connection() {
         (now.connection().expect("it").id.as_str(), now.connection().expect("it").model.as_str()),
         ("home", "another")
     );
+}
+
+/// A plan's program goes by a key as readily as by a plan, and then each question is paid for: it was called the plan's (B1834).
+#[test]
+fn a_plan_s_program_that_goes_by_a_key_says_that_questions_are_paid_for() {
+    for (account, signed, costs) in [
+        (
+            r#","authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY""#,
+            "signed in with a key, not with your plan",
+            "Each question is paid for",
+        ),
+        ("", "Signed in.", "does not say whether it goes by your plan or by a key"),
+    ] {
+        let mut s = Setup::desk();
+        s.fake.has(|m| (m.program, m.signed_in, m.account) = (Some("/opt/claude".into()), true, account.into()));
+        s.to(PLAN, "Claude Code");
+        s.until("Found Claude Code");
+        s.press("Next");
+        s.until(signed);
+        s.press("Next");
+        assert!(s.w.mentions(costs) && !s.w.mentions("Nothing more than your plan."), "{:?}", s.w.said());
+    }
+    // Somebody else's plan is one press from one's own, and who it is now is asked again.
+    let mut s = Setup::desk();
+    let whose = |who: &str| format!(r#","authMethod":"claude.ai","email":"{who}@example.com""#);
+    s.fake.has(|m| (m.program, m.signed_in, m.account) = (Some("/opt/claude".into()), true, whose("sam")));
+    s.to(PLAN, "Claude Code");
+    s.until("Found Claude Code");
+    s.press("Next");
+    s.until("Signed in as sam@example.com.");
+    s.press("Another account");
+    assert!(s.asked().last().expect("asked").starts_with("terminal ") && !s.w.mentions("sam@example.com"));
+    s.fake.has(|m| m.account = whose("robin"));
+    s.press("Check again");
+    s.until("Signed in as robin@example.com.");
 }

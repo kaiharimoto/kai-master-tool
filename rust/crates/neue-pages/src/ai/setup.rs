@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use neue_core::ai::cli::{claude, codex};
+use neue_core::ai::cli::account::{self, Account, Pays};
 use neue_core::ai::memory::persona;
 use neue_core::ai::providers::providers::{self, COMPATIBLE, ConnectKind, Os, Provider, Wire};
 use neue_core::ai::providers::saved_connections;
@@ -158,7 +158,7 @@ struct Key {
 /// What a check found.
 enum Found {
     Program { at: Option<String>, version: Option<String> },
-    SignedIn(bool),
+    SignedIn(Account),
     Models(Result<Vec<String>, NoList>),
     Tools(Result<bool, NoList>),
 }
@@ -174,7 +174,8 @@ pub(super) struct Wizard {
     provider: Option<&'static Provider>,
     program: Option<String>,
     version: Option<String>,
-    signed_in: Option<bool>,
+    /// What the program says of its sign-in, asked for this setup alone.
+    account: Option<Account>,
     typed_program: Field,
     key: Field,
     label: Field,
@@ -493,7 +494,7 @@ fn on_device(app: &App) -> bool {
 fn entered(ai: &mut AiState, app: &App) {
     match ai.wizard.at() {
         SetupStep::Install if ai.wizard.program.is_none() => look_for_program(ai, app),
-        SetupStep::SignIn if ai.wizard.signed_in.is_none() => ask_signed_in(ai, app),
+        SetupStep::SignIn if ai.wizard.account.is_none() => ask_signed_in(ai, app),
         SetupStep::Key => offer_key(ai, app),
         _ => {}
     }
@@ -561,10 +562,11 @@ fn ask_signed_in(ai: &mut AiState, app: &App) {
     check(ai, &app.waker, move |ways| {
         Found::SignedIn(if p.wire == Wire::ClaudeCli {
             let ran = ways.run(&[&program, "auth", "status"], 20);
-            claude::logged_in(&ran.out).unwrap_or(ran.exit == 0)
+            let account = account::of_claude(&ran.out);
+            Account { signed_in: Some(account.signed_in.unwrap_or(ran.exit == 0)), ..account }
         } else {
             let ran = ways.run(&[&program, "login", "status"], 20);
-            codex::logged_in(ran.exit, &format!("{}{}", ran.out, ran.err))
+            account::of_codex(ran.exit, &format!("{}{}", ran.out, ran.err))
         })
     });
 }
@@ -644,9 +646,15 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
                 None => w.message = Some(format!("{} is not installed, or not where the app can see it.", p.label)),
             }
         }
-        Found::SignedIn(is) => {
-            w.signed_in = Some(is);
-            if is { w.good = Some("Signed in.".into()) } else { w.message = Some("Not signed in yet.".into()) }
+        Found::SignedIn(account) => {
+            if account.signed_in != Some(true) {
+                w.message = Some("Not signed in yet.".into());
+            } else if account.pays == Pays::Key {
+                w.message = Some(way::by_a_key(p.label));
+            } else {
+                w.good = Some(way::signed_in(&account));
+            }
+            w.account = Some(account);
         }
         Found::Models(listed) if w.at() == SetupStep::Server => match listed {
             Ok(models) => {
@@ -867,7 +875,11 @@ fn press(app: &mut App, name: &str) {
         }
         READS => app.with(|ai: &mut AiState, _| ai.wizard.reads = !ai.wizard.reads),
         TRY_TOOLS => app.with(|ai: &mut AiState, app| try_tools(ai, app)),
-        TERMINAL => terminal(app),
+        TERMINAL => {
+            // Whoever signs in now may be another: it is asked again.
+            app.with(|ai: &mut AiState, _| (ai.wizard.account, ai.wizard.good) = (None, None));
+            terminal(app);
+        }
         GUIDE => {
             let docs = app.held::<AiState>().and_then(|ai| ai.wizard.provider).and_then(|p| p.docs);
             app.asked.extend(docs.map(|page| Ask::Browse(page.to_string())));

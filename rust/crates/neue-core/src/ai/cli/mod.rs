@@ -1,6 +1,7 @@
 //! `core/ai/cli/Cli.kt`: the coding-plan command-line apps, Claude Code and Codex: what each is started with, and its stream
 //! read a line at a time. Starting one and reading its pipes is the host's.
 
+pub mod account;
 pub mod claude;
 pub mod codex;
 pub mod unread;

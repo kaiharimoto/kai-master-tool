@@ -2,6 +2,7 @@
 //! what a key's check came back with and what a way costs.
 
 use neue_core::ai::chat::Usage;
+use neue_core::ai::cli::account::{Account, Pays};
 use neue_core::ai::providers::prices::{self, AS_OF};
 use neue_core::ai::providers::providers::{self, COMPATIBLE, ConnectKind, Provider};
 use neue_core::ai::providers::setup_steps::SetupStep;
@@ -147,8 +148,23 @@ pub(super) fn refused(who: &str, status: Option<u16>, again: bool) -> String {
     }
 }
 
-/// What a way costs, said before the first question is asked.
-pub(super) fn costs(p: &Provider, who: &str, base: Option<&str>, model: &str) -> String {
+/// Whom a plan's program is signed in as, as far as it says.
+pub(super) fn signed_in(account: &Account) -> String {
+    match (&account.who, &account.plan) {
+        (Some(who), Some(plan)) => format!("Signed in as {who}, {plan}."),
+        (Some(who), None) => format!("Signed in as {who}."),
+        (None, Some(plan)) => format!("Signed in with {plan}."),
+        (None, None) => "Signed in.".to_string(),
+    }
+}
+
+/// What is said of a plan's `program` that goes by a key.
+pub(super) fn by_a_key(program: &str) -> String {
+    format!("{program} is signed in with a key, not with your plan: each question is paid for.")
+}
+
+/// What a way costs, said before the first question is asked; `pays` what a plan's program says of it.
+pub(super) fn costs(p: &Provider, who: &str, base: Option<&str>, model: &str, pays: Option<Pays>) -> String {
     let who = within(who);
     match Way::of(p) {
         Way::Google => {
@@ -156,10 +172,21 @@ pub(super) fn costs(p: &Provider, who: &str, base: Option<&str>, model: &str) ->
                         until the next day."
                 .to_string()
         }
-        Way::Plan => {
-            "Nothing more than your plan. When the plan's limit is reached it stops until the plan allows more."
-                .to_string()
-        }
+        Way::Plan => match pays {
+            Some(Pays::Key) => format!(
+                "Each question is paid for: {} goes by a key, not by your plan. What one costs is on the page the key is from.",
+                p.label
+            ),
+            Some(Pays::Unknown) => format!(
+                "{} does not say whether it goes by your plan or by a key. By a plan it costs nothing more; by a key each \
+                 question is paid for.",
+                p.label
+            ),
+            Some(Pays::Plan) | None => {
+                "Nothing more than your plan. When the plan's limit is reached it stops until the plan allows more."
+                    .to_string()
+            }
+        },
         Way::Own => "Nothing.".to_string(),
         Way::Paid => match prices::of_connection(p.id, base, model) {
             Some(price) => format!(
@@ -209,9 +236,9 @@ mod tests {
     #[test]
     fn a_service_with_no_name_is_small_inside_a_sentence() {
         let none = super::super::who(&COMPATIBLE, " ");
-        let said = costs(&COMPATIBLE, &none, None, "a-model");
+        let said = costs(&COMPATIBLE, &none, None, "a-model", None);
         assert!(said.starts_with("You pay the provider for what you use."), "{said}");
         assert!(so_far(&COMPATIBLE, &none, "a-model", None, &Usage::default()).contains(". The provider's own page"));
-        assert!(costs(&COMPATIBLE, "Paper Lamp", None, "a-model").starts_with("You pay Paper Lamp "));
+        assert!(costs(&COMPATIBLE, "Paper Lamp", None, "a-model", None).starts_with("You pay Paper Lamp "));
     }
 }
