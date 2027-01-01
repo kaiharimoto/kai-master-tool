@@ -1,4 +1,4 @@
-From f01d901fe2349ae9fe14e89ae4a4c58415597868 Mon Sep 17 00:00:00 2001
+From b3c8ca29e116e01b386f655201981daee9d853d0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 07:23:07 +0000
 Subject: [PATCH] The Lounge's checks walk a bad line in Chromium, Firefox and
@@ -9,11 +9,11 @@ Laid once tools/lounge/bad-line.sh is in the tree, with r712's commits.
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mSf6aes9jMAkfMz1bN
 ---
- .github/workflows/rust.yml | 15 +++++++++++++++
- 1 file changed, 15 insertions(+)
+ .github/workflows/rust.yml | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
 
 diff --git a/.github/workflows/rust.yml b/.github/workflows/rust.yml
-index 95cd056168..3df3b55a58 100644
+index 95cd056168..fb365da947 100644
 --- a/.github/workflows/rust.yml
 +++ b/.github/workflows/rust.yml
 @@ -492,6 +492,21 @@ jobs:
@@ -38,6 +38,14 @@ index 95cd056168..3df3b55a58 100644
        - name: Upload the Lounge's screenshots
          if: always()
          uses: actions/upload-artifact@v4
+@@ -500,6 +515,7 @@ jobs:
+           path: |
+             shots/lounge-rust*
+             shots/lounge-phones
++            shots/lounge-bad-line*
+           if-no-files-found: ignore
+           retention-days: 7
+ 
 -- 
 2.43.0
 
