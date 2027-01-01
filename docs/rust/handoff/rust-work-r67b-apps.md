@@ -17,15 +17,24 @@
   that the disk refused go into the backup.
 - **B1701** (in `46df49b1e0`; **by itself on `b670a5dabc`: `d976adfe8f`**, with neue-store's tests, `keeping` and the backups' of the lib run there): a
   schedule paused since the backup was unpaused by a restore, and due at once.
+- **For a 1.90.4, if one is ever made, two commits on `b670a5dabc`, one on the other**: `d976adfe8f` (B1701) and `caf4288663` (B1717). Neither goes into
+  the second tree, nor do the merges that keep them here.
+- **The small mistakes of `neue-store/src/backup.rs`**: 550 tried, 62 not seen. `cfa57b0990` holds a damaged backup to its room and asks what it is known
+  by. No fault in the code.
+- **B1724**, a deck changed on two devices (reviewer A reads, critic A the words): `neue-pages/src/sync/twice.rs`. Each of the two devices says it
+  once, whichever settled it: "“Lantern Parade” was changed on two devices. Both are kept: yours is “Lantern Parade (from Desk)”. Undo puts yours back in its
+  place.", with *Open it*. One's own version is the oldest step of Undo where the deck is open; what came is kept among the deck's versions first, so
+  that Undo loses it nowhere. Settings keeps what the last sync that did something did. **Kai sees it before it joins**:
+  `r67b-b1724-note-desk.png`, `r67b-b1724-note-phone.png`.
 - **What acts, and what a restore does with it** ("as it was" is right for work, and wrong for what starts, spends or lets somebody in):
 
   | What | After a restore | Held by |
   | --- | --- | --- |
   | A schedule paused since, or run since | Paused stays, the later run counts, those made since stay | B1701, `a_restore_begins_no_schedule_…` |
   | A schedule deleted since | It is back and asks: its yes went with it, and a yes is in no backup | `ai/run/confirmed.json`, `backup-paths` |
-  | Ai turned off since | Off. **Was on again, and its schedules with it** (`3d596d813f`; 1.90.3 and Kotlin have it) | `a_restore_turns_ai_on_nowhere` |
+  | Ai turned off since | Off. **Was on again, and its schedules with it** (B1717, `3d596d813f`; 1.90.3 and Kotlin have it) | `a_restore_turns_ai_on_nowhere` |
   | A Heavy Swarm campaign, paused, ended or running | Waits for Go on | `put_logs`, the store's own tests |
-  | The amount a day at which a campaign stops | The lesser of the two. **Was the backup's** (`3d596d813f`; Rust alone) | `a_restore_raises_no_amount_…` |
+  | The amount a day at which a campaign stops | The lesser of the two. **Was the backup's** (B1718, `3d596d813f`; Rust alone) | `a_restore_raises_no_amount_…` |
   | What a campaign spent since the backup | Not counted any more, as its log is the older: after Go on, that day's amount begins lower | Not mended: nobody spends before Go on |
   | Heavy Swarm itself, awake, at log-in | This device's | `kept_on_this_device` |
   | A crew and its budget | Is in no backup | `backup-paths` |
@@ -38,6 +47,7 @@
   | What Ai may do without asking | The stricter of the two | `kept_on_this_device` |
   | The operator and its door, the Lounge, sync, the site, the lab, the World's Python, keys | This device's | `kept_on_this_device`, `DEVICE_FOLDERS` |
   | *Ai plays its seat by itself* at the duel's table | As it was: Ai may take the turn that waits on the table put back | Left: it is a setting of the table, seen there, and off by itself on a new computer |
+  | What Ai remembers by itself after a chat, and the check of an answer | As they were | Left: each follows on something the person does |
   | Sleep's minutes and dollars, a course's most, which model does what | As they were | Left: nothing of these starts by itself |
 
 # The second tree: LATER 54, 73 and 75, then the notices
