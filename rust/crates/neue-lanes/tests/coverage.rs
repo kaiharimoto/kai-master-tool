@@ -3499,8 +3499,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // R6.1a, the core of Ai's harness: each reached by its lanes through what they ask.
     ("ai/calc/calc.rs", "MAX_LENGTH", "eval refuses an expression past it, which ai-calc's 501 units ask"),
     ("ai/calc/calc.rs", "MAX_DEPTH", "every level of nesting is held to it, which ai-calc's 32 parentheses ask"),
+    ("ai/calc/calc.rs", "bare", "numbers::answer tells a sum from a number by itself by it, which ai-evidence asks"),
+    (
+        "ai/evidence/ledger.rs",
+        "PUT_INTO_A_SUM",
+        "a rule of this app alone: neue-pages' tests/recheck.rs holds what gives it and how mark says it",
+    ),
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
-    ("ai/calc/calc.rs", "works", "numbers::answer asks it of what stands before a sum's =, which ai-evidence asks"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
     (
