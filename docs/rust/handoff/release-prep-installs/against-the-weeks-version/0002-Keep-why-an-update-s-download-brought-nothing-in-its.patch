@@ -1,7 +1,7 @@
-From 717c126a4913a228b9b5135be660a30ca1a769bf Mon Sep 17 00:00:00 2001
+From 01c8d8001f1416fd91dd78dc39fd04f16a896577 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 16:25:39 +0000
-Subject: [PATCH 2/3] Keep why an update's download brought nothing in its
+Subject: [PATCH 2/4] Keep why an update's download brought nothing in its
  window until the next try (B1852) [skip ci]
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -12,8 +12,8 @@ Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
  rust/crates/neue-pages/src/installers.rs | 78 ++++++++++++++++++------
  rust/crates/neue-pages/src/updates.rs    | 42 ++++++++++---
  rust/crates/neue-pages/tests/keeping.rs  | 67 +++++++++++++++++++-
- tools/release/update-on-android.py       |  4 +-
- 6 files changed, 173 insertions(+), 34 deletions(-)
+ tools/release/update-on-android.py       |  6 +-
+ 6 files changed, 174 insertions(+), 35 deletions(-)
 
 diff --git a/rust/crates/neue-app/src/versions.rs b/rust/crates/neue-app/src/versions.rs
 index 693d64767d..04a7b94780 100644
@@ -453,15 +453,24 @@ index bb7912445e..b5b636673b 100644
  /// person's download's to take away. What is older than both is.
  #[test]
 diff --git a/tools/release/update-on-android.py b/tools/release/update-on-android.py
-index c42adf7d10..adb4d90744 100644
+index c42adf7d10..177a7e3ca0 100644
 --- a/tools/release/update-on-android.py
 +++ b/tools/release/update-on-android.py
+@@ -753,7 +753,7 @@ class Walk:
+     # ---- the numbers
+ 
+     def four(self):
+-        """Cut off half way, gone on with, and not what was published in the end."""
++        """Cut off half way, gone on with, and not what was published in the end. 1.90.3 said both in its own words, in the corner."""
+         phone, github = self.phone, self.github
+         wrong = bytearray(self.new)
+         wrong[-1000] ^= 1
 @@ -761,7 +761,7 @@ class Walk:
          github.offers(self.new_version, wrong, wrong if self.plant == 4 else self.new, len(wrong) * 6 // 10)
          self.offered(4)
          phone.press("Download", then=0.5)
 -        said = phone.sees("Download failed: .*", 60)
-+        said = phone.sees(".*The download broke off. Nothing was installed.*", 60)
++        said = phone.sees(".*The download broke off. Nothing was installed.*|Download failed: .*", 60)
          phone.picture("4-cut-off")
          self.held(4, said, f"cut off, it says \"{said[0]}\"" if said else "cut off, it says nothing")
          self.held(4, not phone.handed(5) and self.apks() == [], "nothing of it is handed over, and it has not its name yet")
@@ -470,7 +479,7 @@ index c42adf7d10..adb4d90744 100644
          github.stops = None
          phone.press("Download", 20, then=0.5)
 -        said = phone.sees("Download failed: .*thrown away.*", 60)
-+        said = phone.sees(".*not the file that was published, so nothing was installed.*", 60)
++        said = phone.sees(".*not the file that was published, so nothing was installed.*|Download failed: .*thrown away.*", 60)
          phone.picture("4-not-the-one")
          self.held(4, github.sent[:1] == [0] and len(github.sent) == 2 and github.sent[1] > 0, f"it goes on from where it was: {github.sent}")
          self.held(4, said, f"wrong, it says \"{said[0]}\"" if said else "wrong, it does not say so")

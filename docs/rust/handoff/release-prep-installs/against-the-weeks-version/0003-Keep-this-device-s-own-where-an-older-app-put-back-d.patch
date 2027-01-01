@@ -1,7 +1,7 @@
-From 3e4c3ebc75f8e9601dc69f629764596df67bedb2 Mon Sep 17 00:00:00 2001
+From f5500e95c66d4f055913215ff4484de5cd042f77 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 1 Jan 2027 16:25:39 +0000
-Subject: [PATCH 3/3] Keep this device's own where an older app put back does
+Subject: [PATCH 3/4] Keep this device's own where an older app put back does
  not clear it away (B1826) [skip ci]
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>

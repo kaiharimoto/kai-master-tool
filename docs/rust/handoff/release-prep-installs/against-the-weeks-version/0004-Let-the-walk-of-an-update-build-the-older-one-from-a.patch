@@ -1,0 +1,107 @@
+From 9cac5dabbbbd3f1ac595cdeda3471eb21d050512 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 17:59:12 +0000
+Subject: [PATCH 4/4] Let the walk of an update build the older one from a
+ commit that is named, as the last release's [skip ci]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mQZSTeyM5WXqK3Xq98
+---
+ .github/workflows/rust-update-walk.yml | 33 ++++++++++++++++++++++----
+ 1 file changed, 29 insertions(+), 4 deletions(-)
+
+diff --git a/.github/workflows/rust-update-walk.yml b/.github/workflows/rust-update-walk.yml
+index 4c698d8819..bd5a42c16b 100644
+--- a/.github/workflows/rust-update-walk.yml
++++ b/.github/workflows/rust-update-walk.yml
+@@ -24,6 +24,10 @@ on:
+         description: "On the desks, only the person's own Update, by the mouse; nothing on Android"
+         type: boolean
+         default: false
++      from:
++        description: "The whole commit the older one is built from, as the last release's; empty for this tree, by two versions"
++        type: string
++        default: ''
+ 
+ permissions:
+   contents: read
+@@ -55,12 +59,18 @@ jobs:
+           - { name: macos-x64, os: macos-15-intel, system: macos, ends: -x64.dmg, ffmpeg: macosx-x86_64 }
+     runs-on: ${{ matrix.os }}
+     # The Intel Mac builds the app for an hour and more.
+-    timeout-minutes: 180
++    timeout-minutes: ${{ inputs.from && 330 || 180 }}
+     defaults:
+       run:
+         shell: bash
+     steps:
+       - uses: actions/checkout@v4
++      - name: The tree the older one is built from
++        if: inputs.from
++        uses: actions/checkout@v4
++        with:
++          ref: ${{ inputs.from }}
++          path: older
+ 
+       - name: Install the pinned toolchain
+         run: |
+@@ -82,13 +92,18 @@ jobs:
+       # As they are released. The second links anew and compiles little else.
+       - name: Build the preview by two versions, and a program that ends at once
+         working-directory: rust
++        env:
++          FROM: ${{ inputs.from && '../older/rust' || '.' }}
++          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
+         run: |
+           set -euo pipefail
+           mkdir -p "$RUNNER_TEMP/programs"
+           exe=target/release/neue-preview
+           if [ "${{ matrix.name }}" = windows ]; then exe="$exe.exe"; fi
+           for version in "$OLD" "$NEW"; do
+-            NEUE_VERSION="$version" cargo build --locked --release --package neue-app
++            tree=.
++            if [ "$version" = "$OLD" ]; then tree=$FROM; fi
++            (cd "$tree" && NEUE_VERSION="$version" cargo build --locked --release --package neue-app)
+             cp "$exe" "$RUNNER_TEMP/programs/$version"
+           done
+           if cmp -s "$RUNNER_TEMP/programs/$OLD" "$RUNNER_TEMP/programs/$NEW"; then echo "the two are one program"; exit 1; fi
+@@ -205,9 +220,15 @@ jobs:
+     if: ${{ !inputs.button }}
+     name: The app itself by two versions, and one of another key
+     runs-on: ubuntu-latest
+-    timeout-minutes: 110
++    timeout-minutes: ${{ inputs.from && 210 || 110 }}
+     steps:
+       - uses: actions/checkout@v4
++      - name: The tree the older one is built from
++        if: inputs.from
++        uses: actions/checkout@v4
++        with:
++          ref: ${{ inputs.from }}
++          path: older
+       - uses: actions/setup-java@v4
+         with:
+           distribution: temurin
+@@ -227,7 +248,8 @@ jobs:
+           cd rust && cargo install cargo-ndk --version 4.1.2 --locked
+       - name: Two APKs under the app's own id and key that differ in their version alone
+         shell: bash
+-        working-directory: rust/crates/neue-android
++        env:
++          FROM: ${{ inputs.from && 'older/' || '' }}
+         run: |
+           set -euo pipefail
+           mkdir -p "$RUNNER_TEMP/own"
+@@ -236,6 +258,9 @@ jobs:
+           expected=$(sed -nE "s/.*SHA-256 digest: ([0-9a-f]{64}).*/\1/p" "$GITHUB_WORKSPACE/.github/workflows/rust-release.yml")
+           test -n "$expected"
+           for version in "$OWN_OLD" "$OWN_NEW"; do
++            tree=
++            if [ "$version" = "$OWN_OLD" ]; then tree=$FROM; fi
++            cd "$GITHUB_WORKSPACE/${tree}rust/crates/neue-android"
+             "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk readyToSign -PneueTakesOver="$version"
+             rm -rf apk/build/outputs/apk/takesOver
+             gradle -p apk assembleTakesOver -PneueTakesOver="$version" --console=plain 2>&1 | tee build.log
+-- 
+2.43.0
+
