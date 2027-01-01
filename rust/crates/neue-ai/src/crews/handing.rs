@@ -102,6 +102,12 @@ impl Handing {
         self.left.len()
     }
 
+    /// How many notes of `sender`'s are among them: nobody has read those whole.
+    #[must_use]
+    pub fn left_from(&self, sender: &str) -> usize {
+        self.left.iter().filter(|e| e.kind == crew_log::NOTE && e.from == sender).count()
+    }
+
     /// The answer to a wait for `views`, `inbox` the messages that came meanwhile.
     pub fn waited(&mut self, views: &[TaskView], inbox: Vec<CrewEntry>) -> String {
         self.left.extend(inbox);

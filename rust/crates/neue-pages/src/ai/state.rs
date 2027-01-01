@@ -941,6 +941,7 @@ impl AiState {
         self.stood = Some((session.id.clone(), told::stood(app, &session, on.as_ref())));
         let of = (renamed.as_deref(), on.as_ref());
         let context = told::message(app, &mut session, &connection, &words, of, &mut given);
+        app.with(|host: &mut Host, app| host.told_what_is_open(app, &session.id));
         session.connection = Some(connection.id.clone());
         self.given.extend(given.into_iter().map(|reach| (session.id.clone(), reach)));
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
@@ -1526,6 +1527,9 @@ impl AiState {
         if let Some((corrected, connection)) = corrected.zip(connection).filter(|_| !self.running()) {
             self.show(Some((*corrected).clone()));
             self.begin(app, *corrected, connection, Work::Correction);
+        } else if let Some(run) = &mut self.run {
+            // Nobody puts it right: it is looked at no longer.
+            run.uncheck();
         }
         true
     }

@@ -22,6 +22,9 @@ use neue_operator::files::Files;
 use neue_operator::keys::{Keys, WITHHELD};
 use neue_operator::tools::served;
 
+#[path = "../../../shipped.rs"]
+mod sources_own;
+
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
 }
@@ -56,7 +59,7 @@ fn shipped() -> Vec<(String, String)> {
     let read = |path: PathBuf| {
         let name = path.strip_prefix(crates()).expect("inside").to_string_lossy().replace('\\', "/");
         let text = fs::read_to_string(&path).expect("a source");
-        let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        let text = sources_own::own(&text);
         let code: Vec<&str> = text.lines().filter(|l| !l.trim_start_matches(' ').starts_with("//")).collect();
         (name, code.join("\n"))
     };

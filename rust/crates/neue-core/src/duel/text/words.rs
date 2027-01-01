@@ -112,6 +112,7 @@ struct Say<'a> {
     after: &'a DuelState,
     viewer: Option<i32>,
     catalog: &'a dyn DuelCatalog,
+    actor: Option<i32>,
     who: Option<String>,
 }
 
@@ -125,7 +126,7 @@ pub fn say(
     catalog: &dyn DuelCatalog,
     book: &ScriptBook,
 ) -> Result<String, Thrown> {
-    let say = Say { before, after, viewer, catalog, who: e.seat.map(|seat| seat_name(before, seat)) };
+    let say = Say { before, after, viewer, catalog, actor: e.seat, who: e.seat.map(|seat| seat_name(before, seat)) };
     let line = say.plain(&e.action)?;
     let Some(tag) = &e.fx else { return Ok(line) };
     let c = before.card(tag.uid).or_else(|| after.card(tag.uid)).filter(|_| say.known(tag.uid));
@@ -173,6 +174,15 @@ impl Say<'_> {
 
     fn subject(&self, verb: &str) -> String {
         self.who.as_ref().map_or_else(|| capital(verb), |who| format!("{who} {verb}"))
+    }
+
+    /// A zone, and whose it is where it is not on the side of whoever acts: a monster that goes over, a Token put there.
+    fn zone(&self, z: &Zone) -> String {
+        let name = zone_name(z, Some(self.before));
+        if z.kind == ZoneKind::Emz || self.before.solo || self.actor.is_none_or(|seat| seat == z.seat) {
+            return name;
+        }
+        format!("{} {}", possessive(&self.seat(z.seat)), name.strip_prefix("the ").unwrap_or(&name))
     }
 
     fn seat(&self, seat: i32) -> String {
@@ -235,7 +245,7 @@ impl Say<'_> {
                 };
                 let pos = if a.pos == CardPosition::FaceUpAtk { " in Attack Position" } else { "" };
                 let what = if kotlin::is_blank(&a.name) { "a Token".to_string() } else { format!("a {}", a.name) };
-                self.subject(&format!("Special Summons {what}{stats} to {}{pos}", zone_name(&a.to, Some(before))))
+                self.subject(&format!("Special Summons {what}{stats} to {}{pos}", self.zone(&a.to)))
             }
             DuelAction::Lp(a) => {
                 let name = self.seat(a.seat);
@@ -345,7 +355,12 @@ impl Say<'_> {
             }
             DuelAction::Chat(a) => format!("{}: {}", self.seat(a.seat), a.text),
             DuelAction::Ping(a) => {
-                let on = a.uid.map(|u| self.card(u)).or_else(|| a.place.as_ref().map(|p| place_name(p, before)));
+                let on = a.uid.map(|u| self.card(u)).or_else(|| {
+                    a.place.as_ref().map(|p| match p {
+                        Place::Zone(z) => self.zone(z),
+                        p => place_name(p, before),
+                    })
+                });
                 let name = self.seat(a.seat);
                 let said = |word: &str| {
                     format!("{name}: {word}{}", on.as_ref().map(|o| format!(" ({o})")).unwrap_or_default())
@@ -428,7 +443,7 @@ impl Say<'_> {
                 let up = up == Some(true);
                 let under = if a.over { self.before.at(&z)?.filter(|u| *u != a.uid) } else { None };
                 let on_top = under.map(|u| format!(" on top of {}", self.card(u)));
-                let to = zone_name(&z, Some(self.before));
+                let to = self.zone(&z);
                 self.subject(&match on_top {
                     Some(on_top) if zoned => format!("moves {name} to {to}{on_top}"),
                     Some(on_top) => format!("Special Summons {name}{whence} to {to}{on_top}"),

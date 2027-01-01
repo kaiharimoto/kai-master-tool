@@ -616,7 +616,8 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
                 w.good = Some(format!("{model} can call tools."));
             } else {
                 w.message = Some(format!(
-                    "{model} did not call the tool: it can chat, but not act in the app. Choose another model if you can."
+                    "{model} answered, and did not use the tool this time. You can go on and talk to it. If it does not change a \
+                     deck when you ask, choose another model."
                 ));
             }
         }

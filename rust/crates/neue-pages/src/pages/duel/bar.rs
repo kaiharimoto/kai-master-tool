@@ -400,10 +400,10 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     if !s.solo && !online {
         let label = if prefs.two_sided { "One side of the table" } else { "Both sides of the table" };
         rows.push(hinted(set("sides", label, |d| d.two_sided = !d.two_sided), DeskAction::DuelSides));
-        let all = prefs.knowledge == KNOW_ALL;
+        let all = duels.hands(app) == KNOW_ALL;
         let label = if all { "Only this seat's eyes" } else { "Both hands face-up" };
-        rows.push(set("eyes", label, |d| {
-            d.knowledge = if d.knowledge == KNOW_ALL { KNOW_SEAT } else { KNOW_ALL }.to_string();
+        rows.push(Row::new("eyes", label, |app: &mut App| {
+            app.with(|duels: &mut Duels, app| duels.turn_hands(app));
         }));
         if !all {
             let label = if duels.covers() { "Turn the table without a cover" } else { "Cover the table as it turns" };
@@ -482,4 +482,3 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
 
 /// `DuelPrefs.KNOW_ALL`, `KNOW_SEAT`.
 pub(super) const KNOW_ALL: &str = "all";
-pub(super) const KNOW_SEAT: &str = neue_core::duel::seats::KNOW_SEAT;

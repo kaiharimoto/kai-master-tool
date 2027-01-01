@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::deck_learning;
+use neue_core::ai::drafts::{Draft, Word};
 use neue_core::ai::lint::rule;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::memory::{memory_review, persona};
@@ -46,6 +47,7 @@ use super::skill_files;
 use super::state::AiState;
 use crate::ai::hands;
 use crate::desk::Input;
+use crate::drafts;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field, Waker};
 use crate::study;
@@ -161,6 +163,11 @@ pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, te
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
     to_disk(root, path, if next.is_empty() { "\n" } else { &next })
+}
+
+/// What is typed in the file at `path` and cannot be saved is kept by it.
+fn kept_by(path: &str) -> String {
+    format!("memory|{path}")
 }
 
 /// What is said where the file was changed meanwhile and the two cannot be laid together.
@@ -422,6 +429,18 @@ impl Memory {
         self.look(app);
         (self.page, self.editing) = (page, editing);
         true
+    }
+
+    /// What was typed in this file and could not be saved as the app was ended, over what it was typed over: a save lays the two together
+    /// as it would have then, or says why not.
+    fn take_up(&mut self, app: &App) {
+        let Some(word) = drafts::take(app, &kept_by(&self.path)).and_then(|mut had| had.words.remove(TEXT)) else {
+            return;
+        };
+        let base = Some(word.base).filter(|base| !base.is_empty());
+        let file = File::of(&self.path, base, app.assistant());
+        self.page = word.about.parse().unwrap_or(0).min(file.pages() - 1);
+        (self.file, self.typed, self.editing) = (Some(file), Some(word.text), true);
     }
 
     /// Whether what is typed may be left (`leaves`): once it is saved, or once it has been said that it cannot be. Words that
@@ -861,6 +880,19 @@ impl Dialog for Memory {
         self.save(app);
     }
 
+    fn out_of_sight(&mut self, app: &mut App) {
+        // What the disk refuses, or what was changed meanwhile and is never written over, waits with what it was written over.
+        if !self.save(app)
+            && let (Some(file), Some(typed)) = (&self.file, &self.typed)
+        {
+            let of = self.path.split_once('/').and_then(|(_, name)| name.split('.').next()).unwrap_or_default().into();
+            let (page, was) = (self.page.to_string(), file.raw.clone().unwrap_or_default());
+            let word = Word { text: typed.clone(), base: was, about: page };
+            let words = [(TEXT.to_string(), word)].into();
+            drafts::put(app, &kept_by(&self.path), Draft { of, words });
+        }
+    }
+
     fn saves(&mut self, app: &mut App) -> Option<After> {
         self.save(app);
         Some(After::Stays)
@@ -910,6 +942,7 @@ impl Dialog for Memory {
             Some(Came::Found(Ok(file))) => {
                 self.file = Some(file);
                 self.page = self.page.min(self.file.as_ref().map_or(1, File::pages) - 1);
+                self.take_up(app);
             }
             Some(Came::Found(Err(why)) | Came::Died(why)) => self.unread = Some(why),
             Some(Came::Over) => self.unread = Some("the reading of it ended early".to_string()),
@@ -977,6 +1010,7 @@ impl Dialog for Forgetting {
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
     apart::forgets(app);
+    drafts::forget_all(app);
     // A study going, or waiting for a login, stops for good: it would write the forgotten guide again.
     let unsaid = app.with(|studies: &mut study::Studies, _| studies.let_go(true));
     // Every crew stopped and let go of before the folders are emptied: none writes itself down again.

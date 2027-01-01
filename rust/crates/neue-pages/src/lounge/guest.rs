@@ -77,7 +77,7 @@ const LOG: &str = "guest:log";
 /// Said while a dropped connection is tried again.
 const RECONNECTING: &str = "Reconnecting to the host's computer";
 /// What the host says to the older of two tabs.
-const ELSEWHERE: &str = "You joined again elsewhere";
+pub(super) const ELSEWHERE: &str = "You joined from another window, so this one was closed";
 /// What the door says where the host has set none.
 const NO_PASSCODE: &str = "The Lounge has no passcode set";
 

@@ -4,6 +4,7 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
 mod campaign_ends_tests;
+mod middle_tests;
 #[cfg(target_os = "linux")]
 pub(crate) mod plans;
 mod talking;
@@ -72,6 +73,9 @@ const PLAN_USED: &str = "NEUE_EVENING_PLAN_USED";
 /// What a model says to a request, told by how many answers of tools it holds and what else is in it.
 type Mind = Arc<dyn Fn(&str, usize) -> Vec<Value> + Send + Sync>;
 
+/// An answer as it would have been, and what is sent instead.
+type Bend = Arc<dyn Fn(&str) -> Option<(Vec<u8>, bool)> + Send + Sync>;
+
 /// Models of the test's own behind one door: `/v1/chat/completions` as an OpenAI-like server, `/v1/messages` as Anthropic's.
 #[derive(Clone)]
 struct Models {
@@ -81,6 +85,8 @@ struct Models {
     asked: Arc<Mutex<Vec<String>>>,
     /// Tokens in and out of the answers that were given whole.
     gave: Arc<AtomicI64>,
+    /// How many answers those were.
+    given: Arc<AtomicI64>,
     /// How many of the next requests are answered as a provider in trouble does, and where its troubles have got to.
     trouble: Arc<AtomicI64>,
     seed: Arc<AtomicI64>,
@@ -89,6 +95,8 @@ struct Models {
     /// The account is empty: every request is refused with this status and body until it is filled again. How often it was.
     empty: Arc<Mutex<Option<(u16, Value)>>>,
     turned_away: Arc<AtomicI64>,
+    /// What becomes of an answer on its way: what is sent in its place, and whether the line is left open after it.
+    bends: Arc<Mutex<Option<Bend>>>,
 }
 
 /// The last messages of a request, for when it is refused.
@@ -123,11 +131,13 @@ impl Models {
             wrong: Arc::default(),
             asked: Arc::default(),
             gave: Arc::default(),
+            given: Arc::default(),
             trouble: Arc::default(),
             seed: Arc::default(),
             refuses: Arc::default(),
             empty: Arc::default(),
             turned_away: Arc::default(),
+            bends: Arc::default(),
         };
         let own = models.clone();
         spawned(move || {
@@ -167,7 +177,7 @@ impl Models {
             let _ = who.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"data\":[{\"id\":\"lamp\"}]}");
             return;
         }
-        let anthropic = path.ends_with("/messages");
+        let anthropic = path.contains("/messages");
         let (tools, why) = if anthropic { anthropic_is_sound(&asked) } else { openai_is_sound(&asked) };
         self.asked.lock().expect("asked").push(body.clone());
         if let Some(why) = why {
@@ -193,6 +203,14 @@ impl Models {
         let says = mind(&body, tools);
         let id = body.len();
         let stream = if anthropic { anthropic_stream(&says, id) } else { openai_stream(&says, id) };
+        let bend = self.bends.lock().expect("held").clone();
+        if let Some((said, open)) = bend.and_then(|bend| bend(&stream)) {
+            let _ = who.write_all(&said);
+            // Until whoever asked lets go of it.
+            let mut rest = String::new();
+            let _ = open.then(|| reads.read_to_string(&mut rest));
+            return;
+        }
         if self.trouble.fetch_sub(1, Ordering::SeqCst) > 0 {
             let _ = who.write_all(&in_trouble(self.seed.fetch_add(1, Ordering::SeqCst), anthropic, &stream));
             return;
@@ -201,8 +219,10 @@ impl Models {
         // Counted before it is sent: an answer is the app's once it arrives.
         let count = i64::try_from(id / 4 + 5).expect("few");
         self.gave.fetch_add(count, Ordering::SeqCst);
+        self.given.fetch_add(1, Ordering::SeqCst);
         if who.write_all(format!("{head}{stream}").as_bytes()).is_err() {
             self.gave.fetch_sub(count, Ordering::SeqCst);
+            self.given.fetch_sub(1, Ordering::SeqCst);
         }
     }
 

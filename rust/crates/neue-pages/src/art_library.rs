@@ -360,6 +360,13 @@ impl Library {
         read
     }
 
+    /// Whether the original of `id` is on its way: of a card the pool knows, not here, not known to be nowhere, and the library at work with nothing wrong.
+    pub(crate) fn brings(&self, id: i32) -> bool {
+        let state = self.held();
+        let known = state.pool.by_id(CardId(id)).is_some();
+        state.enabled && state.fault.is_none() && known && !state.settled(id)
+    }
+
     /// Turned on or off (`enable`). Off, what is here is still drawn.
     pub fn enable(self: &Arc<Self>, on: bool) {
         let mut state = self.held();
@@ -448,7 +455,7 @@ impl Library {
     }
 
     /// An original for a face `width` pixels wide: its own size, or as Coil scales it down.
-    fn decode(&self, id: i32, width: i32) -> Option<Image> {
+    pub(crate) fn decode(&self, id: i32, width: i32) -> Option<Image> {
         let pool = Arc::clone(&self.held().pool);
         let url = pool.by_id(CardId(id)).and_then(|card| card_art::show(card, Some(CardId(id))).image_url);
         let whole = faces::decode(id, &self.ensure(id, url.as_deref())?).ok()?;
@@ -668,6 +675,17 @@ pub fn library(app: &App) -> Option<&Arc<Library>> {
     app.held::<Art>()?.library.as_ref()
 }
 
+/// The originals of `cards` are taken next, the first of them first: each by its passcode and the printing it is to be drawn as. What is
+/// drawn large asks for its own; this is for what is about to be.
+pub(crate) fn asks(app: &App, cards: &[(i32, i32)]) {
+    let Some(library) = library(app) else { return };
+    let of = |(id, print): &(i32, i32)| {
+        let worn = CardId(app.faces.worn(*print));
+        app.builder.cards.by_id(CardId(*id)).map(|card| card_art::show(card, Some(worn)))
+    };
+    library.want(&cards.iter().filter_map(of).collect::<Vec<Card>>());
+}
+
 /// How far it is; nothing where there is no library.
 pub fn told(app: &App) -> Option<&Told> {
     app.held::<Art>().filter(|art| art.library.is_some()).map(|art| &art.told)
@@ -877,6 +895,27 @@ mod tests {
         library.download_all();
         until("whole", &|state| state.have == 12);
         assert_eq!(library.told().problem, None);
+    }
+
+    /// An old talk may hold a card the pool has lost: a video waited ten seconds for its original, at every render.
+    #[test]
+    fn a_card_the_pool_does_not_know_is_not_waited_for() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let manners = Manners { pace: Duration::from_mins(1), again: Duration::from_mins(1) };
+        let library = Library::open(folder.root().clone(), Arc::new(Has::default()), manners, Waker::default());
+        let card = Card { alternate_ids: vec![CardId(900_000_001), CardId(900_000_002)], ..Card::default() };
+        let pool = CardIndex::build(vec![Card { id: CardId(900_000_001), ..card }]);
+        library.held().pool = Arc::new(pool);
+        assert!(!library.brings(900_000_001), "turned off, nothing comes");
+        library.held().enabled = true;
+        let coming = [900_000_001, 900_000_002, 900_000_003, -5].map(|id| library.brings(id));
+        assert_eq!(
+            coming,
+            [true, true, false, false],
+            "a card, its other artwork, one nobody knows, and a picture of one's own"
+        );
+        library.held().is_nowhere(900_000_001);
+        assert!(!library.brings(900_000_001));
     }
 
     #[test]

@@ -249,6 +249,27 @@ fn what_is_said_of_a_crew_that_was_cleared_is_what_its_log_said() {
     assert!(desk.room.crews.of("s-1").snapshot().tasks.is_empty());
 }
 
+/// Thirty days after a swarm ended its log goes, and no agent is begun in its conversation without a budget all the same (B1692). One that never
+/// had a swarm is as it was; and where the list of those cleared does not read, none is begun anywhere.
+#[test]
+fn no_agent_is_begun_where_a_swarm_was_cleared() {
+    let desk = Desk::new();
+    desk.crew("theirs", OLD, &["t1"], true);
+    let asks = |conversation: &str| desk.room.tool(conversation, "agent_spawn", r#"{"role":"scout","brief":"three"}"#);
+    desk.room.mind(|_, _, _| vec![crew_room::answers("Report")]);
+    assert!(asks("theirs").is_error, "its log says it");
+    desk.room.crews.forget_crew("theirs");
+    assert_eq!(desk.clear().crews, 1);
+    assert!(!desk.has(&format!("ai/crews/theirs/log-{OLD}.jsonl")), "the log is gone");
+    let refused = asks("theirs");
+    assert!(refused.is_error && refused.content.contains("profile_propose"), "{}", refused.content);
+    let begun = asks("another");
+    assert!(!begun.is_error, "{}", begun.content);
+    let list = format!("ai/{}", crew_clearing::file("def", NOW));
+    desk.room.root.create_dir(&list).expect("a folder where a list should be");
+    assert!(asks("a third").is_error, "what cannot be read does not allow it");
+}
+
 #[test]
 fn an_open_crew_stays_until_it_is_let_go_of() {
     let desk = Desk::new();

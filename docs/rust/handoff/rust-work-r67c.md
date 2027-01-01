@@ -642,3 +642,15 @@ question). *Taint means Keep* stands as it is until this is joined.
 - **For LATER, older than this**: an entry in words the person wrote keeps "the person" when its words are changed (Kotlin too); and a sentence that is only a card's name of
   three words, said once, makes an entry of that title theirs. Such a sentence should count for nothing.
 - **Left**: an entry that came by a merge or by Sleep is not asked about; Korean has spaces and is found by whole words, so an ending changed is an account.
+
+# On the joined tree, 1 January
+
+1. **Laid**: `8a6c809e28..2bd87889c3^2`, with Reviewer B to read. Two tests wait for r710a-sync's kept answers: `neue-pages --test tools` (9 calls), `neue-runs` `crews_played` (1 place).
+2. **The tray over ten nights** (`neue-runs/src/proving_tests/ten_nights_tests.rs`): a made-up evening after each of ten nights, by dice: each yes, no, Undo, Keep and *Take it back* pressed once,
+   twice, or late where another thing may stand by then; a phone's letter late and twice; the app closed and opened; another device's answers; lines the person writes or strikes out by hand; what was
+   refused written again. After every step the guide, the reviews and the tray say the same, each line of the person's is there once, and nothing that was taken out goes in by itself. 250 rounds of
+   ten nights were run, nothing to mend. Four planted faults each made it fall. Three rounds run with the tests; `NEUE_NIGHTS=<first> NEUE_NIGHTS_MANY=<how many>` asks more, `NEUE_NIGHTS_TOLD=1` prints them.
+   *Not in it*: two devices that each ran a swarm, two apps on one folder, and an app ended in the middle of a press.
+3. **The help page of a night**: `docs/help/a-night.md`, its seven pictures drawn by `cargo test -p neue-runs --lib draws_the_help_page -- --ignored`, press by press as the page tells it.
+4. **Met while drawing it, not mended**: the report lists "1 goal to call reached or not" and nothing in the app lets the person call it; and notes written after reading outside all have one name
+   in the report, so that four stand there alike until *See* is pressed.

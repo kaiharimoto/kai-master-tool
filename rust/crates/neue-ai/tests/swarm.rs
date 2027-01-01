@@ -1121,6 +1121,16 @@ fn a_draft_is_judged_once_the_cards_are_read() {
     assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
 }
 
+/// The person's rule that the words "lantern loop" are never written.
+fn never_the_loop(bed: &Bed) {
+    let says = Says { form: rule::WORDS.into(), words: "lantern loop".into(), ..Says::default() };
+    let claim = claim::of_words(vec!["The lantern loop.".into()], Vec::new());
+    let wrong = Mistake { claim, when: 1, ..Mistake::default() };
+    let (mut rules, none) = (Rules::default(), standing::Held::default());
+    standing::make(&mut rules, says, rule::PERSON, wrong, &none, &bed.desk.cards()).expect("a rule");
+    *held(&bed.desk.rules) = Some(rules);
+}
+
 /// A rule the person made of a mistake (IMPROVEMENTS 132): the one entry that makes it again is refused before any advisor sees it and is
 /// kept with the rule, and the rest of the draft goes on.
 #[test]
@@ -1129,14 +1139,7 @@ fn an_entry_the_decks_rules_refuse_is_refused_alone() {
     let c = bed.campaign("deck-ruled");
     bed.brains.book(&c.deck, Vec::new());
     advisor(&bed, "keep");
-    let rule = |bed: &Bed| {
-        let says = Says { form: rule::WORDS.into(), words: "lantern loop".into(), ..Says::default() };
-        let claim = claim::of_words(vec!["The lantern loop.".into()], Vec::new());
-        let wrong = Mistake { claim, when: 1, ..Mistake::default() };
-        let (mut rules, none) = (Rules::default(), standing::Held::default());
-        standing::make(&mut rules, says, rule::PERSON, wrong, &none, &bed.desk.cards()).expect("a rule");
-        *held(&bed.desk.rules) = Some(rules);
-    };
+    let rule = never_the_loop;
     rule(&bed);
     let looped = Play { title: "Hold the lantern loop".into(), ..principle("principle-2") };
     let both = Draft {
@@ -1147,7 +1150,7 @@ fn an_entry_the_decks_rules_refuse_is_refused_alone() {
     let said = bed.judge(&both);
     assert!(said.starts_with("Kept by the advisor"), "{said}");
     let refused = format!("{}-refused", both.id);
-    assert_eq!(*held(&bed.desk.broken), [format!("principle-2 of draft:{}/{refused}", c.id)]);
+    assert_eq!(*held(&bed.desk.broken), [format!("playbook:principle-2 of draft:{}/{refused}", c.id)]);
     let gone = bed.swarms.draft(&c.id, &refused).expect("the entry apart");
     assert_eq!(gone.state, REFUSED);
     let said = bed.swarms.journal(&c.id).into_iter().find(|e| e.outcome == JournalOutcome::Refused).expect("a line");
@@ -1224,11 +1227,12 @@ fn a_campaign_waits_for_the_cards() {
     let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
     assert_eq!(kinds, [kinds::MADE], "after 20 steps");
     // Where they do not come the person is told, once and no more (LATER 70).
-    let told = || held(&bed.desk.told).iter().filter(|t| t.contains("the app has no cards yet")).count();
-    comes("it is told", || told() == 1);
+    let waits = || held(&bed.desk.told).iter().filter(|t| t.contains("the app has no cards yet")).count();
+    comes("it is told", || waits() == 1);
     let by_now = steps.load(Ordering::SeqCst);
     comes("it looked often again", || steps.load(Ordering::SeqCst) >= by_now + 40);
-    assert_eq!(told(), 1);
+    assert_eq!(waits(), 1);
+    assert_eq!(told(&bed, &c), *held(&bed.desk.told), "and Claude at the desk with them (B1691)");
     *held(&bed.desk.refuses) = None;
     *held(&bed.desk.cards) = read_them;
     comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
@@ -2776,18 +2780,20 @@ fn a_campaign_worked_by_claude_says_so_and_its_words_are_nobody_elses() {
     assert_eq!(claude, ["wrong", "deeper", "paused", "goes on", "ended"], "{of:?}");
 }
 
+/// What Claude at the desk was told of `c`, each by the campaign's own name for it.
+fn told(bed: &Bed, c: &Campaign) -> Vec<String> {
+    let all = held(&bed.room.desk.told).clone().into_iter().filter(|(kind, ..)| kind == "campaign");
+    all.map(|(_, words, about)| {
+        assert_eq!(about, [format!("campaign:{}", c.id)]);
+        words
+    })
+    .collect()
+}
+
 /// Claude at the desk hears of what a campaign came to, by the campaign's own name for it (improvement 130): it was paused, and by
 /// what; it rests; it ended.
 #[test]
 fn claude_is_told_that_a_campaign_paused_rests_and_ended() {
-    let told = |bed: &Bed, c: &Campaign| -> Vec<String> {
-        let all = held(&bed.room.desk.told).clone().into_iter().filter(|(kind, ..)| kind == "campaign");
-        all.map(|(_, words, about)| {
-            assert_eq!(about, [format!("campaign:{}", c.id)]);
-            words
-        })
-        .collect()
-    };
     let bed = studies("deck-heard", |n, _| principle(&format!("principle-{}", 40 + n)));
     *held(&bed.desk.web) = Vec::new();
     let c = bed.swarms.start(("deck-heard", "", "Lanterns"), None, None).expect("started");
@@ -3452,6 +3458,51 @@ fn what_happens_while_the_advisor_is_asked_is_seen_as_a_chapter_lands() {
         bed.reverse(&d.campaign, n, JournalOutcome::Kept).starts_with("Kept: the chapter"),
         "their own word keeps it"
     );
+}
+
+/// A rule the person made once a unit had drafted its chapter (B1696): no advisor is asked of it, and it is kept with the rule. What stood
+/// in the chapter before is nobody's mistake now, rules that do not read let nothing by, and the person's own Keep is a newer word.
+#[test]
+fn a_chapter_is_asked_of_the_decks_rules_as_it_is_kept() {
+    let (bed, c) = teaches("deck-looped", |_| "Nothing.".into());
+    bed.room.mind(|_, _, _| panic!("no advisor is asked"));
+    let d = a_chapter(&c, None, "Open with Made Starter into the lantern loop.");
+    bed.put(&d);
+    *held(&bed.desk.rules) = None;
+    let said = bed.judge(&d);
+    assert!(said.starts_with("The deck's rules could not be read"), "{said}");
+    assert_eq!((bed.state(&d).as_str(), bed.guide(&c.deck).len()), (WAITING, 0));
+
+    never_the_loop(&bed);
+    let said = bed.judge(&d);
+    assert!(said.contains("G14 Rule") && said.contains("Section \"How\": a rule of this deck refuses it"), "{said}");
+    assert_eq!((bed.state(&d).as_str(), bed.guide(&c.deck).len()), (REFUSED, 0));
+    // Its titles were asked as well, and are for the rules to pass over.
+    let of_it = format!("guide:the-lines of draft:{}/{}", c.id, d.id);
+    assert!(!held(&bed.desk.broken).is_empty() && held(&bed.desk.broken).iter().all(|one| *one == of_it));
+
+    for (n, device, kept) in [(20, OPERATOR, false), (21, DESK, true)] {
+        never_the_loop(&bed);
+        let d = Draft { id: format!("d-{n}"), state: HELD.into(), ..d.clone() };
+        bed.put(&d);
+        bed.line(&JournalEntry { draft: d.id.clone(), ..entry(&c, n, JournalOutcome::Held) });
+        let by = Said { device, why: "my word", sampled: false };
+        let said = bed.swarms.reverse((&c.id, n), JournalOutcome::Kept, by, None, &Stop::new()).expect("reversed");
+        assert_eq!(said.starts_with("Kept: the chapter"), kept, "{device}: {said}");
+        let stopped = held(&bed.desk.rules).as_ref().is_some_and(|r| r.rules[0].1.stopped.is_some());
+        assert_eq!((stopped, bed.guide(&c.deck).len()), (kept, usize::from(kept)), "{device}");
+    }
+
+    // Written over a chapter that said so already, it says nothing anew.
+    never_the_loop(&bed);
+    advisor(&bed, "keep");
+    let now = bed.guide(&c.deck).remove(0);
+    let mut next = now.clone();
+    next.title = "The opening".into();
+    let over = Draft { id: "d-over".into(), ops: vec![keep_chapter::op(Some(&now), &next).expect("an op")], ..d };
+    bed.put(&over);
+    let said = bed.judge(&over);
+    assert!(!said.contains("G14"), "{said}");
 }
 
 /// Whose a chapter is cannot be said where the study's own list or the person's notes do not read: nobody is asked, and it waits or is
@@ -5089,6 +5140,12 @@ fn a_paused_campaigns_units_are_cut_at_the_amount_too() {
     comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
     assert_eq!(asked.load(Ordering::SeqCst), before);
     assert_eq!(*held(&bed.desk.told), ["Lanterns. Stopped for today at $5."]);
+    let heard = told(&bed, &c);
+    assert_eq!(
+        heard.iter().filter(|words| words.contains("Stopped for today")).count(),
+        1,
+        "Claude too (B1691): {heard:?}"
+    );
     let (card, view) = (bed.swarms.feed().campaigns.remove(0), bed.swarms.view(&c.id));
     assert!(card.spend.ends_with(". Stopped for today at $5"), "{}", card.spend);
     assert_eq!((view.state, view.queued().count(), view.ended().count()), (PAUSED, 2, 0));

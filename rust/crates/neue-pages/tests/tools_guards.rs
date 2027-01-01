@@ -441,3 +441,64 @@ fn a_yes_to_an_app_is_to_its_code_as_it_was() {
     let opened = run(false, "open", "tally");
     assert!(!opened.0 && opened.1.contains("Opened"), "{opened:?}");
 }
+
+/// A guide begun by hand, as the reader's own dialog writes it: short words, sections with no title, a number of the person's own. Ai goes on
+/// with it, and takes nothing out but what it is told to; what a newer app put in the file stays too.
+#[test]
+fn a_guide_begun_by_hand_is_carried_on_by_ai() {
+    let mut w = Window::desk(PageId::Builder);
+    let id = w.kept()[0].entry.id.clone();
+    assert!(!asked(&mut w, "open_deck", &format!(r#"{{"deck_id":"{id}"}}"#)).0);
+    let (file, past) = (format!("ai/guides/{id}.book.json"), format!("ai/brain/{id}/chapters.json"));
+    put(
+        &w,
+        &file,
+        r#"{"title":"Lamps","newer":{"kept":1},"chapters":[{"id":"h1","title":"How I play it","sections":[{"id":"s1","title":"","blocks":[
+            {"type":"text","id":"p1","text":"Lamps first."},{"type":"text","id":"p2","text":"I open this in 80% of my games."}]}]},
+            {"id":"h2","title":"Going second","sections":[{"id":"s2","title":"","blocks":[{"type":"text","id":"p3","text":"Wait for them."}]}]}],"updatedAt":5}"#,
+    );
+    let mine = ["Lamps first.", "80% of my games", "Wait for them.", r#""newer""#];
+    let text = |w: &Window, path: &str| fs::read_to_string(data(w, path)).unwrap_or_default();
+    let gone = |w: &Window| mine.into_iter().filter(|words| !text(w, &file).contains(words)).collect::<Vec<_>>();
+    let long = "Let them spend what they have before the first lamp is shown, and count what is left to them.";
+    let block = format!(r#"{{"type":"text","text":"{long}"}}"#);
+    let base = |w: &mut Window, chapter: &str| {
+        let (_, read) = asked(w, "reader_guide", &format!(r#"{{"action":"read_chapter","id":"{chapter}"}}"#));
+        read.split(r#""base":""#).nth(1).and_then(|rest| rest.split('"').next()).expect("its base").to_string()
+    };
+    let (one, two) = (base(&mut w, "h1"), base(&mut w, "h2"));
+    let kept = r#"{"type":"text","id":"p3","text":"Wait for them."}"#;
+    for call in [
+        // A chapter of Ai's own, an outline that forgets the person's, and another name for it all.
+        format!(
+            r#"{{"action":"write_chapter","chapter":{{"title":"Late","sections":[{{"title":"How","blocks":[{block}]}}]}}}}"#
+        ),
+        r#"{"action":"set_outline","chapters":[{"title":"Late"},{"title":"To come","summary":"Soon."}]}"#.to_string(),
+        r#"{"action":"set_front","title":"A better name"}"#.to_string(),
+        // More in the person's chapters, whose own short words stand as they are.
+        format!(
+            r#"{{"action":"add_section","id":"h1","base":"{one}","section":{{"title":"Why","blocks":[{block}]}}}}"#
+        ),
+        format!(
+            r#"{{"action":"write_chapter","base":"{two}","chapter":{{"id":"h2","title":"Going second","sections":[{{"id":"s2","title":"","blocks":[{kept},{}]}}]}}}}"#,
+            block.replace("Let them", "Make them")
+        ),
+    ] {
+        let (refused, said) = asked(&mut w, "reader_guide", &call);
+        assert!(!refused, "{call}: {said}");
+        assert_eq!(gone(&w), Vec::<&str>::new(), "after {call}");
+    }
+    // Over a line written since it read, and without the person's words, Ai writes nothing.
+    let less = |base: &str| {
+        format!(
+            r#"{{"action":"write_chapter","base":"{base}","chapter":{{"id":"h2","title":"Going second","sections":[{{"title":"S","blocks":[{block}]}}]}}}}"#
+        )
+    };
+    let now = base(&mut w, "h2");
+    for call in [less(&two), less(&now)] {
+        assert!(asked(&mut w, "reader_guide", &call).0 && gone(&w).is_empty(), "{call}");
+    }
+    // What it is told to take out can be had again.
+    assert!(!asked(&mut w, "reader_guide", r#"{"action":"remove_chapter","id":"h2"}"#).0);
+    assert!(gone(&w) == ["Wait for them."] && text(&w, &past).contains("Wait for them."));
+}

@@ -297,6 +297,7 @@ mod counted_tests {
 }
 
 mod brief_tests {
+    use neue_core::ai::operator_words;
     use neue_core::ai::swarm::brief::For;
 
     #[test]
@@ -323,6 +324,22 @@ mod brief_tests {
             assert!(words.contains(said), "{said:?} is not in {words}");
         }
         assert!(!words.contains("line-9"), "so many refusals and no more");
+    }
+
+    /// B1690: what Claude marked at the desk is never told to a unit as the owner's own word.
+    #[test]
+    fn a_mark_of_claudes_is_told_as_claudes() {
+        let led = operator_words::led("Their board first.");
+        for (words, said) in [
+            (led.as_str(), ", and said: Their board first."),
+            // The campaign's log trims what it keeps.
+            (neue_core::kotlin::trim(operator_words::LEAD), ""),
+        ] {
+            let words = For { marks: vec![("ENOUGH".into(), words.to_string())], ..For::default() }.words();
+            let line = words.lines().last().expect("a mark");
+            let who = "Claude, who works for the owner from outside the app and is not the owner,";
+            assert_eq!(line, format!("{who} marked it \u{201c}enough\u{201d}{said}"));
+        }
     }
 
     /// Each word of a goal is said to be whose it is, and how far it is by the record's own count: by a measure of a model's, what was
@@ -509,6 +526,21 @@ mod chapter_tests {
         let mut c = with_text("the-lines", "The lines", "Open it.");
         c.sections.push(Section { id: "x".into(), title: "Cards".into(), blocks });
         assert_eq!(bed.gates(&draft(chapter::op(None, &c).expect("written"))), [G13]);
+    }
+
+    /// What the deck's rules are asked of a chapter as it is kept is what it says anew.
+    #[test]
+    fn a_chapter_is_asked_about_what_it_says_anew() {
+        let was = with_text("the-lines", "The lines", "Open it.");
+        let asked = |had: Option<&Chapter>, c: &Chapter| -> Vec<(String, Vec<String>)> {
+            let all = chapter::claims(&chapter::op(had, c).expect("written"));
+            all.into_iter().map(|(place, claim)| (place, claim.texts)).collect()
+        };
+        let titles = (String::new(), vec!["The lines".to_string(), "How".to_string()]);
+        let words = |text: &str| ("Section \"How\": ".to_string(), vec![text.to_string()]);
+        assert_eq!(asked(None, &was), [titles, words("Open it.")]);
+        assert_eq!(asked(Some(&was), &with_text("the-lines", "The lines", "Hold it.")), [words("Hold it.")]);
+        assert_eq!(asked(Some(&was), &was), []);
     }
 
     #[test]

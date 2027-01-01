@@ -26,22 +26,58 @@ kai's before they have seen `docs/harness/TO-SHOW.md`. Anyone can go on from her
 | r76b | ad7ff0a46a | reviewer C |
 | usability; its words kai sees first | 0d07270e55 | critic A |
 | The lead's `lead-joined.patch`, three commits | 2959eddcf6 | reviewer C |
+| r64b | 1782ec46de | reviewer B |
+| r712, with `5d0955d79a` `4260da3605` `1b1116c078` | d89f23b25c | reviewer C |
+| r67c, with `2bd87889c3..ea40bb36b8` | 2e3c450e7e | reviewer B |
+| r713, its last | 6708cd2b86 | reviewer C |
+| What came after the layings: release-prep/security's rows 20 and 23 with `01caf040bd`, hunt/ai's `87652b8731`, r76b's `530db724ad`, hunt/platform's `8978815d1b` `f33d6b1d5a` `7466c0865f` `d2183e29c3`, r78a's `d847bde970` `9967c19630` `6666ad1a64`, usability's up to `e5670c089a` but for `8f2088cda3`, `c446222f82` and `bb7f18c919` | the commits before this page's | each its own |
 
 **Settled by hand**, for reviewer A: `neue-operator/tests/desk/mod.rs`; `neue-pages/tests/builder_words.rs`; `neue-pages/src/ai/panel.rs` (r78a's box beside the
 talk, with B1647's word on who listens); `neue-store/src/adopt.rs`, `put_over`; `neue-android/tests/wiring.rs`; an installer's kept name
 (`neue-pages/src/installers.rs`: it knows the switch now, and a press of Download keeps the way back under both its names); `pages/duel/duels.rs` and
 `mod.rs` (the cover beside a page that waits for its files); `pages/prep/day.rs` (a round is pressed to mend it, and with large letters what the odds
-said stands under it); `shell/keys.rs` (Ctrl V brings a deck in, Ctrl Z and Y elsewhere say why not). Written here: two entries of the coverage law, one of
+said stands under it); a name that is all of its words, said once to a reader (`neue-kit/src/reader.rs`); `shell/keys.rs` (Ctrl V brings a deck in, Ctrl Z and Y elsewhere say why not). Written here: two entries of the coverage law, one of
 the law of rest, a door shut to a guest, two tests handed a clock.
+
+Later ones of the same owners lie on top, each with its reader's yes: hunt/platform's `fd17e76834`, `c2bcde99c2` and `dd0aaee042`; r713's B1697; r62-book's last
+four; r712's up to `33a25d8f2d`; hunt/ai's B1687 to B1689; usability's up to `9567c03d93`.
+
+## Where it stands
+
+**`7a5a5203c5` is the second tree**, its kept answers and pictures alone in that commit. Every lane agrees with it. On top of it lie mends of tests and of the
+closing script alone: `655020c17b`; and `437e493922`, for three laws of `neue-lanes` that read something new wrongly (a test module inside another, a
+microphone tried again, a wrong port whose line had changed).
+
+## The next round, laid on `781d720f37`
+
+Each with its reader's yes, in this order; its kept answers are not written yet, so lanes and pictures are red until the last commit says otherwise.
+
+| Of | Commits |
+| --- | --- |
+| hunt/duel | `1a3c9c6329`..`d56910f047`, `1605af3f0d` `9499f6ab92` `ea8ecbe3a9` `e9f21d9f98` `73c1305724` |
+| hunt/ai | `b2b8ff8eb3` `e9db677f39` `e8e99f7c20` `a5ef1b960c` `bc0db68fce` `9f26fe8332` `794feef20e` `f2a3b1619e` `0c7dbcc5b6` `e8e949efc7` `a515a57be3` `fa786e7ba3` |
+| r64b | `32a478347a` `24521430a1` `5331c59315` `609b200732` `f38a1fc408` `7912065659` (B1660 to B1662, B1696) |
+| r67b-apps | `78ea9dfd5a` `46bf2b3a20` `4c827c7cd8` `21e0f72bb1` `46df49b1e0` `df4825a6d7` `3d596d813f` |
+| improve/a | `9f665dc66b` `c707bb90f0` `737495025a` `a14c988934` `9bb1e93571` |
+| r76b, r712, r62-book | `c0003f6b8a`; `633bb4fb5e` `7c8aacd981` `f0c6a6d7ce` `5e422e8bfa` `08ca55be6c` `9b0dabf888` (the passcode over a bad line); `61a19d9b81` `0c4365d2c1` |
+| r72a-decks | `ed703c6b4b` `2bc1c48117` `959c6e9d08` `54beadb37c`, its patches for the cover's switch (B1677) and for the pages |
+| usability | `040b69e97d` `40eb4538bb` |
+| r78a | `13c96dedf0`..`ef9ba3da5c` (B1665, B1674) |
+| r72a-decks again | `e6311530ba` `a76cbf5618` `95e52bc0ea` `5e70db292e` `47b39d7480` |
+| hunt/platform, the walks | `0844ce8639` `ee64996829` `7519abd794` |
+| r67b-apps again | `cfa57b0990` |
+| r68a | `dbb3340455` `e1777330d0` `b464fe67a3` `b4829a0d6c` (B1690 to B1693) |
+| The lead | the tests' folders on Windows' other disk |
+
+Settled by hand: `neue-ai/src/talk.rs` (`is_busy` is this tree's `at_work`), one line of `whole_tests.rs` (`is_none`). `729c4b254a` is left out: the tree's
+`tools/mistakes/pages.py` has the same by the name `--tests`. `day.py`: a page of the index is brought into sight, then pressed once it stands still. `carry_on.rs`:
+hunt/ai and r68a mended one thing (B1687, B1693); its line is the first, its tests are both.
 
 ## Still to do
 
-1. To come: r67c and r64b (reviewer B), r712 (reviewer C), then `lead-bad-line.patch`.
-2. The checks on the tip: `fmt`, clippy, parity, the laws, the workspace, the pages in batches, the three other systems' lints, `passed-try.py`, `tests-lost.py 8a6c809e28`.
-3. Once, last and alone: the kept answers and the pictures. Known to move: `ai-cli`, `ai-compaction`, `ai-catalogue`, `ai-skills`; `guide-export`, which
-   gets its three new questions first (the end of `git show 0ab84eaba5:fixtures/parity/guide-export.json`); r62-book's seven lanes, named at the top of its note;
-   `fixtures/crews/played.json`, `fixtures/lab/played.json` and `fixtures/tools/`; seven pictures of r78a's, the dice of r72a's, the reader's and usability's.
-   `prep.json` waits for the mend of a plan without a day.
-4. The hash to the lead, who starts its runs.
+1. What the lead's runs on `7a5a5203c5` and the pages' 250 files say.
+2. The closed tree: `tools/rewrite/true-words.sh --do-it` on a branch of its own, each picture looked at, then `after-the-switch.sh --do-it`, then what the head
+   of that script asks. Nothing of it is pushed: kai alone closes the way back.
+3. The next round, by the lead's list in `docs/harness/SECOND-TREE.md`, and its kept answers once, last and alone.
 
 **Left out on purpose**: the merge of a sync (hunt/platform) and what leans on it; the trial of a shared folder; what has no yes.

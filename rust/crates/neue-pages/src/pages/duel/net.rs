@@ -192,6 +192,8 @@ pub struct Net {
     /// The guest's last move that was answered, made or refused, on this link.
     heard: i32,
     host_asked: bool,
+    /// How many moves were taken back: what the host has counted, or what the guest has heard with the table it shows.
+    taken: Option<i32>,
     /// The guest's own duel is being dealt: not another one put in its place.
     dealing: bool,
     /// The two sat down: New duel has done its work.
@@ -255,6 +257,7 @@ impl Default for Net {
             asks: Asked::default(),
             heard: 0,
             host_asked: false,
+            taken: None,
             dealing: false,
             sat: false,
             arrived: false,
@@ -666,6 +669,8 @@ impl Duels {
                 let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
                 if look::behind(g) {
                     self.net.say(&Wire::Refused(Refused { seq: 0, reason: look::BEHIND.into() }));
+                } else if asked.taken.is_some_and(|heard| heard < self.net.taken.unwrap_or(0)) {
+                    // Asked again on another link while the first was being answered: that move is back already.
                 } else {
                     self.net.asked = Some(1);
                 }
@@ -897,6 +902,7 @@ impl Duels {
                     deck,
                     score,
                     game: self.net.games.game(),
+                    taken: Some(self.net.taken.unwrap_or(0)),
                     ..update
                 }));
                 self.net.sent_to = cursor;
@@ -978,6 +984,7 @@ impl Duels {
         };
         // Words said since the move stay, before it now: the guest is sent the log from there again.
         self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
+        self.net.taken = Some(self.net.taken.unwrap_or(0).saturating_add(1));
         self.changed(game);
         self.games_taken_back();
         self.save();
@@ -1126,6 +1133,7 @@ impl Duels {
         self.net.lines.extend(w.lines);
         self.net.remote_waiting = w.waiting_for;
         self.net.asked = w.take_back_from;
+        self.net.taken = w.taken;
         self.follow_the_games();
         self.turned();
         // The code of a game that has ended still leads to it, and looks as if nothing had been done.
@@ -1181,7 +1189,8 @@ impl Duels {
         match self.net.role {
             Some(Role::Guest) => {
                 if self.net.asks.takes_back() {
-                    let asks = TakeBack { game: self.net.games.game(), ..TakeBack::new(true, false) };
+                    let (game, taken) = (self.net.games.game(), self.net.taken);
+                    let asks = TakeBack { game, taken, ..TakeBack::new(true, false) };
                     self.net.say(&Wire::TakeBack(asks));
                 }
             }

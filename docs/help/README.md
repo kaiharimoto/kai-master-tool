@@ -17,7 +17,9 @@ Short guides, each for one thing. The cards in the pictures are made up.
 | Play a friend on another computer in the house | [Duel a friend in a browser](lounge.md) |
 | Use the app with a screen reader | [Use Neue by ear](by-ear.md) |
 | Have an assistant that knows your deck | [Use Ai](using-ai.md) |
+| Let Ai work on a deck overnight, and look over what it did | [Ai works overnight](a-night.md) |
 | Have a small book about your deck | [Write a guide](writing-a-guide.md) |
+| Have your guide on the web, at an address to send round | [Your guide on the web](your-site.md) |
 | Have your decks on two devices | [The same decks on two devices](sync.md) |
 | Keep your decks safe, or get one back | [Backups](backup.md) |
 

@@ -19,7 +19,7 @@ use crate::menus::Ask;
 use crate::present::holder::Presentations;
 use crate::present::paint::looks;
 use crate::present::render;
-use crate::present::takes::{Rendering, Takes};
+use crate::present::takes::{self, Rendering, Takes};
 use crate::shell::{After, App, PageId};
 
 const CANNOT: &str = "Recording is not on this device";
@@ -56,10 +56,18 @@ pub(super) fn open(app: &mut App) {
 /// Whether anything was.
 pub(crate) fn follow(app: &mut App) -> bool {
     let Some(of) = app.held::<Takes>().and_then(|takes| takes.asked_for.clone()) else { return false };
-    if super::show::playing(app).is_some() || app.going().is_some() {
+    if app.going().is_some() {
         return false;
     }
-    let done = |app: &mut App| app.with(|takes: &mut Takes, _| takes.asked_for = None);
+    let done = |app: &mut App| app.with(|takes: &mut Takes, _| (takes.asked_for, takes.at_once) = (None, false));
+    if super::show::playing(app).is_some() {
+        // In front of the show, which goes on behind it, as a take under way does: nobody's recording ends by a look at the last one.
+        return app.held::<Takes>().is_some_and(|takes| takes.at_once) && {
+            done(app);
+            over_a_show(app, of);
+            true
+        };
+    }
     let is_open = |present: &Presentations| present.open().is_some_and(|open| open.id == of);
     if app.held::<Presentations>().is_some_and(is_open) {
         done(app);
@@ -80,6 +88,18 @@ pub(crate) fn follow(app: &mut App) -> bool {
         }
     }
     true
+}
+
+/// The takes of the presentation `of`, whether it is the one shown or another.
+fn over_a_show(app: &mut App, of: String) {
+    let name = app.with(|present: &mut Presentations, _| {
+        let shown = present.playing.as_ref().map(|playing| &playing.of);
+        shown.into_iter().chain(&present.library).find(|p| p.id == of).map(|p| p.name.clone())
+    });
+    let Some(name) = name else { return };
+    app.with(|takes: &mut Takes, app| takes.load(app, &of));
+    app.shut::<Asked<Taken>>();
+    asked::open(app, Taken { of: (of, name), naming: None });
 }
 
 fn does(app: &mut App, id: &str, deed: impl FnOnce(&mut Takes, &mut App, &Take)) {
@@ -122,11 +142,12 @@ fn details(take: &Take, takes: &Takes, zone: fn(i64) -> i64) -> String {
         let kind = name.rsplit('.').next().unwrap_or_default();
         format!("video: {}", take.rendered_codec.as_deref().map_or(kind, |codec| encoder_pick::describe(codec)))
     });
+    let clicks = take.events.iter().filter(|event| event.kind == TakeEvent::GO).count();
     let said = [
         Some(cards::saved_at(take.started_at, zone(take.started_at)).replace(" \u{b7} ", ", ")),
         Some(if take.camera.is_some() { "camera" } else { "no camera" }.to_string()),
         Some(if take.audio.is_some() { "sound" } else { "no sound" }.to_string()),
-        Some(format!("{} clicks", take.events.iter().filter(|event| event.kind == TakeEvent::GO).count())),
+        Some(if clicks == 1 { "1 click".to_string() } else { format!("{clicks} clicks") }),
         size.map(|size| take_paths::size(i64::try_from(size).unwrap_or(i64::MAX))),
         Some(video.unwrap_or_else(|| if renders { "rendering" } else { "not rendered yet" }.to_string())),
     ];
@@ -262,7 +283,9 @@ impl Asks for Taken {
             let holds = rendering(&mut form, own);
             form.alone(holds);
         }
-        let own = takes.takes.iter().filter(|take| take.presentation_id == self.of.0);
+        // The one under way is none yet: read off the disk it would stand here as one that was cut off.
+        let under_way = takes.recording.as_ref().map(|own| own.id.as_str());
+        let own = takes.takes.iter().filter(|take| take.presentation_id == self.of.0 && Some(&*take.id) != under_way);
         for take in own.clone() {
             let holds = self.row(&mut form, kept, app, takes, take);
             form.alone(holds);
@@ -275,6 +298,8 @@ impl Asks for Taken {
 
     fn foot(&self, app: &App) -> Vec<Foot<Self>> {
         let cannot = app.held::<Takes>().is_none_or(|takes| !takes.can()).then_some(CANNOT);
+        let cannot = cannot.or(takes::recording(app).then_some("A take is under way"));
+        let shown = super::show::playing(app).map(|_| "Chosen once the show is over");
         let key = super::menus::key_of(DeskAction::PresentRecord);
         let devices = |_: &Kept<Self>, app: &mut App| {
             devices::open(app);
@@ -287,7 +312,7 @@ impl Asks for Taken {
         let tip = "Present from this slide and record";
         let tip = key.map_or(tip.to_string(), |key| format!("{tip} \u{b7} {key}"));
         vec![
-            Foot::new("Camera and microphone", Some(devices)).opens(),
+            Foot::new("Camera and microphone", Some(devices)).opens().unless(shown),
             Foot::new("Record a take", Some(record)).first(cannot).tip(tip),
         ]
     }

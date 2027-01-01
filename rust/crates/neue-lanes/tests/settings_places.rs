@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use neue_core::kotlin;
 use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsTopic};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const ARROW: &str = " \u{203a} ";
 
 /// Sentences that name Settings and no place in it, how many there are in a file, and why none is owed.
@@ -36,8 +39,7 @@ fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
 
 /// A file's words as they are said: its comments and its tests left out, a string that goes on to a second line joined.
 fn said(source: &str) -> String {
-    let source = source.split("\n#[cfg(test)]\nmod ").next().unwrap_or(source);
-    let source = source.split("\n#[cfg(all(test, ").next().unwrap_or(source);
+    let source = shipped::own(source);
     let code: Vec<&str> = source.lines().filter(|line| !kotlin::trim_start(line).starts_with("//")).collect();
     let mut out = String::new();
     for line in code {

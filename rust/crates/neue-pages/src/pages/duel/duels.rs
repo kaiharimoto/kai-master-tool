@@ -19,6 +19,7 @@ use std::rc::Rc;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction, Ping, Place, Zone};
+use neue_core::duel::ai::brief;
 use neue_core::duel::battle::{BattleOutcome, DuelBattle};
 use neue_core::duel::effects::card_script::FxTag;
 use neue_core::duel::effects::fx_facts::FxFacts;
@@ -29,7 +30,7 @@ use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::duel::replay::{past, replays};
 use neue_core::duel::rules;
-use neue_core::duel::seats::{DuelSeats, KNOW_SEAT};
+use neue_core::duel::seats::{DuelSeats, KNOW_ALL, KNOW_SEAT};
 use neue_core::duel::selection;
 use neue_core::duel::state::{Attack, DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
@@ -59,6 +60,7 @@ use super::reviews::Reviews;
 use super::room;
 use super::saves::{A_MOMENT, LONGEST, Saves};
 use super::search_seat::SearchSeat;
+use super::setup::THE_APP;
 use super::shortcuts::Part;
 use super::solve::Solver;
 use super::spotlight::{LINES, Spot, read_lines};
@@ -166,6 +168,15 @@ pub(super) enum Acting {
 /// The turn's tally, with the turn of the log and the eyes it was read for.
 type Tallied = (u64, Option<i32>, Rc<Tally>);
 
+/// What the person chose for a duel against the app, by that duel's id: it is forgotten with the next one.
+#[derive(Debug, Default)]
+struct Its {
+    /// The duel whose hands both lie open.
+    open: Option<String>,
+    /// The duel the app knows more of than its own hand, and what.
+    knows: Option<(String, String)>,
+}
+
 /// The duel's holder.
 #[allow(clippy::struct_excessive_bools)] // Kotlin's own flags, each read alone.
 pub struct Duels {
@@ -173,6 +184,8 @@ pub struct Duels {
     pub game: Option<DuelGame>,
     /// The replay open on the table, which shows it in place of the duel in play.
     pub replay: Option<Replay>,
+    /// What the person chose for one duel against the app alone.
+    its: Its,
     /// The replays kept.
     pub library: Library,
     /// The finished duels' results.
@@ -471,6 +484,7 @@ impl Duels {
         Duels {
             game: None,
             replay: None,
+            its: Its::default(),
             library: Library::default(),
             records: Records::default(),
             reviews: Reviews::default(),
@@ -806,8 +820,8 @@ impl Duels {
             by: who.to_string(),
             // At one player's table the only seat is the first.
             ai_seat: sits.then_some(if self.state().is_some_and(|s| s.solo) { 0 } else { prefs.ai_seat }),
-            ai_knows: sits.then(|| prefs.ai_knowledge.clone()),
-            eyes: (!net).then(|| prefs.knowledge.clone()),
+            ai_knows: sits.then(|| self.ai_knows(app).to_string()),
+            eyes: (!net).then(|| self.hands(app).to_string()),
             net,
             engine: match acting {
                 Some(Acting::Engine(name)) => Some(name.clone()),
@@ -1322,12 +1336,59 @@ impl Duels {
         self.cover(app);
     }
 
+    /// The duel in `game` dealt against the app, by its id. What is so in it alone never goes into the settings, where two people
+    /// at one screen would find it after.
+    fn against_the_app(game: Option<&DuelGame>) -> Option<&str> {
+        let header = &game.filter(|g| !g.state.solo)?.header;
+        (header.seats.get(1)?.name == THE_APP).then_some(header.id.as_str())
+    }
+
+    /// Whose hands this screen shows: against the app the person's own, until they open both for that duel; else as they chose.
+    pub(super) fn hands<'a>(&self, app: &'a App) -> &'a str {
+        match Self::against_the_app(self.shown()).filter(|_| !self.networked()) {
+            Some(duel) if self.its.open.as_deref() == Some(duel) => KNOW_ALL,
+            Some(_) => KNOW_SEAT,
+            None => &app.settings().duel.knowledge,
+        }
+    }
+
+    /// Both hands shown, or only this seat's: for this duel alone where it is against the app.
+    pub(super) fn turn_hands(&mut self, app: &mut App) {
+        let shut = self.hands(app) == KNOW_ALL;
+        if let Some(duel) = Self::against_the_app(self.shown()).filter(|_| !self.networked()) {
+            self.its.open = (!shut).then(|| duel.to_string());
+        } else {
+            let to = if shut { KNOW_SEAT } else { KNOW_ALL };
+            app.update_settings(|s| s.duel.knowledge = to.into());
+        }
+    }
+
+    /// What whoever plays the other seat may know: the app its own hand alone, unless the person lets it see more in that duel;
+    /// else as they chose for Ai.
+    pub fn ai_knows<'a>(&'a self, app: &'a App) -> &'a str {
+        match Self::against_the_app(self.game.as_ref()) {
+            Some(duel) => match &self.its.knows {
+                Some((of, knows)) if of == duel => knows,
+                _ => brief::SELF,
+            },
+            None => &app.settings().duel.ai_knowledge,
+        }
+    }
+
+    /// It may know `what` from now on: in this duel alone where it is against the app.
+    pub(super) fn lets_ai_know(&mut self, app: &mut App, what: &str) {
+        if let Some(duel) = Self::against_the_app(self.game.as_ref()) {
+            self.its.knows = Some((duel.to_string(), what.to_string()));
+        } else {
+            app.update_settings(|s| s.duel.ai_knowledge = what.into());
+        }
+    }
+
     /// Whether one screen shows this table through one seat's eyes at a time, for two people who take turns at it.
     pub fn takes_turns(&self, app: &App) -> bool {
         let alone =
             !self.between_two() && !self.spectating() && self.replay.is_none() && self.ai_engaged(app).is_none();
-        let duel = &app.settings().duel;
-        alone && duel.knowledge == KNOW_SEAT && self.game.as_ref().is_some_and(|g| !g.state.solo)
+        alone && self.hands(app) == KNOW_SEAT && self.game.as_ref().is_some_and(|g| !g.state.solo)
     }
 
     /// The table just turned covered until its next player takes the cover off, and what the last one had open put away.
@@ -1605,7 +1666,7 @@ impl Duels {
         if !solo && seat != active {
             return self.act(app, &[DuelAction::Propose(action::Propose { seat, phase, end })], Some(seat));
         }
-        if let Some(why) = self.not_theirs_to_end(app).filter(|_| end) {
+        if let Some(why) = self.not_theirs_to_end(app) {
             self.refuse(why);
             return false;
         }
@@ -1668,7 +1729,7 @@ impl Duels {
             vec![self.my_seat()]
         } else if self.state().is_some_and(|s| s.solo) {
             vec![0]
-        } else if app.settings().duel.knowledge == KNOW_SEAT {
+        } else if self.hands(app) == KNOW_SEAT {
             vec![self.bottom]
         } else {
             vec![0, 1]

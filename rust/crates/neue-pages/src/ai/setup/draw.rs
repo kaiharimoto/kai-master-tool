@@ -619,8 +619,12 @@ impl Sheet<'_> {
                 model_names::note(p.id).unwrap_or_default()
             ),
             Wire::CodexCli => "Leave it on the default, or type a model your plan includes.".to_string(),
-            _ => "The stronger the model, the better the decks and the plans \u{2014} and the more each answer costs."
-                .to_string(),
+            _ => match Way::of(p) {
+                Way::Own => "The larger the model, the better its answers, and the longer your computer takes over them.",
+                Way::Google => "The stronger the model, the better its answers, and the sooner the day's free limit is reached.",
+                _ => "The stronger the model, the better its answers, and the more each one costs.",
+            }
+            .to_string(),
         })];
         let (line, unit) = (kit.px(tokens().grid.line as f32), kit.px(tokens().grid.unit as f32));
         let rows = offered.iter().enumerate().map(|(i, model)| {
@@ -701,7 +705,10 @@ impl Sheet<'_> {
                 "Change a deck when you ask: every change has an Undo. It asks you before it deletes anything.",
             ),
             self.quiet(&press),
-            self.quiet("Its model, its name and what it may do are in Settings \u{203a} Assistant."),
+            self.quiet(
+                "What it may do is in Settings \u{203a} Assistant \u{203a} Permissions, with its model and its name beside \
+                 it.",
+            ),
             self.flush(self.action("Start chatting", START, ON)),
             self.actions(vec![
                 self.action("What can you do?", SHOW_ME, PLAIN),

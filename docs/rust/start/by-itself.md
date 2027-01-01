@@ -98,7 +98,7 @@ Tests are named by their file. `host` is `neue-host/tests`, `pages` is `neue-pag
 | `onStop` | On the event | Saves the deck, whether Auto save is on or not, and all that waits | `Shell::save`, `Host::out_of_sight` | `host/window.rs`: `a_duels_last_move_is_kept_as_the_app_closes`; the walks |
 | `applyOrientation` | When the setting or the page changes | Which way the screen may turn; Present lies down | `Host::orientation` | Read |
 | `showImmersive`, `keepsScreenOn`, the bars' colours | On the change | Bars away; the screen on in deep zen and while presenting | `NeueActivity` | `host/zen.rs`: `deep_zen_keeps_the_screen_on_and_floats_only_while_it_is_looked_at` |
-| `calm` | In deep zen | Asks a fast screen for 60 frames a second | None | Not in Rust: only the battery knows |
+| `calm` | In deep zen | Asks a fast screen for 60 frames a second | `Screen::calm` in `neue-android/src/handed.rs`, `NeueActivity` | `neue-android/tests/wiring.rs`: `the_screens_words_are_read_in_the_order_they_are_said`; what Java does with it, by nothing (B1490) |
 | `onConfigurationChanged` | When a keyboard comes or goes | Keys are named, and the arrows' place seen, only while there is one | `Shell::measure`, `Kit::has_keys` | `pages/keyboard.rs`: `a_tablet_names_keys_only_while_it_has_a_keyboard`. It was missing: **B361** |
 | `askNotificationsOnce` | Once ever, as Ai first works | Asks whether it may notify | `PhoneKeys.java` | Read |
 | The system short of memory | On the event | Kotlin does nothing of its own | `Host::short_of_memory` lets go of pictures | `short.rs`: `android_s_levels_of_memory_are_read_as_coil_reads_them` |
@@ -116,7 +116,7 @@ Added after the comparison above was read, so there is no Kotlin beside it. **No
 | What starts it | How often | What it does | Where | Held by |
 | --- | --- | --- | --- | --- |
 | `Nights::start` | Looked for each 15 s while Ai is on; made as a run ends, and once a morning | Writes the morning report of each deck that is due one | `neue-ai/src/nights.rs` | `ai/nights.rs`: `the_reports_are_made_as_the_app_opens_and_as_a_run_ends` |
-| `Host::quiet` | After ten minutes with nobody there, no oftener than an hour, never beside something heavy | Plays a deck with the lines it had before a night against those it has now | `neue-pages/src/ai/nights.rs` | `pages/ai_nights.rs`: `a_night_goes_on_where_it_was_cut_and_is_said_in_the_morning` |
+| `Host::quiet` | After ten minutes with nobody there, no oftener than an hour, never beside something heavy. A hand on the app lets the game in play end, and ten such minutes have to pass again; Ai turned off ends it (B1548) | Plays a deck with the lines it had before a night against those it has now | `neue-pages/src/ai/nights.rs` | `pages/ai_nights.rs`: `a_night_goes_on_where_it_was_cut_and_is_said_in_the_morning` |
 | `writes::settle` | As the window looks at what stands | Keeps what of an agent's outside writes the app would have written itself; asks about the rest | `neue-pages/src/tray/writes.rs` | `neue-runs`: `what_is_proven_whole_goes_in_and_the_rest_is_asked_once` |
 | `drafted::answer_checked`, `run_disproved` | As a check finds an answer or an entry wrong | Drafts a rule that only watches until the person's yes | `neue-pages/src/lint/drafted.rs` | `pages/lint.rs`: `a_rule_ai_drafted_asks_for_its_yes` |
 | `under_way` | As the app opens | Puts a write the app was ended in into its review, with its Undo | `neue-ai/src/crews/reviews/` | `neue-runs`: `a_write_the_app_is_ended_in_can_be_undone_when_it_opens_again` |

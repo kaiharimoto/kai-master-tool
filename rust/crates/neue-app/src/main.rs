@@ -555,6 +555,7 @@ impl App {
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
         last_resort::puts_away(&shown.window);
+        self.host.paces();
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -1699,6 +1700,8 @@ mod tests {
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);\n                }\n                self.host.quiet();",
             "host.app.load = Some(Arc::new(load::read));",
+            // A glide is drawn as often as the screen shows a frame.
+            "self.host.paces();",
             "self.again |= self.host.start_again(guard, memory::read);",
             "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",

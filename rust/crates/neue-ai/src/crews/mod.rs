@@ -23,6 +23,8 @@ pub mod start;
 pub mod tools;
 pub mod tray;
 
+pub use beside::LookedAt;
+
 /// `take(n)`: its first `n` UTF-16 units.
 pub(crate) fn take(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(n).collect();

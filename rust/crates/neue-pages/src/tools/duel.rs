@@ -166,8 +166,8 @@ fn any(d: &Duels) -> Result<&DuelGame, Why> {
     d.game.as_ref().ok_or_else(|| Why::Fail("There is no duel on the table.".into()))
 }
 
-fn full(app: &App) -> bool {
-    app.settings().duel.ai_knowledge == brief::FULL
+fn full(d: &Duels, app: &App) -> bool {
+    d.ai_knows(app) == brief::FULL
 }
 
 /// `aiSeat()`: the seat Ai plays: the page's, or the only one at one player's table.
@@ -185,14 +185,14 @@ fn seat_of(d: &Duels, app: &App, i: &Object) -> i32 {
 
 /// `readerSeat(i)`: the seat it reads as: its own, unless the person let it know everything.
 fn reader(d: &Duels, app: &App, i: &Object) -> i32 {
-    if full(app) { seat_of(d, app, i) } else { ai_seat(d, app) }
+    if full(d, app) { seat_of(d, app, i) } else { ai_seat(d, app) }
 }
 
 /// `perspective(i)`: whose eyes it reads with: the person's setting, always; another view may be asked for only with all of it.
-fn eyes(app: &App, i: &Object) -> String {
+fn eyes(d: &Duels, app: &App, i: &Object) -> String {
     let known = [brief::FULL, brief::SELF, brief::OPPONENT, brief::AUTO];
-    let asked = string(i, "perspective").filter(|p| full(app) && known.contains(p));
-    asked.map_or_else(|| app.settings().duel.ai_knowledge.clone(), String::from)
+    let asked = string(i, "perspective").filter(|p| full(d, app) && known.contains(p));
+    asked.unwrap_or_else(|| d.ai_knows(app)).to_string()
 }
 
 /// The table in words, as `viewer` sees it from `seat`'s side.
@@ -206,7 +206,7 @@ fn described(d: &Duels, app: &App, viewer: Option<i32>, seat: i32, history: &[St
 fn state(d: &Duels, app: &App, i: &Object) -> Said {
     let g = table(d)?;
     let seat = reader(d, app, i);
-    let eyes = eyes(app, i);
+    let eyes = eyes(d, app, i);
     let viewer = brief::viewer(&eyes, seat);
     let history = brief::turn_lines(g, viewer, &d.pool(app), brief::TURN_LINES)?;
     let mut said = described(d, app, viewer, seat, &history)?;
@@ -250,7 +250,7 @@ fn moves(d: &Duels, app: &App, i: &Object) -> Said {
 
 fn log(d: &Duels, app: &App, i: &Object) -> Said {
     let g = any(d)?;
-    let viewer = brief::viewer(&eyes(app, i), reader(d, app, i));
+    let viewer = brief::viewer(&eyes(d, app, i), reader(d, app, i));
     let count = usize::try_from(tool_spec::int(i, "count").unwrap_or(40).clamp(1, 400)).unwrap_or(40);
     let lines = duel_words::log(g, viewer, &d.pool(app))?;
     let last = lines[lines.len().saturating_sub(count)..].join("\n");
@@ -295,8 +295,8 @@ pub(super) fn away(app: &App, does: impl FnOnce(&Stop) -> Result<Answer, String>
     }))
 }
 
-fn knows(app: &App) -> &'static str {
-    if full(app) { brief::FULL } else { brief::SELF }
+fn knows(d: &Duels, app: &App) -> &'static str {
+    if full(d, app) { brief::FULL } else { brief::SELF }
 }
 
 fn solve(app: &mut App, i: &Object) -> Reply {
@@ -307,7 +307,7 @@ fn solve(app: &mut App, i: &Object) -> Reply {
         if let Some(why) = turn_solve::refusal(g, seat) {
             return fail(why);
         }
-        Ok(Input::of(app, g, seat, knows(app)))
+        Ok(Input::of(app, g, seat, knows(d, app)))
     });
     match begun {
         Ok(input) => away(app, move |stop| solved(&input, budget, stop)),
@@ -366,16 +366,16 @@ fn search(app: &mut App, i: &Object) -> Reply {
         }
         // Another seat's search is dealt from that seat's eyes, its hand among them: only with full knowledge.
         let seat = asked.unwrap_or_else(|| ai_seat(d, app));
-        if seat != ai_seat(d, app) && !full(app) {
+        if seat != ai_seat(d, app) && !full(d, app) {
             return fail(
                 "You search from your own seat only: the other seat's search would read their hidden cards. Omit seat, or \
                  ask the person for full knowledge.",
             );
         }
-        let (prior, named) = d.guess(app, seat, full(app));
+        let (prior, named) = d.guess(app, seat, full(d, app));
         // Said alike whether or not it is the deck dealt to them, or the answer would tell which it is.
-        let said = d.ai.opponent.as_ref().filter(|o| !full(app) && o.duel == g.header.id).map(|o| o.name.clone());
-        Ok((Input::of(app, g, seat, knows(app)), prior, (named, said), d.version()))
+        let said = d.ai.opponent.as_ref().filter(|o| !full(d, app) && o.duel == g.header.id).map(|o| o.name.clone());
+        Ok((Input::of(app, g, seat, knows(d, app)), prior, (named, said), d.version()))
     });
     let word = string(i, "strength").unwrap_or(&app.settings().duel.ai_strength).to_string();
     match begun {
@@ -475,11 +475,12 @@ fn opponent(app: &mut App, i: &Object) -> Said {
         return fail(format!("\u{201c}{name}\u{201d} has no Main Deck."));
     }
     let count = main.len();
-    duels(app, |d, _| {
+    let all = duels(app, |d, app| {
         let duel = d.game.as_ref().map(|g| g.header.id.clone()).unwrap_or_default();
         d.ai.opponent = Some(Opponent { duel, deck_id: Some(id.clone()), name: name.clone(), main });
+        full(d, app)
     });
-    let own = if full(app) {
+    let own = if all {
         ""
     } else {
         " If it is the very list dealt to them, that list is not yours to read, and the search guesses from the field."
@@ -600,14 +601,16 @@ fn act(app: &mut App, i: &Object) -> Reply {
     let settings = &app.settings().duel;
     let pace = tool_spec::int(i, "pace_ms").unwrap_or(settings.ai_pace).clamp(0, 5_000);
     // What it is told comes through its knowledge setting, always as its own seat, never the acting seat's eyes.
-    let viewer = brief::viewer(&settings.ai_knowledge, mine);
     let count = ops.len();
-    let line = match duels(app, |d, app| d.line(app, &ops, seat, viewer)) {
+    let line = match duels(app, |d, app| {
+        let viewer = brief::viewer(d.ai_knows(app), mine);
+        d.line(app, &ops, seat, viewer)
+    }) {
         Ok(line) => line,
         Err(thrown) => return Reply::Threw(thrown.what.to_string()),
     };
     let told = move |d: &Duels, app: &App, text: &str, done: usize| -> Said {
-        let after = described(d, app, viewer, mine, &[])?;
+        let after = described(d, app, brief::viewer(d.ai_knows(app), mine), mine, &[])?;
         // Planned as the person's seat, a refusal could name their hidden cards: said plainly instead.
         let text = if seat != mine && done == 0 {
             "Nothing was played for their seat: say the move with #uids you can see, or ask them to make it."
@@ -658,7 +661,7 @@ fn into_the_past(d: &mut Duels, app: &App, at: &str, ops: &[String], seat: i32) 
     }
     let struck = duel_words::struck(table(d)?)?;
     let mine = ai_seat(d, app);
-    let viewer = brief::viewer(&app.settings().duel.ai_knowledge, mine);
+    let viewer = brief::viewer(d.ai_knows(app), mine);
     let after = described(d, app, viewer, mine, &[])?;
     let gone = if struck == 0 {
         String::new()
@@ -676,7 +679,7 @@ fn into_the_past(d: &mut Duels, app: &App, at: &str, ops: &[String], seat: i32) 
 }
 
 fn peek(d: &mut Duels, app: &App, i: &Object, ai: &str) -> Said {
-    let knowledge = &app.settings().duel.ai_knowledge;
+    let knowledge = d.ai_knows(app);
     if knowledge != brief::AUTO {
         return fail(format!(
             "Knowledge is {knowledge}, not auto: a peek is not yours to take. Play with what your seat can see."
@@ -774,7 +777,7 @@ fn combo(app: &mut App, i: &Object, plays: bool) -> Reply {
     let of = duels(app, |d, app| -> Result<(i32, String, ComboBook), Why> {
         // A combo is Ai's own seat's: recording or running the person's would read and move their hidden cards.
         let mine = ai_seat(d, app);
-        let seat = if full(app) { seat_of(d, app, i) } else { mine };
+        let seat = if full(d, app) { seat_of(d, app, i) } else { mine };
         if action == Some("run") && seat != mine && !app.settings().duel.ai_both_seats {
             return fail("You run combos for your own seat; ask the person to play theirs.");
         }
@@ -932,9 +935,8 @@ fn run(app: &mut App, book: &ComboBook, seat: i32, i: &Object) -> Reply {
     app.go(PageId::Duel, None);
     let settings = &app.settings().duel;
     let pace = tool_spec::int(i, "pace_ms").unwrap_or(settings.ai_pace).clamp(0, 5_000);
-    let knowledge = settings.ai_knowledge.clone();
     let line = duels(app, |d, app| {
-        let viewer = brief::viewer(&knowledge, ai_seat(d, app));
+        let viewer = brief::viewer(d.ai_knows(app), ai_seat(d, app));
         d.line(app, &c.steps, seat, viewer)
     });
     let name = c.name;

@@ -921,3 +921,40 @@ fn the_walk_on_android_finds_its_way_to_a_take() {
         assert_eq!(t.window.asked(), [Ask::KeepFile { name: "Take 1.mp4".into(), from: path }], "{form:?}");
     }
 }
+
+/// B1720: the note's press opens the takes in front of the show, which goes on, and so does the take after it: only *Stop* and the show's
+/// end end one. Seen then, they are not shown again as the show ends.
+#[test]
+fn the_notes_takes_stand_in_front_of_the_show() {
+    let mut t = table(false);
+    t.window.key("f5");
+    t.record();
+    t.pass(2_500);
+    t.window.hands.dispatch(Input::Key("r", false, true, false));
+    t.kept();
+    t.record();
+    t.pass(1_500);
+    t.press("Takes");
+    t.until("read", |t| t.says("Takes of ") && t.says("Take 1"));
+    assert!(t.says(" \u{b7} 1 click \u{b7} "), "{:?}", t.window.said());
+    assert!(!t.says("The app closed while this take was recording"), "the one under way is no take yet");
+    assert!(present(&t.window).playing.is_some() && takes::recording(&t.window.hands.app));
+    let why_not = |n: usize| t.window.why_not(&format!("present:foot:0:{n}"));
+    assert_eq!(why_not(0).as_deref(), Some("Chosen once the show is over"), "the camera and the microphone");
+    assert_eq!(why_not(1).as_deref(), Some("A take is under way"), "another take");
+    t.window.key("escape");
+    assert!(!t.says("Takes of ") && present(&t.window).playing.is_some(), "the show is still there");
+    t.pass(1_000);
+    t.window.hands.dispatch(Input::Key("r", false, true, false));
+    let takes = t.kept();
+    assert_eq!(takes.len(), 2);
+    assert_eq!(takes.iter().map(|take| take.duration_ms).min(), Some(2_500), "{takes:?}");
+    // With none under way one may be begun from there.
+    t.press("Takes");
+    t.until("read", |t| t.says("Takes of ") && t.says("Take 2"));
+    assert_eq!(t.window.why_not("present:foot:0:1"), None);
+    t.window.key("escape");
+    t.window.key("escape");
+    t.pass(1_000);
+    assert!(present(&t.window).playing.is_none() && !t.says("Takes of "), "{:?}", t.window.said());
+}

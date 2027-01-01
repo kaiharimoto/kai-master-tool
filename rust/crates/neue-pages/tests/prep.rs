@@ -204,9 +204,21 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
     write(&mut window, "prep:in:date", " 2027-01-09 ");
     assert_eq!((event(&window).date.as_str(), field(&window, "prep:in:date").as_str()), ("2027-01-09", "2027-01-09"));
     says(&window, "in 18 days");
+    // As people write it, and its spaces with it: it is a day as its year is whole.
+    write(&mut window, "prep:in:date", "23 January");
+    assert_eq!(field(&window, "prep:in:date"), "23 January");
+    for said in ["23 January 2027", "January 23, 2027", "23/01/2027"] {
+        write(&mut window, "prep:in:date", said);
+        assert_eq!(
+            (event(&window).date.as_str(), field(&window, "prep:in:date").as_str()),
+            ("2027-01-23", "2027-01-23")
+        );
+    }
+    write(&mut window, "prep:in:date", "3/4/2027");
+    says(&window, "day or month first? Write the month's name");
     write(&mut window, "prep:in:date", "2027-01");
-    says(&window, "yyyy-mm-dd");
-    says(&window, "Give the event a date (yyyy-mm-dd) to count down to.");
+    says(&window, "not a date yet: as in 23 January 2027");
+    says(&window, "Give the event a date to count down to.");
     write(&mut window, "prep:in:players", "a12x3456789");
     assert_eq!((event(&window).attendance, field(&window, "prep:in:players").as_str()), (12_345, "12345"));
     write(&mut window, "prep:in:players", "none");
@@ -263,7 +275,7 @@ fn an_empty_event_s_fields_say_what_they_want() {
     window.key("escape");
     window.is_set(&[
         ("tq", "Regional, YCS, locals\u{2026}"),
-        ("tq", "2026-10-17"),
+        ("tq", "Such as 23 January 2027"),
         ("tq", "How many are expected"),
         ("tq", "0"),
         ("tq", "Friday at midnight"),
@@ -356,6 +368,15 @@ fn an_event_goes_and_its_games_stay() {
 }
 
 #[test]
+fn the_room_nobody_has_said_is_everyone_elses_in_one_press() {
+    let mut window = on(Tab::Plan);
+    window.click("prep:everyone");
+    assert_eq!((event(&window).other_share, event(&window).other_win), (55, 45));
+    says(&window, "55% of the room is decks you have not named, at 45%.");
+    assert!(!window.has("prep:everyone") && !window.mentions("is not said yet"));
+}
+
+#[test]
 fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
     let window = on(Tab::Plan);
     window.is_set(&[
@@ -365,6 +386,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "10% of the room is decks you have not named, at 45%."),
         ("tq", "45% of the room is not said yet, and is not counted."),
+        ("t", "Count it as everyone else"),
         ("l", "Countdown"),
         ("t", "Settle the Main Deck"),
         ("lq", "2026-12-27"),

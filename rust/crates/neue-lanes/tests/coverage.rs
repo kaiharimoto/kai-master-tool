@@ -1609,6 +1609,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/wire/provider_trouble.rs", "BROKE_WITHIN", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "broke_off", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "REFUSED", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "REFUSED_MIDWAY", "AgentLoop::run says it, which ai-loop asks"),
     ("ai/wire/provider_trouble.rs", "passing", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "flat", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "UNCOUNTED", "AgentLoop::run says it, which ai-loop asks"),
@@ -4035,6 +4036,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("operator/connection_model.rs", "connection_model", "../neue-core/tests/connection_model.rs"),
     ("prep/still_asks.rs", "still_asks", "../neue-core/tests/still_asks.rs"),
     ("prep/weak_spot.rs", "weak_spot", "../neue-core/tests/weak_spot.rs"),
+    ("prep/written_day.rs", "written_day", "../neue-core/tests/written_day.rs"),
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
     ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
@@ -4053,6 +4055,12 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/unsent.rs", "unsent", "../neue-core/tests/unsent.rs"),
+    ("prep/next_round.rs", "next_round", "../neue-core/tests/next_round.rs"),
+    ("prep/next_round.rs", "NextRound", "../neue-core/tests/next_round.rs"),
+    ("ai/drafts.rs", "drafts", "../neue-core/tests/drafts.rs"),
+    ("ai/drafts.rs", "Word", "../neue-core/tests/drafts.rs"),
+    ("ai/drafts.rs", "Draft", "../neue-core/tests/drafts.rs"),
+    ("ai/drafts.rs", "Drafts", "../neue-core/tests/drafts.rs"),
     ("ai/held.rs", "held", "../neue-core/tests/held.rs"),
     ("ai/lint/claim.rs", "claim", "../neue-core/tests/lint.rs"),
     ("ai/lint/claim.rs", "Move", "../neue-core/tests/lint.rs"),
@@ -4195,6 +4203,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/better/weak.rs", "Group", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Cost", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Absent", "../neue-core/tests/weak.rs"),
+    // A guide written over one that a newer app wrote in: Kotlin's Ai leaves out what it does not know.
+    ("ai/report/book/guide_over.rs", "guide_over", "../neue-core/tests/guide_over.rs"),
     // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
     ("duel/lounge/room_kept.rs", "room_kept", "../neue-core/tests/room_kept.rs"),
     ("duel/lounge/room_kept.rs", "Player", "../neue-core/tests/room_kept.rs"),

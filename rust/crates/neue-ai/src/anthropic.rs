@@ -232,6 +232,11 @@ impl AnthropicBackend {
                                 return None;
                             }
                         }
+                        // One that came whole is kept, though its line breaks after it or is left open.
+                        if stream.done() {
+                            let told = stream.finish((self.now)());
+                            return self.told(told, emit);
+                        }
                     }
                     Err(why) => {
                         let failure = anthropic_stream::failed(&why, model, self.base.as_deref());

@@ -106,10 +106,11 @@ impl Swarms {
         if !*told && self.now().wrapping_sub(*since) >= NO_CARDS_MS {
             *told = true;
             self.0.home.note(&format!("campaign {}: waits, for the app has no cards", c.id));
-            self.0.home.tells(&format!(
+            let words = format!(
                 "{} waits: the app has no cards yet. They come with a network: \u{201c}Refresh the card pool\u{201d} in the palette asks for them again.",
                 c.name
-            ));
+            );
+            self.tells(&c.id, &words);
         }
         true
     }

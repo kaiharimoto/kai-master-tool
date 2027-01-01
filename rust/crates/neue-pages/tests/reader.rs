@@ -754,6 +754,17 @@ fn a_passage_s_editor_keeps_its_field_over_the_keyboard_lying_down() {
 }
 
 #[test]
+fn a_section_of_no_title_has_its_edit_above_its_first_words_and_not_on_them() {
+    const UNTITLED: &str = r#"{"title":"Lanterns","chapters":[{"id":"one","title":"One","sections":[
+        {"id":"one/only","title":"","blocks":[{"type":"text","id":"one/only/1","text":"Light the first lantern."}]}]}]}"#;
+    let mut reading = Reading::new(Form::Desk, (1920, 1080), 1.0, Some(UNTITLED));
+    reading.click("reader:edit");
+    let section = reading.hands.page.whole("reader:words:one/only/0").expect("its edit");
+    let words = reading.hands.page.whole("reader:words:one/only/1/0").expect("its words");
+    assert!(section[3] <= words[1] && section[3] - section[1] >= 32.0, "no room under it: {section:?}, {words:?}");
+}
+
+#[test]
 fn a_suggestion_half_written_is_there_again_however_the_reader_was_left() {
     let mut reading = marking(Reading::phone());
     let other = "another-deck";
@@ -1267,14 +1278,15 @@ fn a_passage_is_chosen_written_in_and_saved() {
         assert!(!touched, "nothing in the words is touched while they are written in");
         reading.click("reader:words:start/why/0");
         reading.click("editor:field:text");
-        reading.typed("Say so. ");
+        reading.typed("**Say** so. ");
+        assert!(reading.says("[[ ]] around a card's name shows the card. ** ** around words makes them bold."));
         let before = reading.file(&guide_book::path(&reading.deck));
         reading.click("editor:cancel");
         assert!(reading.says("Discard your unsaved changes?"));
         reading.click("editor:keep");
         reading.click("editor:save");
         let after = reading.file(&guide_book::path(&reading.deck));
-        assert!(after != before && after.contains("Say so. "), "nothing was saved");
+        assert!(after != before && after.contains("**Say** so. "), "nothing was saved");
         assert!(!reading.has("editor:save") && reading.has(page::CLOSE));
         let book = guide_book::read(Some(&after)).expect("a guide");
         assert_eq!(book.chapters.len(), guide().chapters.len());

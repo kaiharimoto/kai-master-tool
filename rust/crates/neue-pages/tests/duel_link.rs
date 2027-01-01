@@ -630,6 +630,35 @@ fn a_guest_takes_back_only_its_own() {
     assert_eq!(t.state().seat(1).expect("a seat").lp, 8_000);
 }
 
+/// Asked again on another link while the first was being allowed, it is about a move that is back already: nobody is asked for
+/// the move before it.
+#[test]
+fn an_ask_of_before_a_move_was_taken_back_is_not_put_again() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    say(&mut t, &intent(1, lp(1, -100)));
+    say(&mut t, &intent(2, lp(1, -200)));
+    let heard = |sent: Vec<Option<Wire>>| {
+        let told =
+            sent.into_iter().rev().find_map(|w| if let Some(Wire::Update(u)) = w { Some(u.taken) } else { None });
+        told.expect("the table")
+    };
+    let asks = |taken| Wire::TakeBack(TakeBack { taken, ..TakeBack::new(true, false) });
+    let first = heard(said());
+    assert_eq!(first, Some(0));
+    say(&mut t, &asks(first));
+    t.click("duel:net:allow");
+    assert_eq!(t.state().seat(1).expect("a seat").lp, 7_900);
+    let now = heard(said());
+    say(&mut t, &asks(first));
+    assert!(t.duel().net.asked.is_none() && !t.window.has("duel:net:allow"), "that one is back already");
+    // Asked at the table as it is now, it is the move before, and one from an app that does not say is asked as ever.
+    for taken in [now, None] {
+        say(&mut t, &asks(taken));
+        assert!(t.duel().net.asked.is_some(), "{taken:?}");
+        t.click("duel:net:refuse");
+    }
+}
+
 /// A puzzle is saved from no table of two people's, one that was left among them; a replay read over that one is this screen's.
 #[test]
 fn a_puzzle_is_saved_from_no_table_of_two_devices() {

@@ -103,7 +103,7 @@ impl Swarms {
         let day = self.0.home.local(self.now()).day;
         if !day_stop::is_said(&self.log_known(&c.id)?, &words, &|at| self.0.home.local(at).day == day) {
             self.append(&c.id, CampaignEntry { why: words.clone(), ..self.entry(day_stop::SAID) })?;
-            self.0.home.tells(&format!("{}. {words}", c.name));
+            self.tells(&c.id, &format!("{}. {words}", c.name));
         }
         Ok(true)
     }

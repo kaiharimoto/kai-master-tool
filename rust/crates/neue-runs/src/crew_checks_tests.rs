@@ -209,3 +209,32 @@ fn the_panel_says_what_the_look_waits_for() {
     over(&mut room, &id);
     assert_eq!(asked.lock().expect("held").iter().filter(|body| checks(body)).count(), 1);
 }
+
+/// Its last answer is put right after the run is over, and that is the run's still: whoever tells of it waits.
+#[test]
+fn a_run_goes_on_until_its_last_answer_is_put_right() {
+    let (open, asked) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let gates = (open.clone(), asked.clone());
+    let (mut room, _) = Room::new(move |body| match () {
+        () if checks(body) => Says::Words(WRONG),
+        () if corrects(body) => {
+            gates.1.store(true, Ordering::SeqCst);
+            let until = Instant::now() + Duration::from_mins(1);
+            while !gates.0.load(Ordering::SeqCst) && Instant::now() < until {
+                thread::sleep(Duration::from_millis(3));
+            }
+            Says::Words("**Correction:** it negates one effect each turn.")
+        }
+        () => Says::Words(ANSWER),
+    });
+    room.host.app.update_settings(|s| s.ai.fact_check = true);
+    let budget = RunBudget::of_minutes(60);
+    let id = begins(&mut room, RunProfile { budget, ..run_profile::preset(LOOK_ONLY, "ask", None, None) });
+    room.until("it is put right", |_| asked.load(Ordering::SeqCst).then_some(()));
+    let crews = room.runs.crews().clone();
+    assert!(crews.budgeted(&id).is_none() && crews.goes_on(&id) && crews.at_rest().is_empty());
+    assert!(crews.any_at_work(), "the computer stays awake for it");
+    open.store(true, Ordering::SeqCst);
+    over(&mut room, &id);
+    assert!(!crews.goes_on(&id) && crews.at_rest().len() == 1 && !crews.any_at_work());
+}

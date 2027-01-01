@@ -30,6 +30,14 @@ pub struct Entry {
     pub duels: Vec<String>,
 }
 
+/// Beside a sound, for as long as it is to go: its seminar is written out, and the person keeps none ([`Files::marks`]).
+const GOES: &str = ".goes";
+
+fn mark_of(deck: &str, id: &str) -> String {
+    let sound = seminar::audio(deck, id);
+    format!("{}{GOES}", sound.strip_suffix(".wav").unwrap_or(&sound))
+}
+
 /// A seminar's timeline, by its path in the app's folder.
 pub(super) fn text_of(deck: &str, id: &str) -> String {
     format!("{AI}/{}", seminar::path(deck, id))
@@ -222,14 +230,43 @@ impl Files {
         held(&self.converting).remove(&key);
     }
 
+    /// Said before `s`, now written out, is kept: its sound goes. An app that is ended before it went knows by this that it was to, and
+    /// by nothing else: a sound that was there as the person began to keep none is theirs.
+    pub(super) fn marks(&self, s: &Seminar) {
+        self.write_here(&mark_of(&s.deck, &s.id), &s.transcription.at.to_string());
+    }
+
+    /// Its sound stays after all.
+    pub(super) fn unmarks(&self, deck: &str, id: &str) {
+        let _ = self.root.remove_file(&mark_of(deck, id));
+    }
+
+    /// The sounds that were to go as the app was ended; a mark whose seminar was not written out after it says nothing.
+    fn lets_go(&self, dir: &str, names: &[String]) {
+        let deck = dir.rsplit('/').next().unwrap_or_default();
+        for half in names.iter().filter(|name| name.contains(&format!("{GOES}.writing-"))) {
+            let _ = self.root.remove_file(&format!("{dir}/{half}"));
+        }
+        for id in names.iter().filter_map(|name| name.strip_suffix(GOES)) {
+            let (Ok(said), Ok(text)) = (self.known(&mark_of(deck, id)), self.known(&text_of(deck, id))) else {
+                continue;
+            };
+            let its = seminar_codec::read(text.as_deref()).map(|s| s.transcription);
+            if its.is_some_and(|it| it.state == seminar::DONE && said == Some(it.at.to_string())) {
+                self.delete(deck, id, true);
+            }
+            self.unmarks(deck, id);
+        }
+    }
+
     /// The decks' folders beside the sound.
     fn decks(&self) -> Vec<String> {
         self.names(seminar::AUDIO).iter().map(|deck| format!("{}/{deck}", seminar::AUDIO)).collect()
     }
 
     /// `recover()`: each working copy left behind set against its synced file and written, its sound kept at 16 kHz, the copy
-    /// gone; never the one recording now. One that cannot be read or written stays for the next start: only a copy that was read
-    /// is ever removed.
+    /// gone, and so the recording of one that was stopped just before; never the one recording now. One that cannot be read or
+    /// written stays for the next start: only a copy that was read is ever removed. A sound that was to go goes.
     pub fn recover(&self) {
         for dir in self.decks() {
             // A working copy, or one caught as it was put in place.
@@ -238,6 +275,7 @@ impl Files {
                 name.find(seminar::WORKING).map(|at| name[..at].to_string())
             };
             let names = self.names(&dir);
+            self.lets_go(&dir, &names);
             let ids: BTreeSet<String> = names.iter().filter_map(|name| seminar(name)).collect();
             for id in ids.iter().filter(|id| !self.live(id)) {
                 let copies: Vec<String> = names
@@ -266,6 +304,14 @@ impl Files {
                 }
                 for path in copies {
                     let _ = self.root.remove_file(&path);
+                }
+            }
+            // One that was stopped, and the app ended before its sound was small: its copy is gone, and its text is there.
+            let stopped = names.iter().filter_map(|name| name.strip_suffix(".raw.wav"));
+            for id in stopped.filter(|id| !ids.contains(*id) && !self.live(id)) {
+                let deck = dir.rsplit('/').next().unwrap_or_default();
+                if self.text(&text_of(deck, id)).is_some() {
+                    self.convert(deck, id);
                 }
             }
         }
@@ -306,7 +352,7 @@ impl Files {
         for dir in self.decks() {
             let deck = dir.rsplit('/').next().unwrap_or_default();
             let names = self.names(&dir);
-            let ends = [seminar::WORKING, ".raw.wav", ".wav.part", ".wav", ".duels"];
+            let ends = [seminar::WORKING, ".raw.wav", ".wav.part", ".wav", ".duels", GOES];
             let of = |name: &String| ends.iter().find_map(|end| name.strip_suffix(end)).map(str::to_string);
             let ids: BTreeSet<String> = names.iter().filter(|name| !name.starts_with('.')).filter_map(of).collect();
             for id in ids {
@@ -316,7 +362,7 @@ impl Files {
                 if self.live(&id) || copied || !self.is_gone_for_good(deck, &id) {
                     continue;
                 }
-                for sound in [".wav", ".raw.wav", ".wav.part"].map(|end| format!("{dir}/{id}{end}")) {
+                for sound in [".wav", ".raw.wav", ".wav.part", GOES].map(|end| format!("{dir}/{id}{end}")) {
                     let _ = self.root.remove_file(&sound);
                 }
                 self.empties(&format!("{dir}/{id}.duels"));
@@ -330,7 +376,8 @@ impl Files {
     pub fn delete(&self, deck: &str, id: &str, sound_only: bool) -> bool {
         self.silences(deck, id);
         let kept = seminar::audio(deck, id);
-        let mut files = vec![raw_of(&kept), format!("{kept}.part"), kept, seminar::working(deck, id)];
+        let mut files =
+            vec![raw_of(&kept), format!("{kept}.part"), kept, seminar::working(deck, id), mark_of(deck, id)];
         if !sound_only {
             self.empties(&seminar::duels_dir(deck, id));
             files.push(text_of(deck, id));

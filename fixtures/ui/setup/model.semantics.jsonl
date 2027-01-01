@@ -1,0 +1,170 @@
+{"written":"by the Rust app"}
+{"bounds":[24.0,14.0,97.0,34.0],"props":{"ContentDescription":"[Builder: Open the index]"}}
+{"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[01]"}}
+{"bounds":[51.0,14.0,97.0,34.0],"props":{"Text":"[Builder]"}}
+{"bounds":[400.0,10.0,448.0,38.0],"props":{"EditableText":"deck"}}
+{"bounds":[464.0,16.0,535.0,32.0],"props":{"Text":"[Legal in TCG]"}}
+{"bounds":[1149.0,14.0,1188.0,34.0],"props":{"Text":"[Guide]"}}
+{"bounds":[1220.0,14.0,1256.0,34.0],"props":{"Text":"[Undo]"}}
+{"bounds":[1272.0,14.0,1306.0,34.0],"props":{"Text":"[Redo]"}}
+{"bounds":[1322.0,14.0,1369.0,34.0],"props":{"Text":"[History]"}}
+{"bounds":[1393.0,12.0,1441.0,36.0],"props":{"ContentDescription":"[format]"}}
+{"bounds":[1393.0,14.0,1432.0,34.0],"props":{"Text":"[TCG…]"}}
+{"bounds":[1465.0,14.0,1509.0,34.0],"props":{"Text":"[Import]"}}
+{"bounds":[1525.0,14.0,1569.0,34.0],"props":{"Text":"[Export]"}}
+{"bounds":[1585.0,14.0,1632.0,34.0],"props":{"Text":"[Picture]"}}
+{"bounds":[1664.0,14.0,1728.0,34.0],"props":{"Text":"[Auto save]"}}
+{"bounds":[1744.0,14.0,1784.0,34.0],"props":{"Text":"[Saved]"}}
+{"bounds":[1826.0,10.0,1854.0,38.0],"props":{"ContentDescription":"[Ai, idle]"}}
+{"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]"}}
+{"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"bounds":[72.0,64.0,175.0,84.0],"props":{"Text":"[Search 60 cards]"}}
+{"bounds":[72.0,60.0,352.0,88.0],"props":{"EditableText":""}}
+{"bounds":[72.0,100.0,78.0,116.0],"props":{"Text":"[/]"}}
+{"bounds":[94.0,98.0,135.0,118.0],"props":{"Text":"[Filters]"}}
+{"bounds":[169.0,98.0,235.0,118.0],"props":{"Text":"[Advanced]"}}
+{"bounds":[269.0,98.0,300.0,118.0],"props":{"Text":"[Hide]"}}
+{"bounds":[80.0,126.0,136.0,146.0],"props":{"Text":"[All cards]"}}
+{"bounds":[156.0,126.0,207.0,146.0],"props":{"Text":"[New list]"}}
+{"bounds":[231.0,126.0,260.0,146.0],"props":{"Text":"[Text]"}}
+{"bounds":[284.0,126.0,313.0,146.0],"props":{"Text":"[Side]"}}
+{"bounds":[72.0,152.0,87.0,168.0],"props":{"Text":"[60]"}}
+{"bounds":[72.0,192.0,212.0,396.0],"props":{"ContentDescription":"[Made-up Abacus]"}}
+{"bounds":[192.0,377.0,206.0,393.0],"props":{"Text":"[×1]"}}
+{"bounds":[212.0,192.0,352.0,396.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
+{"bounds":[332.0,377.0,346.0,393.0],"props":{"Text":"[×2]"}}
+{"bounds":[72.0,396.0,212.0,600.0],"props":{"ContentDescription":"[Made-up Awning]"}}
+{"bounds":[192.0,581.0,206.0,597.0],"props":{"Text":"[×1]"}}
+{"bounds":[212.0,396.0,352.0,600.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
+{"bounds":[332.0,581.0,346.0,597.0],"props":{"Text":"[×2]"}}
+{"bounds":[72.0,600.0,212.0,804.0],"props":{"ContentDescription":"[Made-up Bobbin]"}}
+{"bounds":[192.0,785.0,206.0,801.0],"props":{"Text":"[×1]"}}
+{"bounds":[212.0,600.0,352.0,804.0],"props":{"ContentDescription":"[Made-up Buttress]"}}
+{"bounds":[332.0,785.0,346.0,801.0],"props":{"Text":"[×1]"}}
+{"bounds":[72.0,804.0,212.0,1008.0],"props":{"ContentDescription":"[Made-up Cartwheel]"}}
+{"bounds":[192.0,989.0,206.0,1005.0],"props":{"Text":"[×1]"}}
+{"bounds":[212.0,804.0,352.0,1008.0],"props":{"ContentDescription":"[Made-up Chisel]"}}
+{"bounds":[72.0,1008.0,212.0,1080.0],"props":{"ContentDescription":"[Made-up Cistern]"}}
+{"bounds":[212.0,1008.0,352.0,1080.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[×3]"}}
+{"bounds":[408.0,54.0,456.0,74.0],"props":{"Text":"[Groups]"}}
+{"bounds":[484.0,54.0,518.0,74.0],"props":{"Text":"[Set 1]"}}
+{"bounds":[556.0,54.0,580.0,74.0],"props":{"Text":"[Foil]"}}
+{"bounds":[608.0,54.0,643.0,74.0],"props":{"Text":"[Extra]"}}
+{"bounds":[671.0,54.0,700.0,74.0],"props":{"Text":"[Side]"}}
+{"bounds":[1186.0,56.0,1331.0,72.0],"props":{"ContentDescription":"[Main 40, Extra 15, Side 15]"}}
+{"bounds":[1351.0,54.0,1381.0,74.0],"props":{"Text":"[As is]"}}
+{"bounds":[1397.0,54.0,1437.0,74.0],"props":{"Text":"[Fitted]"}}
+{"bounds":[1453.0,54.0,1512.0,74.0],"props":{"Text":"[Separate]"}}
+{"bounds":[400.0,80.0,512.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]"}}
+{"bounds":[512.0,80.0,624.0,243.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[624.0,80.0,736.0,243.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[736.0,80.0,848.0,243.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[848.0,80.0,960.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]"}}
+{"bounds":[960.0,80.0,1072.0,243.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[1072.0,80.0,1184.0,243.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[1184.0,80.0,1296.0,243.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[1296.0,80.0,1408.0,243.0],"props":{"ContentDescription":"[Made-up Lantern]"}}
+{"bounds":[1408.0,80.0,1520.0,243.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[400.0,243.0,512.0,407.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[512.0,243.0,624.0,407.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[624.0,243.0,736.0,407.0],"props":{"ContentDescription":"[Made-up Orchard]"}}
+{"bounds":[736.0,243.0,848.0,407.0],"props":{"ContentDescription":"[Made-up Ledger]"}}
+{"bounds":[848.0,243.0,960.0,407.0],"props":{"ContentDescription":"[Made-up Thimble]"}}
+{"bounds":[960.0,243.0,1072.0,407.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
+{"bounds":[1072.0,243.0,1184.0,407.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
+{"bounds":[1184.0,243.0,1296.0,407.0],"props":{"ContentDescription":"[Made-up Orchard]"}}
+{"bounds":[1296.0,243.0,1408.0,407.0],"props":{"ContentDescription":"[Made-up Ledger]"}}
+{"bounds":[1408.0,243.0,1520.0,407.0],"props":{"ContentDescription":"[Made-up Thimble]"}}
+{"bounds":[400.0,407.0,512.0,570.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
+{"bounds":[512.0,407.0,624.0,570.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
+{"bounds":[624.0,407.0,736.0,570.0],"props":{"ContentDescription":"[Made-up Cartwheel]"}}
+{"bounds":[736.0,407.0,848.0,570.0],"props":{"ContentDescription":"[Made-up Dovetail]"}}
+{"bounds":[848.0,407.0,960.0,570.0],"props":{"ContentDescription":"[Made-up Easel]"}}
+{"bounds":[960.0,407.0,1072.0,570.0],"props":{"ContentDescription":"[Made-up Ferry]"}}
+{"bounds":[1072.0,407.0,1184.0,570.0],"props":{"ContentDescription":"[Made-up Pergola]"}}
+{"bounds":[1184.0,407.0,1296.0,570.0],"props":{"ContentDescription":"[Made-up Quill]"}}
+{"bounds":[1296.0,407.0,1408.0,570.0],"props":{"ContentDescription":"[Made-up Rafter]"}}
+{"bounds":[1408.0,407.0,1520.0,570.0],"props":{"ContentDescription":"[Made-up Sextant]"}}
+{"bounds":[400.0,570.0,512.0,733.0],"props":{"ContentDescription":"[Made-up Pergola]"}}
+{"bounds":[512.0,570.0,624.0,733.0],"props":{"ContentDescription":"[Made-up Quill]"}}
+{"bounds":[624.0,570.0,736.0,733.0],"props":{"ContentDescription":"[Made-up Rafter]"}}
+{"bounds":[736.0,570.0,848.0,733.0],"props":{"ContentDescription":"[Made-up Sextant]"}}
+{"bounds":[848.0,570.0,960.0,733.0],"props":{"ContentDescription":"[Made-up Trellis]"}}
+{"bounds":[960.0,570.0,1072.0,733.0],"props":{"ContentDescription":"[Made-up Umbrella]"}}
+{"bounds":[1072.0,570.0,1184.0,733.0],"props":{"ContentDescription":"[Made-up Valve]"}}
+{"bounds":[1184.0,570.0,1296.0,733.0],"props":{"ContentDescription":"[Made-up Windmill]"}}
+{"bounds":[1296.0,570.0,1408.0,733.0],"props":{"ContentDescription":"[Made-up Abacus]"}}
+{"bounds":[1408.0,570.0,1520.0,733.0],"props":{"ContentDescription":"[Made-up Bobbin]"}}
+{"bounds":[400.0,757.0,475.0,866.0],"props":{"ContentDescription":"[Made-up Ivory]"}}
+{"bounds":[475.0,757.0,549.0,866.0],"props":{"ContentDescription":"[Made-up Juniper]"}}
+{"bounds":[549.0,757.0,624.0,866.0],"props":{"ContentDescription":"[Made-up Kestrel]"}}
+{"bounds":[624.0,757.0,699.0,866.0],"props":{"ContentDescription":"[Made-up Lintel]"}}
+{"bounds":[699.0,757.0,773.0,866.0],"props":{"ContentDescription":"[Made-up Mallet]"}}
+{"bounds":[773.0,757.0,848.0,866.0],"props":{"ContentDescription":"[Made-up Nettle]"}}
+{"bounds":[848.0,757.0,923.0,866.0],"props":{"ContentDescription":"[Made-up Otter]"}}
+{"bounds":[923.0,757.0,997.0,866.0],"props":{"ContentDescription":"[Made-up Pumice]"}}
+{"bounds":[997.0,757.0,1072.0,866.0],"props":{"ContentDescription":"[Made-up Quarry]"}}
+{"bounds":[1072.0,757.0,1147.0,866.0],"props":{"ContentDescription":"[Made-up Rudder]"}}
+{"bounds":[1147.0,757.0,1221.0,866.0],"props":{"ContentDescription":"[Made-up Ivory]"}}
+{"bounds":[1221.0,757.0,1296.0,866.0],"props":{"ContentDescription":"[Made-up Juniper]"}}
+{"bounds":[1296.0,757.0,1371.0,866.0],"props":{"ContentDescription":"[Made-up Kestrel]"}}
+{"bounds":[1371.0,757.0,1445.0,866.0],"props":{"ContentDescription":"[Made-up Lintel]"}}
+{"bounds":[1445.0,757.0,1520.0,866.0],"props":{"ContentDescription":"[Made-up Mallet]"}}
+{"bounds":[400.0,890.0,475.0,999.0],"props":{"ContentDescription":"[Made-up Saddle]"}}
+{"bounds":[475.0,890.0,549.0,999.0],"props":{"ContentDescription":"[Made-up Tinder]"}}
+{"bounds":[549.0,890.0,624.0,999.0],"props":{"ContentDescription":"[Made-up Upland]"}}
+{"bounds":[624.0,890.0,699.0,999.0],"props":{"ContentDescription":"[Made-up Vellum]"}}
+{"bounds":[699.0,890.0,773.0,999.0],"props":{"ContentDescription":"[Made-up Wicket]"}}
+{"bounds":[773.0,890.0,848.0,999.0],"props":{"ContentDescription":"[Made-up Yoke]"}}
+{"bounds":[848.0,890.0,923.0,999.0],"props":{"ContentDescription":"[Made-up Saddle]"}}
+{"bounds":[923.0,890.0,997.0,999.0],"props":{"ContentDescription":"[Made-up Tinder]"}}
+{"bounds":[997.0,890.0,1072.0,999.0],"props":{"ContentDescription":"[Made-up Upland]"}}
+{"bounds":[1072.0,890.0,1147.0,999.0],"props":{"ContentDescription":"[Made-up Vellum]"}}
+{"bounds":[1147.0,890.0,1221.0,999.0],"props":{"ContentDescription":"[Made-up Wicket]"}}
+{"bounds":[1221.0,890.0,1296.0,999.0],"props":{"ContentDescription":"[Made-up Yoke]"}}
+{"bounds":[1296.0,890.0,1371.0,999.0],"props":{"ContentDescription":"[Made-up Zephyr]"}}
+{"bounds":[1371.0,890.0,1445.0,999.0],"props":{"ContentDescription":"[Made-up Awning]"}}
+{"bounds":[1445.0,890.0,1520.0,999.0],"props":{"ContentDescription":"[Made-up Buttress]"}}
+{"bounds":[1857.0,50.0,1888.0,70.0],"props":{"Text":"[Hide]"}}
+{"bounds":[1552.0,80.0,1674.0,108.0],"props":{"Text":"[Nothing here.]"}}
+{"bounds":[1552.0,116.0,1896.0,156.0],"props":{"Text":"[Point at a card to read it. Click one to keep it here. Hold the button down on one to open it large.]"}}
+{"bounds":[24.0,16.0,97.0,32.0],"props":{"Text":"[Setting up Ai]"}}
+{"bounds":[1846.0,14.0,1900.0,34.0],"props":{"Text":"[Not now]"}}
+{"bounds":[24.0,72.0,79.0,88.0],"props":{"Text":"[The steps]"}}
+{"bounds":[24.0,102.0,41.0,122.0],"props":{"Text":"[01]"}}
+{"bounds":[53.0,102.0,253.0,122.0],"props":{"Text":"[Who you are]"}}
+{"bounds":[265.0,104.0,296.0,120.0],"props":{"Text":"[Done]"}}
+{"bounds":[24.0,132.0,41.0,152.0],"props":{"Text":"[02]"}}
+{"bounds":[53.0,132.0,253.0,152.0],"props":{"Text":"[With whom]"}}
+{"bounds":[265.0,134.0,296.0,150.0],"props":{"Text":"[Done]"}}
+{"bounds":[24.0,162.0,41.0,182.0],"props":{"Text":"[03]"}}
+{"bounds":[53.0,162.0,253.0,182.0],"props":{"Text":"[Key]"}}
+{"bounds":[265.0,164.0,296.0,180.0],"props":{"Text":"[Done]"}}
+{"bounds":[24.0,192.0,41.0,212.0],"props":{"Text":"[04]"}}
+{"bounds":[53.0,192.0,296.0,212.0],"props":{"Text":"[Model]"}}
+{"bounds":[24.0,222.0,41.0,242.0],"props":{"Text":"[05]"}}
+{"bounds":[53.0,222.0,296.0,242.0],"props":{"Text":"[Ready]"}}
+{"bounds":[24.0,278.0,97.0,294.0],"props":{"Text":"[You will need]"}}
+{"bounds":[24.0,300.0,33.0,320.0],"props":{"Text":"[–]"}}
+{"bounds":[41.0,300.0,296.0,360.0],"props":{"Text":"[The provider's API address, up to /v1 (its docs call it the base URL), or one of the providers listed.]"}}
+{"bounds":[24.0,366.0,33.0,386.0],"props":{"Text":"[–]"}}
+{"bounds":[41.0,366.0,296.0,406.0],"props":{"Text":"[A key from it, and credit if it needs some.]"}}
+{"bounds":[24.0,412.0,33.0,432.0],"props":{"Text":"[–]"}}
+{"bounds":[41.0,412.0,243.0,432.0],"props":{"Text":"[A model on it that can call tools.]"}}
+{"bounds":[24.0,438.0,33.0,458.0],"props":{"Text":"[–]"}}
+{"bounds":[41.0,438.0,167.0,458.0],"props":{"Text":"[About two minutes.]"}}
+{"bounds":[868.0,100.0,1324.0,116.0],"props":{"Text":"[Step 4 of 5]"}}
+{"bounds":[1332.0,98.0,1364.0,118.0],"props":{"Text":"[Back]"}}
+{"bounds":[868.0,140.0,1014.0,168.0],"props":{"Text":"[Choose a model]"}}
+{"bounds":[868.0,188.0,1357.0,208.0],"props":{"Text":"[The stronger the model, the better its answers, and the more each one costs.]"}}
+{"bounds":[868.0,242.0,994.0,262.0],"props":{"Text":"[Or type a model's id]"}}
+{"bounds":[868.0,240.0,1372.0,264.0],"props":{"EditableText":""}}
+{"bounds":[868.0,280.0,1237.0,300.0],"props":{"Text":"[Ai needs a model that can call tools to act in the app. Try it:]"}}
+{"bounds":[868.0,318.0,942.0,338.0],"props":{"Text":"[Try tool use]"}}
+{"bounds":[868.0,358.0,900.0,378.0],"props":{"Text":"[Next]"}}
+{"bounds":[868.0,424.0,1006.0,440.0],"props":{"Text":"[If something goes wrong]"}}
+{"bounds":[868.0,448.0,964.0,468.0],"props":{"Text":"[Not sure which]"}}
+{"bounds":[868.0,470.0,1329.0,490.0],"props":{"Text":"[Take the one marked Recommended; you can change it later in Settings.]"}}
+{"bounds":[868.0,498.0,1068.0,518.0],"props":{"Text":"[A model is missing from the list]"}}
+{"bounds":[868.0,520.0,1263.0,540.0],"props":{"Text":"[Your account may not have it yet; type its id in the box instead.]"}}

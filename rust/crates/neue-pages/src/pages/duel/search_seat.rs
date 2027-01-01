@@ -592,10 +592,20 @@ impl Duels {
         self.search_on(app, false) && self.search.busy() && app.settings().duel.ai_seat == seat
     }
 
-    /// Why the person does not end the turn now: the app is at it. An End turn pressed twice ended their own next one.
+    /// Why the person moves neither the phase nor the turn on now: the app is at it, or waits for their answer to its link. An End
+    /// turn pressed twice ended their own next one, and one pressed in place of an answer ended the app's with its chain open.
     pub(super) fn not_theirs_to_end(&self, app: &App) -> Option<String> {
-        let (who, its) = self.the_apps_seat(app)?;
-        (its && self.search.busy()).then(|| format!("{who} is still playing its turn."))
+        let (who, _) = self.the_apps_seat(app).filter(|(_, its)| *its)?;
+        if self.search.busy() {
+            return Some(format!("{who} is still playing its turn."));
+        }
+        // Put back by Undo, the table is the person's to go on from.
+        let newest = self.state()?.chain.last().map(|link| link.seat).filter(|_| !self.search_waits(app))?;
+        Some(if newest == app.settings().duel.ai_seat {
+            format!("{who} waits for your answer first: No response, or Respond.")
+        } else {
+            "The chain is resolved first.".to_string()
+        })
     }
 
     /// `poke(force)`: the table changed. Where something may wait on the seat and the search is not at it already, it is cued.
@@ -631,7 +641,7 @@ impl Duels {
         }
         let prefs = app.settings().duel.clone();
         let looked =
-            (self.turn(), prefs.ai_seat, prefs.ai_plays, prefs.ai_strength.clone(), prefs.ai_knowledge.clone());
+            (self.turn(), prefs.ai_seat, prefs.ai_plays, prefs.ai_strength.clone(), self.ai_knows(app).to_string());
         if !force && self.search.looked.as_ref() == Some(&looked) {
             return;
         }
@@ -642,7 +652,7 @@ impl Duels {
         if !force && self.search.still.as_ref() == Some(&at) {
             return;
         }
-        let all = prefs.ai_knowledge == brief::FULL;
+        let all = self.ai_knows(app) == brief::FULL;
         let version = version_in_use(&self.store);
         let engine = version.name();
         let deck = usize::try_from(seat).ok().and_then(|i| g.header.seats.get(i)?.deck_id.clone());
