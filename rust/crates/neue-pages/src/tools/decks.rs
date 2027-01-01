@@ -309,8 +309,8 @@ fn validate(app: &mut App, kept: bool, id: Option<&str>, format: Option<&str>, a
     let named = format.and_then(|w| Format::ENTRIES.iter().find(|f| kotlin::equals_ignore_case(f.name(), w)));
     let f = named.copied().unwrap_or(state.format);
     let day = as_of.map(kotlin::trim).filter(|day| !day.is_empty());
-    if day.is_none() && format.is_none() && open(app, id) {
-        // The open deck, asked plainly: as the builder checks it, a chosen day or Genesys included.
+    if day.is_none() && format.is_none() {
+        // Asked plainly: as the builder and get_deck check it, a chosen day, Genesys and what is out yet included.
         let words = state.rules().words();
         let on = format!("in {words}");
         return checked(&name, &deck, &validation(state, &deck), &words, (&on, &on)).into();
