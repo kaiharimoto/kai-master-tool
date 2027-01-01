@@ -509,3 +509,15 @@ fn a_position_typed_by_name_is_the_one_it_takes() {
     assert_eq!(typed(&mut t, "m3 atk"), format!("Robin changes {name} to Attack Position"));
     assert_eq!(typed(&mut t, "p m3"), format!("Robin changes {name} to Defense Position"));
 }
+
+#[test]
+fn more_counters_than_a_card_has_are_refused_with_how_many_it_has() {
+    let mut t = Table::desk();
+    t.zone_card();
+    typed(&mut t, "c m3 +3");
+    says(&mut t, "c m3 -5", "It has only 3 counters");
+    typed(&mut t, "c m3 -2");
+    says(&mut t, "c m3 -2", "It has only 1 counter");
+    typed(&mut t, "c m3 -1");
+    says(&mut t, "c m3 -1", "It has no counters to remove");
+}
