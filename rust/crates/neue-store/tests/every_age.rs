@@ -179,6 +179,25 @@ fn lost(home: &Home, shape: &Shape, name: &str) -> Option<String> {
     }
 }
 
+/// What a person chose is the backup's and what is a device's own stays, by name and not by what puts them back.
+#[test]
+fn an_old_backup_brings_what_was_chosen_and_leaves_what_is_this_devices() {
+    let here = home();
+    let set = |home: &Home, text: &str| {
+        prefs::upsert(&home.library, documents::NEUE_UI, text).expect("stored");
+    };
+    set(
+        &here,
+        r#"{"foil":"mine","scale":1.0,"poolColumns":2,"operator":{"port":4001},"ai":{"name":"Here","panelWidth":500}}"#,
+    );
+    let old = r#"{"foil":"old","scale":1.25,"poolColumns":5,"operator":{"port":4002},"ai":{"name":"There","panelWidth":600}}"#;
+    here.takes(&[(shape_of::NEUE_UI.to_string(), old.into())]);
+    let now = prefs::neue_ui(&here.library).expect("read").value;
+    assert_eq!((now.foil.as_str(), now.pool_columns, now.ai.name.as_str()), ("old", 5, "There"));
+    assert!((now.scale - 1.25).abs() < 1e-6);
+    assert_eq!((now.operator.port, now.ai.panel_width as i32), (4001, 500));
+}
+
 /// A deck's groups and siding as older builds wrote them, in a deck of a backup.
 #[test]
 fn a_deck_of_each_age_comes_back_with_its_groups_and_its_siding() {
@@ -213,6 +232,11 @@ fn all_files() -> Vec<(String, Vec<u8>)> {
         all.keys().filter_map(|name| name.strip_suffix("/campaign.json")).map(|of| format!("{of}/log.jsonl"));
     for log in campaigns.collect::<Vec<_>>() {
         all.entry(log).or_default();
+    }
+    // So is a study by the notes of its chapters, after its own file.
+    let studies = all.keys().filter_map(|name| name.strip_suffix("/course.json")).map(|of| format!("{of}/notes/1.md"));
+    for note in studies.collect::<Vec<_>>() {
+        all.insert(note, b"What the first chapter says".to_vec());
     }
     all.into_iter().collect()
 }
@@ -268,6 +292,13 @@ fn a_backup_of_every_age_that_was_cut_short_gives_only_what_is_whole() {
         for (name, data) in rest.backup.entries() {
             assert_eq!(whole.get(name), Some(&data), "{part}: {name}");
         }
+        // A study has as many of its files as the whole one: its notes are files of their own.
+        for of in came.iter().filter_map(|name| name.strip_suffix("/course.json")) {
+            let files = |all: &[&str]| {
+                all.iter().filter(|name| name.strip_prefix(of).is_some_and(|n| n.starts_with('/'))).count()
+            };
+            assert_eq!(files(&came), files(&whole.keys().copied().collect::<Vec<_>>()), "{part}: {of} in part");
+        }
         for of in came.iter().filter_map(|name| name.strip_suffix("/campaign.json")) {
             assert!(came.contains(&format!("{of}/log.jsonl").as_str()), "{part}: {of} would run");
         }
@@ -300,7 +331,20 @@ mod over_the_years {
         let list = fs::read_to_string(list).expect("the list");
         let rows =
             list.lines().filter(|line| !line.starts_with([' ', '#', '-'])).filter_map(|line| line.split_once(" | "));
-        let places = rows.filter_map(|(places, _)| places.split(", ").next());
+        // Each place of a row: a name with no folder of its own lies beside the one before it.
+        let places = rows.flat_map(|(places, _)| {
+            let mut folder = String::new();
+            let beside = |place: &str| {
+                let place = place.split(" (").next().unwrap_or(place).trim_ascii();
+                let own = place.trim_end_matches('/').contains('/');
+                let whole = if own || folder.is_empty() { place.to_string() } else { format!("{folder}{place}") };
+                if own && !place.ends_with('/') {
+                    folder = place.rsplit_once('/').map_or(String::new(), |(of, _)| format!("{of}/"));
+                }
+                whole
+            };
+            places.split(", ").map(beside).collect::<Vec<_>>()
+        });
         let named = places
             .map(|place| place.replace('*', "made-up"))
             .filter(|place| place.contains('/') && !place.contains(' '));
