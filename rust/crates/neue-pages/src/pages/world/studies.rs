@@ -2,7 +2,6 @@
 //! each with its question; on the right the one chosen, a field for each argument it declares, Run, its answer and its last
 //! runs. A study runs away from the frame's thread, its lines go to the Terminal too and its boards open as pages.
 
-use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin;
 use neue_core::world::desk::browser_tabs::Opening;
 use neue_core::world::desk::desk_model::DeskOp;
@@ -14,11 +13,13 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
+use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
 use super::World;
 use super::view::View;
 use crate::parts::{self, Writing};
+use crate::saved_groups;
 use crate::shell::{App, Drawn, Field, Menu, Row};
 use crate::webs::Webs;
 use crate::world::Worlds;
@@ -134,8 +135,8 @@ fn groups(app: &App, deck: &str) -> Vec<String> {
         return app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
     }
     let stored = app.held::<Webs>().and_then(|webs| webs.deck(deck));
-    let read = stored.map(|deck| deck_groups_codec::read(deck.extended.as_ref())).unwrap_or_default();
-    read.groups.ordered().iter().map(|g| g.name.clone()).collect()
+    let of = |deck: &StoredDeck| saved_groups::of(&app.builder.cards, &deck.entry.deck, deck.extended.as_ref());
+    stored.map(of).unwrap_or_default().ordered().iter().map(|g| g.name.clone()).collect()
 }
 
 /// The decks a study may be about: the open one, which is said by nothing, and the library's by their names.
