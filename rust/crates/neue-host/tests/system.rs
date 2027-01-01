@@ -858,3 +858,31 @@ fn an_update_that_goes_by_itself_closes_the_app_and_one_by_hand_says_what_to_do(
     assert_eq!(host.leaving(), Some(Leaves::HandedOver));
     assert_eq!(asked.borrow().said, ["install made-up-9.9.9.msi"; 3]);
 }
+
+/// B1747: the person's Update asks about a deck that could be kept nowhere before its installer is begun, and once: then a script waits.
+#[test]
+fn an_update_asks_about_a_deck_that_is_nowhere_before_anything_is_begun() {
+    let (mut host, asked) = scene();
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    root.write("recovered", b"in the way of a copy").expect("written");
+    host.app.folder = Some(root);
+    asked.borrow_mut().by_itself = true;
+    host.app.builder.name = "Lantern Parade".into();
+    host.app.builder.dirty = true;
+    ask(&mut host, Ask::OpenInstaller("made-up-9.9.9.msi".into()));
+    assert!(says(&mut host, "Close without saving?") && asked.borrow().said.is_empty());
+    assert_eq!(host.leaving(), None);
+    let at = host.lay_out().expect("a page").placed.press_at("unkept:close").expect("its press");
+    let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
+    host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+    host.dispatch(Input::Released(x, y, Button::Primary));
+    assert!(!host.closes_anyway(), "the installer closes it");
+    host.answer_asks();
+    assert_eq!(asked.borrow().said, ["install made-up-9.9.9.msi"]);
+    assert_eq!(
+        (host.leaving(), host.app.dialog_open()),
+        (Some(Leaves::HandedOver), false),
+        "and nobody is asked again"
+    );
+}
