@@ -410,8 +410,13 @@ impl Page for Settings {
             !self.searching() && self.topic(app) == SettingsTopic::Runs && (usage::settle(app) | world::settle(app));
         let runs = !self.searching() && running::settle(app, self.topic(app));
         let answered = sync::settle(app, &mut self.forms) | used | runs;
-        let Some(name) = self.bring.take() else { return answered };
+        let Some(name) = self.bring.as_deref() else { return answered };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
+        // Sent here from another page, it is that one that is laid out still.
+        if drawn.placed.scroll(list).is_none() {
+            return answered;
+        }
+        let Some(name) = self.bring.take() else { return answered };
         bring(app, drawn, list, &name) | answered
     }
 
@@ -461,11 +466,15 @@ impl Page for Settings {
 
     fn open(&mut self, app: &mut App, about: Option<&str>) {
         // Every visit begins at the first topic: nothing of the last is kept (`NeueApp.kt`'s page is made again). Or at the one
-        // somebody was sent to, by its name.
+        // somebody was sent to, by its name, and a row of it under that.
         *self = Settings::default();
-        let sent = about.and_then(|about| SettingsTopic::ENTRIES.into_iter().find(|topic| topic.name() == about));
+        let (place, row) = about.map_or((None, None), |about| {
+            about.split_once('\n').map_or((Some(about), None), |(place, row)| (Some(place), Some(row)))
+        });
+        let sent = place.and_then(|place| SettingsTopic::ENTRIES.into_iter().find(|topic| topic.name() == place));
         if let Some(topic) = sent {
             (self.topic, self.family) = (topic, topic.family());
+            self.bring = row.map(|row| format!("{ROW}{row}"));
         }
         for list in [INDEX, DETAIL, RESULTS] {
             app.scrolls.remove(list);

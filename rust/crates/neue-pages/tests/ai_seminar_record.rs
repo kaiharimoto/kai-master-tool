@@ -14,6 +14,7 @@ use neue_core::ai::seminar::seminar::{
     Seminar,
 };
 use neue_core::ai::seminar::{seminar_codec, seminar_recovery};
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::log::DuelHeader;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::deck::DeckSection;
@@ -496,7 +497,10 @@ fn its_sound_is_written_out_a_window_at_a_time_and_goes_on_from_where_it_was_sto
 fn the_sound_goes_once_it_is_written_out_where_it_is_not_to_be_kept() {
     let (mut r, key) = with_a_sound(3);
     r.mouth.kept().lacks = false;
-    r.w.hands.app.update_settings(|s| s.ai.seminar.keep_audio = false);
+    r.w.hands.app.update_settings(|s| {
+        s.ai.seminar.keep_audio = false;
+        s.ai.voice_model = "small.en".into();
+    });
     // The model writes these over quiet: they are no words of the person's, and a sound nothing was heard in is kept.
     r.mouth.kept().windows = [Ok("Thanks for watching!")].into();
     lists(&mut r, &key);
@@ -508,6 +512,8 @@ fn the_sound_goes_once_it_is_written_out_where_it_is_not_to_be_kept() {
     r.w.click(&format!("ai:seminars:write:{key}"));
     until(&mut r.w, "whole", |w| w.mentions("Seminar written out: 1 lines"));
     assert!(!r.there(&format!("seminar-audio/{key}.wav")));
+    let kept = r.mouth.kept();
+    assert_eq!([kept.asked_for, kept.read_with], [Some(VoiceModel::SmallEn); 2], "the model the person chose");
 }
 
 #[test]

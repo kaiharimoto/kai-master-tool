@@ -13,10 +13,12 @@ use neue_core::ai::swarm::keep::draft::{
     CLAIM, DECK, Draft, DraftKind, ENGINE, HELD, KEPT, READ, REFUSED, SITTING, UNDONE, WAITING,
 };
 use neue_core::ai::swarm::keep::keep_apply;
-use neue_core::ai::swarm::keep::keep_gates::{G7, G10};
+use neue_core::ai::swarm::keep::keep_gates::{G7, G10, G14, Refusal};
 use neue_core::ai::swarm::keep::keep_journal::{DecidedBy, JournalEntry, JournalOutcome, KEEPING};
 use neue_core::ai::swarm::rate::proved::Known;
 
+use super::chapters::NO_RULES;
+use super::judge::{claims, entry_of, refused};
 use super::{Swarms, held};
 use crate::crews::take;
 
@@ -119,11 +121,46 @@ impl Swarms {
         if held(&self.0.gone).contains(&d.deck) {
             return self.deck_went(d);
         }
+        if recovered.is_none()
+            && let Some(said) = self.held_by_a_rule(d, decided)?
+        {
+            return Ok(said);
+        }
         let d = Draft { decided: None, wait_for: String::new(), ..d.clone() };
         match recovered {
             Some(intent) => self.recover_held(&d, decided, intent),
             None => self.keep_held(&d, decided),
         }
+    }
+
+    /// The deck's rules asked once more as a Keep is carried out, an entry's or a chapter's (B1706): the person may have made one while the
+    /// advisor thought, or the Keep waited. What one refuses is held for them, with what was thought of it. What was said then, or none
+    /// where nothing refuses it.
+    pub(super) fn held_by_a_rule(&self, d: &Draft, decided: &JournalEntry) -> Result<Option<String>, String> {
+        let claims = claims(d);
+        let Some(broken) = self.0.home.ruled(&d.deck, &claims) else {
+            return self.waits(d, WAITING, NO_RULES, READ, Some(decided)).map(Some);
+        };
+        let refusal = |(id, why): (String, String)| Refusal { gate: G14, words: format!("{id}: {why}"), op: Some(id) };
+        let each = broken.into_iter().flat_map(|(id, all)| all.into_iter().map(move |why| (id.clone(), why)));
+        let gates: Vec<Refusal> = each.map(refusal).collect();
+        if gates.is_empty() {
+            return Ok(None);
+        }
+        self.kept_with_the_rules(d, &gates);
+        let mut reasons = refused(&gates, entry_of(d, JournalOutcome::Held)).reasons;
+        reasons.extend(decided.reasons.iter().cloned());
+        let line = JournalEntry {
+            outcome: JournalOutcome::Held,
+            // The gate's word, whoever said Keep: that the person held it is never said in their name.
+            by: DecidedBy { gate: G14.to_string(), person: String::new(), ..decided.by.clone() },
+            reasons,
+            reverses: None,
+            agrees: None,
+            ..decided.clone()
+        };
+        self.settle(d, HELD, line)?;
+        Ok(Some("Held for you: a rule of this deck made since refuses it.".to_string()))
     }
 
     /// `deckGone(d)`: nothing is kept of a draft whose deck was deleted.

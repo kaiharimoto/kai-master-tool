@@ -6,7 +6,8 @@
 use crate::ai::chat::Usage;
 use crate::ai::providers::prices::{self, AS_OF};
 use crate::ai::providers::providers::{self, Wire};
-use crate::ai::trace::run_trace::RunTrace;
+use crate::ai::trace::run_trace::{RunTrace, VIDEO};
+use crate::stored::generated::AiConnection;
 
 /// `Spend.HOUR`, in milliseconds.
 pub const HOUR: i64 = 60 * 60_000;
@@ -97,6 +98,34 @@ pub fn plan(traces: &[RunTrace], now: i64, provider: &str) -> Plan {
 pub fn window<'a>(traces: impl IntoIterator<Item = &'a RunTrace>, now: i64, span: i64) -> Window {
     let when = now.wrapping_sub(span).wrapping_add(1)..=now;
     traces.into_iter().filter(|t| when.contains(&t.started)).fold(Window::default(), Window::plus)
+}
+
+/// What was used this week on what no line of `connections` says: a video watched, a model a connection had before, a connection that is gone.
+/// Each by its provider and model, its name and its two windows. A plan's run costs nothing.
+#[must_use]
+pub fn others(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> Vec<(String, Api)> {
+    let said = |t: &RunTrace| {
+        let on =
+            |c: &AiConnection| c.provider == t.provider && (crate::kotlin::is_blank(&c.model) || c.model == t.model);
+        connections.iter().any(on)
+    };
+    let mut out: Vec<(String, Api)> = Vec::new();
+    for t in traces.iter().filter(|t| !is_plan(&t.provider) && !said(t)) {
+        if out.iter().any(|(_, api)| api.provider == t.provider && api.model.as_ref() == Some(&t.model)) {
+            continue;
+        }
+        let spent = api(traces, now, &t.provider, Some(&t.model));
+        let own = |of: &&RunTrace| of.provider == t.provider && of.model == t.model;
+        let name = if traces.iter().filter(own).all(|t| t.mode == VIDEO) {
+            format!("Videos watched by {}", t.model)
+        } else {
+            format!("{} \u{b7} {} (no connection now)", t.provider, t.model)
+        };
+        if spent.week.runs > 0 {
+            out.push((name, spent));
+        }
+    }
+    out
 }
 
 fn plural(n: i32) -> &'static str {

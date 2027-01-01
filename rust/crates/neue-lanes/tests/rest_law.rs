@@ -43,6 +43,10 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
     ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
     ("neue-pages/src/lounge/guest.rs", "a friend's table, and a deck they changed until it is checked"),
+    (
+        "neue-pages/src/offline.rs",
+        "a minute and more after the cards were asked for in vain, while there are none at all and the app can be seen",
+    ),
     ("neue-pages/src/pages/builder.rs", "the desk's"),
     ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
     ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),

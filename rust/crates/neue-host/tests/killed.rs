@@ -4,7 +4,9 @@
 use std::path::PathBuf;
 
 use neue_core::duel::log::DuelHeader;
+use neue_core::model::deck::Deck;
 use neue_core::stored::generated::{PrepEvent, TestGame};
+use neue_core::web::deck_web::entry_of;
 use neue_core::ydk::ydk_codec::YdkDocument;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
@@ -197,6 +199,20 @@ fn who_the_round_is_against_is_there_when_the_app_was_killed_while_it_was_played
     let mut host = ended(host);
     assert!(String::from_utf8_lossy(&root.read(KEPT).expect("kept")).contains(&deck));
     assert_eq!(against(&mut host), "Glass Heron");
+    // One the page has not read yet, where the disk is slow, is kept as the deck it is too (Checks 53125478574, on Windows).
+    let late = "a-deck-that-came-late";
+    let library = host.app.library.as_deref().expect("a library");
+    decks::save(library, late, "Marsh Choir", &Deck::default(), None, "", 1).expect("saved");
+    host.app.with(|webs: &mut Webs, app| {
+        let field = webs.library().by_id(Some(&web)).expect("the web").clone();
+        webs.adopt(app, field.with(entry_of(late, false, None)));
+        assert!(webs.deck(late).is_none(), "the page has it already");
+    });
+    host.app.with(|prep: &mut Prep, _| prep.set_against("Marsh Choir"));
+    let mut host = ended(host);
+    assert!(String::from_utf8_lossy(&root.read(KEPT).expect("kept")).contains(late));
+    host.app.with(|prep: &mut Prep, _| prep.set_against("Glass Heron"));
+    let host = ended(host);
     // By another name meanwhile, it is the same deck.
     let library = host.app.library.as_deref().expect("a library");
     let mut named = decks::by_id(library, &deck).expect("read").expect("the deck");

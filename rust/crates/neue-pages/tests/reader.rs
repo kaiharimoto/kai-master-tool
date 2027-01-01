@@ -1701,9 +1701,9 @@ fn open_guide_shows_the_persons_marks() {
     assert!(html.contains("Zanzibar"));
 }
 
-/// Kotlin's print is told of the Extra and Side Decks of the deck on the builder alone.
+/// Kotlin's print was told of the Extra and Side Decks of the deck on the builder alone (B1781).
 #[test]
-fn a_print_of_a_deck_off_the_builder_leaves_out_its_other_zones() {
+fn a_print_of_a_deck_off_the_builder_has_its_other_zones() {
     let mut reading = Reading::desk();
     reading.click(page::TOOLS);
     let live = reading.kept("PDF").1;
@@ -1713,7 +1713,7 @@ fn a_print_of_a_deck_off_the_builder_leaves_out_its_other_zones() {
     page::open(&mut reading.hands.app, Some(&deck));
     reading.settle();
     reading.click(page::TOOLS);
-    assert_ne!(reading.kept("PDF").1.len(), live.len());
+    assert_eq!(reading.kept("PDF").1.len(), live.len());
 }
 
 #[test]

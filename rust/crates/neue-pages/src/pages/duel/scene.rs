@@ -15,6 +15,7 @@ use neue_core::layout::duel_frames::{self, CardFrame, STRIP_HEAD, Seen, StripGri
 use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, INSPECTOR_MIN, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_core::layout::slot::Slot;
+use neue_core::stored::generated::DuelPrefs;
 
 use super::dice::Out;
 use super::duels::Duels;
@@ -67,7 +68,8 @@ pub(super) struct Scene {
 
 /// One person plays both seats at this table: both hands face-up, and nobody else at the other seat.
 pub(super) fn plays_both(app: &App, duels: &Duels) -> bool {
-    DuelSeats::plays_both(&app.settings().duel, duels.between_two(), duels.ai_engaged(app).is_some())
+    let prefs = DuelPrefs { knowledge: duels.hands(app).to_string(), ..app.settings().duel.clone() };
+    DuelSeats::plays_both(&prefs, duels.between_two(), duels.ai_engaged(app).is_some())
 }
 
 /// The builder's form as the layout takes it.

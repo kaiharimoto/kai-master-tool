@@ -74,7 +74,7 @@ fn plans(app: &App, mine: &StoredDeck) -> Vec<Drilled> {
         let named = if turn == Turn::First { "FIRST" } else { "SECOND" };
         Drilled { key: drill::key(&m.id, named), name: m.name.clone(), turn, plan: m.plan(turn).clone() }
     };
-    let siding = webs::in_use(app, mine);
+    let siding = webs::in_use_at_event(app, mine);
     let all = siding.matchups.iter().flat_map(|m| Turn::ENTRIES.map(|turn| one(m, turn)));
     all.filter(|p| p.plan.sided()).collect()
 }

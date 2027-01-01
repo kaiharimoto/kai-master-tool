@@ -90,6 +90,9 @@ const NO_CHAIN: &str = "There is no chain to resolve";
 const NO_OTHER: &str = "There is no other player at this table";
 const WHOSE_SHORTCUT: &str = "Which card's Shortcut? \u{201c}u h2\u{201d}, \u{201c}u h2 e2\u{201d}";
 
+/// The word that gives a monster up for a Summon.
+const TRIBUTE: &str = "tribute";
+
 /// The verbs a line may give several cards at once.
 const SEVERAL: [DuelVerb; 12] = [
     DuelVerb::Grave,
@@ -952,9 +955,31 @@ impl Reader<'_> {
         });
         let listed = listed.collect::<Vec<_>>().join(" \u{00b7} ");
         let whole = selection::ORDERED.contains(&verb);
-        let head = if whole { selection::order_head(verb == DuelVerb::DeckBottom) } else { verb.label() };
+        let (mut actions, tributes) = (plan.actions, words[0] == TRIBUTE);
+        if tributes {
+            self.tributed(&mut actions);
+        }
+        let head = match verb {
+            _ if tributes => "Tribute",
+            _ if whole => selection::order_head(verb == DuelVerb::DeckBottom),
+            _ => verb.label(),
+        };
         let said = format!("{head}: {listed}");
-        Ok(Some(Parsed::Actions(Moves { actions: plan.actions, said, named: Vec::new(), whole })))
+        Ok(Some(Parsed::Actions(Moves { actions, said, named: Vec::new(), whole })))
+    }
+
+    /// What leaves the Monster Zones by the word "tribute" is a Tribute in the log, where it was a card sent to the GY like any
+    /// other (B1753).
+    fn tributed(&self, actions: &mut [DuelAction]) {
+        for a in actions {
+            if let DuelAction::Move(m) = a
+                && self.is_monster_zone(m.uid)
+                && !matches!(m.to, Place::Zone(_))
+                && m.how.as_deref() == Some("send")
+            {
+                m.how = Some(Word::Known(TRIBUTE));
+            }
+        }
     }
 
     // ---- questions and the chrome ---------------------------------------------------------------------------------
@@ -1209,8 +1234,9 @@ impl Reader<'_> {
         let key = letters::is_letter(first);
         let verb = verb_word(first).filter(|_| !key || words.get(1).is_some_and(|w| is_coordinate(w)));
         let body = if verb.is_some() { &words[1..] } else { words };
-        let position = position_named(first);
-        let mut out = Shape { verb, body: body.to_vec(), defense: first == "def", position, ..Shape::default() };
+        let (position, tribute) = (position_named(first), first == TRIBUTE);
+        let mut out =
+            Shape { verb, body: body.to_vec(), defense: first == "def", position, tribute, ..Shape::default() };
         // "… to <destination>": the last one whose rest is a place, so a name with "to" in it stays whole.
         let mut whole: Option<bool> = None;
         for i in (1..body.len()).rev() {
@@ -1266,6 +1292,7 @@ impl Reader<'_> {
         if out.verb.is_none() && out.dest.is_empty() && out.body.len() >= 2 && tail.is_some() {
             let named = self.names_card(&out.body.join(" "))?;
             if !named {
+                out.tribute = last(&out.body) == TRIBUTE;
                 out.verb = tail;
                 out.position = out.body.pop().and_then(|w| position_named(&w));
             }
@@ -1290,7 +1317,7 @@ impl Reader<'_> {
 
     #[allow(clippy::too_many_lines)] // One line's reading, as Kotlin has it.
     fn card_command(&self, words: &[String]) -> Read<Parsed> {
-        let Shape { mut verb, body, dest, from, from_field, defense, position } = self.shape(words)?;
+        let Shape { mut verb, body, dest, from, from_field, defense, position, tribute } = self.shape(words)?;
         let (s, seat) = (self.s, self.seat);
         // A space no keyboard has (an em space, pasted) is no part of a name.
         let query = kotlin::trim(&body.join(" ")).to_string();
@@ -1473,8 +1500,12 @@ impl Reader<'_> {
                 }
             }
         }
+        if tribute {
+            self.tributed(&mut actions);
+        }
         let shown = if verb == DuelVerb::Default { verbs::default_verb(s, seat, uid, self.catalog) } else { verb };
-        let said = format!("{}: {name}", shown.label());
+        let given = actions.iter().any(|a| matches!(a, DuelAction::Move(m) if m.how.as_deref() == Some(TRIBUTE)));
+        let said = format!("{}: {name}", if tribute && given { "Tribute" } else { shown.label() });
         Ok(Parsed::Actions(Moves { actions, said, named, whole: false }))
     }
 }
@@ -1490,6 +1521,8 @@ struct Shape {
     defense: bool,
     /// The Battle Position asked for by name: "p m3 atk", "def m3".
     position: Option<CardPosition>,
+    /// Said by the word "tribute".
+    tribute: bool,
 }
 
 /// "atk" or "def" as a Battle Position.

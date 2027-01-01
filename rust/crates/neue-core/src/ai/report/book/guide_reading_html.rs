@@ -62,6 +62,8 @@ pub struct Reading<'a> {
     pub image: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// The deck as the builder shows it.
     pub fit: Option<&'a GuideDeckFit>,
+    /// The day it was last changed, in words; nothing for none.
+    pub updated: &'a str,
 }
 
 impl<'a> Reading<'a> {
@@ -78,6 +80,7 @@ impl<'a> Reading<'a> {
             links: None,
             image: &|_| None,
             fit: None,
+            updated: "",
         }
     }
 }
@@ -221,17 +224,26 @@ impl Reader<'_> {
             }
             out.push_str("</article>");
         }
-        if self.refs.has_glossary() || !book.sources.is_empty() || !kotlin::is_blank(&book.methodology) {
+        let (sources, dated) = (!book.sources.is_empty(), !kotlin::is_blank(self.with.updated));
+        if self.refs.has_glossary() || sources || dated || !kotlin::is_blank(&book.methodology) {
             out.push_str(r#"<footer class="cg-back">"#);
             if self.refs.has_glossary() {
                 out.push_str(&self.glossary());
             }
-            if !book.sources.is_empty() {
+            if sources {
                 out.push_str(r#"<section class="cg-section"><h3>Sources</h3><div class="cg-block"><ul>"#);
                 for source in &book.sources {
                     let _ = write!(out, "<li>{}</li>", self.inline(source, false));
                 }
                 out.push_str("</ul></div></section>");
+            }
+            // Under the sources, as on the ordinary page and in print (B1783).
+            if dated {
+                let day = esc(self.with.updated);
+                let _ = write!(
+                    out,
+                    r#"<section class="cg-section"><div class="cg-block"><p>Updated {day}</p></div></section>"#
+                );
             }
             let _ = write!(out, "{}</footer>", guide_methodology_html::section(book, ""));
         }

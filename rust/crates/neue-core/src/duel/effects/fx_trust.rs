@@ -178,6 +178,12 @@ impl std::fmt::Debug for FxTrust {
     }
 }
 
+/// Whether anything in `script` is the other player's to choose, however deep it stands. Before B57 its user chose that too, so
+/// what was worked out with it then is stale though the script is the same.
+fn they_choose(script: &CardScript) -> bool {
+    FxCodec::encode(script).contains(r#""who":"THEM""#)
+}
+
 impl FxTrust {
     /// `FxTrust(entries, played, canonical)`: `entries` by the card each is kept under, each card once.
     #[must_use]
@@ -249,13 +255,18 @@ impl FxTrust {
         ScriptBook::trusted(&scripts, self.canonical.clone())
     }
 
-    /// `library(cards)`: the trusted scripts' print over `cards`.
+    /// `library(cards)`: the trusted scripts' print over `cards`, and how the engine plays them.
     #[must_use]
     pub fn library(&self, cards: &[i32]) -> String {
         let mut codes: Vec<i32> = cards.iter().map(|c| (self.canonical)(*c)).collect();
         codes.sort_unstable();
         codes.dedup();
-        let parts: Vec<String> = codes.iter().filter_map(|c| self.hash(*c).map(|h| format!("{c}:{h}"))).collect();
+        let part = |c: &i32| {
+            let script = self.trusted_entry(*c).and_then(FxEntry::script)?;
+            let asked = if they_choose(script) { ":asked" } else { "" };
+            Some(format!("{c}:{}{asked}", FxCodec::hash(script)))
+        };
+        let parts: Vec<String> = codes.iter().filter_map(part).collect();
         let hex = sha256::hex_text(&format!("engine {}|{}", FxVocab::ENGINE, parts.join(",")));
         hex.chars().take(12).collect()
     }

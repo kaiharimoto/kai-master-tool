@@ -61,6 +61,14 @@ pub struct ReplayInfo {
     pub duel: String,
 }
 
+/// The replay a duel was kept as when it was left, as it was written then: where the same duel is left again, it is that one.
+pub(super) struct Left {
+    duel: String,
+    id: String,
+    print: String,
+    name: String,
+}
+
 /// `Replay`: a replay open on the table, where it stands, and whether it is playing.
 pub struct Replay {
     /// Its id in the library.
@@ -363,8 +371,18 @@ impl Duels {
         if self.library.replays.iter().any(|r| r.print == print) {
             return false;
         }
-        let kept = self.write_replay(&self.free_id(now), &record);
+        // A test hand gone back to and left again is the replay it was, unless the person has done something with that.
+        let duel = &record.header.id;
+        let was = self.left.iter().find(|left| from == 0 && left.duel == *duel).filter(|left| {
+            self.library.replays.iter().any(|r| (&r.id, &r.print, &r.name) == (&left.id, &left.print, &left.name))
+        });
+        let id = was.map_or_else(|| self.free_id(now), |left| left.id.clone());
+        let kept = self.write_replay(&id, &record);
         self.load_replays();
+        if kept && from == 0 {
+            self.left.retain(|left| left.duel != *duel);
+            self.left.push(Left { duel: duel.clone(), id, print, name: record.name.clone() });
+        }
         kept
     }
 

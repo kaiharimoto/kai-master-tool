@@ -111,6 +111,7 @@ def once(app, folder):
     time.sleep(0.5)
     letters = [one.costs(lambda letter=letter: key(letter)) for letter in "lantern"]
     did["search: seven letters"] = {what: sum(letter[what] for letter in letters) for what in letters[0]}
+    did["search: the worst of them"] = {what: max(letter[what] for letter in letters) for what in letters[0]}
     for name in ["back"] * 7 + ["escape"] * 2:
         key(name)
 

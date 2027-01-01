@@ -361,6 +361,8 @@ pub struct BuilderState {
     pub cards: Arc<CardIndex>,
     /// Whether the pool is being fetched (`isSyncing`), as the page was last made ready to be laid out.
     pub(crate) fetching: bool,
+    /// Why there are no cards, once they were asked for in vain.
+    pub(crate) no_cards: Option<String>,
     /// How many pools were read after the first.
     pub loads: u64,
     /// The deck.
@@ -617,6 +619,7 @@ impl BuilderState {
             judged: None,
             effect: None,
             fetching: false,
+            no_cards: None,
             covered: Cell::new(0),
             chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
@@ -932,7 +935,7 @@ impl BuilderState {
     /// The same of any `deck`.
     pub fn unjudged_of(&self, deck: &Deck) -> Option<&'static str> {
         let waits = self.cards.size() == 0 && deck.total_cards() > 0;
-        waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
+        waits.then_some(if self.fetching { "Fetching the cards" } else { "No cards yet" })
     }
 
     /// How many issues stop the deck, and how many are notes.
@@ -1837,13 +1840,7 @@ fn pool(
         height - header_height,
     );
     let cards = if state.cards.size() == 0 {
-        let pad = px(16.0);
-        let said = if state.fetching {
-            kit.working("Fetching the card pool", None)
-        } else {
-            kit.words("No card pool yet", false, false)
-        };
-        Node::column(0, Bias::START, vec![said]).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
+        no_cards(kit, state)
     } else if results.is_empty() {
         nothing_found(kit, state, width - gutter)
     } else {
@@ -1917,6 +1914,23 @@ pub(crate) const HEAD_SCROLL: &str = "scroll:pool-head";
 pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
+
+/// Where the cards would be while there are none: why, once they were asked for in vain, and what is done about it (B1748).
+fn no_cards(kit: &Kit, state: &BuilderState) -> Node {
+    let pad = kit.px(16.0);
+    let why = state.no_cards.as_deref().map(|why| kit.words(why, false, false));
+    let does = if state.fetching {
+        kit.working("Fetching the cards", None)
+    } else if why.is_some() {
+        let again = kit.action("Try again", ActionStyle::default()).pressing(Press::new(FETCH_AGAIN));
+        again.outside(vec![kit.flush_start()])
+    } else {
+        kit.words("No cards yet", false, false)
+    };
+    Node::column(kit.px(8.0), Bias::START, why.into_iter().chain([does]).collect())
+        .with(Modifier::Padding(pad, pad, pad, pad))
+        .with(Modifier::FillMaxSize)
+}
 
 /// What the pool says where it has no card to show: a list with nothing on it yet, or a search that found nothing.
 fn nothing_found(kit: &Kit, state: &BuilderState, width: i32) -> Node {
@@ -2444,6 +2458,8 @@ fn standing(fraction: f32, room: i32, tall: i32) -> i32 {
     }
 }
 
+/// The cards asked for again, where there are none.
+pub const FETCH_AGAIN: &str = "pool:fetch-again";
 /// The deck's own words to press: its groups out or in, the foil, the Extra and the Side Deck, and how the groups stand.
 pub const GROUPS: &str = "deck:groups";
 /// The foil on every face.

@@ -32,6 +32,8 @@ fn draw(out: &Path) -> Result<(), String> {
     let read = |name: &str| fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"));
     let (pool, deck) = (read("pool.json")?, read("deck.ydkx")?);
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    // As it rests: the gaps between the groups glide open, and the first picture of it is of none.
+    neue_pages::motion::stand_still(true);
     for shot in Shot::ALL {
         let mut app = scene::builder(&pool, &deck, "deck.ydkx", "2026-12-15", |passcode| {
             fs::read(dir.join(format!("art/{passcode}.png"))).ok()

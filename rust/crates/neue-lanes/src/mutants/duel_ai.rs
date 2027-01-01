@@ -1016,8 +1016,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-table",
         file: WIRE,
-        from: "Some(\"normal\" | \"special\" | \"tribute\")",
-        to: "Some(\"normal\" | \"special\")",
+        from: "== Some(\"tribute\") && matches!(m.to, Place::Zone(_))",
+        to: "== Some(\"tribute\") && false",
         what: "no window on a Tribute Summon",
     },
     Mutant {

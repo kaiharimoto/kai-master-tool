@@ -68,10 +68,39 @@ Each with its reader's yes, in this order; its kept answers are not written yet,
 | r67b-apps again | `cfa57b0990` |
 | r68a | `dbb3340455` `e1777330d0` `b464fe67a3` `b4829a0d6c` (B1690 to B1693) |
 | The lead | the tests' folders on Windows' other disk |
+| Reviewer A | `06c8e57015` (B1765, joined by hand with r68a's B1692 in `crews/asked.rs`), `204b0039ae` |
 
 Settled by hand: `neue-ai/src/talk.rs` (`is_busy` is this tree's `at_work`), one line of `whole_tests.rs` (`is_none`). `729c4b254a` is left out: the tree's
 `tools/mistakes/pages.py` has the same by the name `--tests`. `day.py`: a page of the index is brought into sight, then pressed once it stands still. `carry_on.rs`:
 hunt/ai and r68a mended one thing (B1687, B1693); its line is the first, its tests are both.
+
+## The round after, laid on `7d3ab1a037`
+
+Its kept answers are not written yet. hunt/duel sends the list of its lanes that move.
+
+| Of | Commits |
+| --- | --- |
+| hunt/duel | `75ed67f2ea` `4ff6c89f2d` `ba1528a10a` `bb04335ffa` `99251282c1` `efded0f225` `363d702e6d` `ae1372af9a` `2bcb16db4f` `e87be4c9c8` `c47574bb0f` `0e34feae0a` |
+| hunt/ai | `6c0403a491` `72573935c3` `c40b5e6e0c` `1a2f399c2c` |
+| r64b | `5603c44f40` `3ffa663c8b` (B1706) |
+| r76b | `b2bc781c54` `ed4d3ad585` `db2bfd4da2` `0fb08fdb2d` |
+| r713, r712 | `d2b6e8509a` `d791fbe19d`; `3ec690c83b` `05ee011b96` (B1722) |
+| usability, hunt/platform, hunt/pages | `e1643bd0c7` `f439afef42`; `48d0dec4af`; `a27759dccd` `3f1d51b594` |
+| release-prep/security | `810035ef95` `a91e239dbf` `5eec7c989b` `0c77708ac0` `09a487c77e`, its two patches, `925d4dfba0` `4e05c29588` |
+| r72a-decks | its patch for cards that come by themselves (B1748, B1749) |
+| The lead | `8490b943d4` `5608eebbbd` |
+| B1695, as one and never in parts | `16a4199217` `f936982d08` `58546b79a0` and release-prep/security's `noes-with-b1695.patch`; `3877286c83` before them |
+| hunt/ai again | `c7305895a5` `cb13de6340` `bd7c01d6cb` `7ee5bf5e39` `aa6da1e6c5` `64cd50da7a` `90ec894f33` `1962b41775` `a3c3deb0aa` `c486d96633` |
+| r78a, and its walks with hunt/platform's | `815d5f3327` `dfd606fb4b`; `ec8e6ba8bb` `3cf42987a4` `39e417f281` `343ccd3220` |
+| r64b again, r712 again | `537311b9ac` `87bc9da82d`; `24ab388932` |
+| r72a-decks again | its patch for a guide that prints its whole deck (B1781, B1783) |
+| Reviewer A | `37d4ca10c6` `5c3ad71452` |
+
+Settled by hand: `prep.rs` (who is next, in a call that says where it cannot write); `usage.rs` (other connections' use, and the free plan's line); the lines of
+the wrong ports that count cached tokens.
+
+Out, though read, for what they stand on waits: `a0dad2cb53` `00c585ae9c` `a7974c83fb` `7dd6740660` `b3ceb66dc3` (upon B1663); `8cb840bf27` `86179045dc` (B1723, to be one question
+with B1747's); B1721; B1708 with *Test hand*; B1683; `006a4d250d`.
 
 ## Still to do
 

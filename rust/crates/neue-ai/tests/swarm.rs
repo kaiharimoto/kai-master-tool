@@ -1123,12 +1123,16 @@ fn a_draft_is_judged_once_the_cards_are_read() {
 
 /// The person's rule that the words "lantern loop" are never written.
 fn never_the_loop(bed: &Bed) {
+    *held(&bed.desk.rules) = Some(the_loop(&bed.desk));
+}
+
+fn the_loop(desk: &Desk) -> Rules {
     let says = Says { form: rule::WORDS.into(), words: "lantern loop".into(), ..Says::default() };
     let claim = claim::of_words(vec!["The lantern loop.".into()], Vec::new());
     let wrong = Mistake { claim, when: 1, ..Mistake::default() };
     let (mut rules, none) = (Rules::default(), standing::Held::default());
-    standing::make(&mut rules, says, rule::PERSON, wrong, &none, &bed.desk.cards()).expect("a rule");
-    *held(&bed.desk.rules) = Some(rules);
+    standing::make(&mut rules, says, rule::PERSON, wrong, &none, &desk.cards()).expect("a rule");
+    rules
 }
 
 /// A rule the person made of a mistake (IMPROVEMENTS 132): the one entry that makes it again is refused before any advisor sees it and is
@@ -3514,6 +3518,67 @@ fn a_chapter_is_asked_of_the_decks_rules_as_it_is_kept() {
     bed.put(&over);
     let said = bed.judge(&over);
     assert!(!said.contains("G14"), "{said}");
+}
+
+/// A rule the person makes while the advisor thinks (B1706): what it refuses is held for them with the rule and with what the advisor said,
+/// an entry and a chapter alike, and the person's own Keep lands all the same.
+#[test]
+fn a_rule_made_while_the_advisor_thinks_holds_what_it_refuses() {
+    let (bed, c) = teaches("deck-thinks", |_| "Nothing.".into());
+    bed.brains.book(&c.deck, bed.brains.read(&c.deck).entries);
+    let desk = bed.desk.clone();
+    bed.room.mind(move |_, request, _| {
+        *held(&desk.rules) = Some(the_loop(&desk));
+        verdict(request, "keep", 4)
+    });
+    let chapter = a_chapter(&c, None, "Open with Made Starter into the lantern loop.");
+    let entry = Play { title: "Hold the lantern loop".into(), ..principle("principle-2") };
+    let entry = Draft { id: "d-entry".into(), ..adding(&c, &entry) };
+    for (d, at) in [(chapter, "the-lines"), (entry, "principle-2")] {
+        *held(&bed.desk.rules) = Some(Rules::default());
+        held(&bed.desk.broken).clear();
+        bed.put(&d);
+        assert_eq!(bed.judge(&d), "Held for you: a rule of this deck made since refuses it.");
+        assert_eq!(bed.state(&d), HELD);
+        let line = bed.swarms.journal(&c.id).into_iter().rfind(|e| e.draft == d.id).expect("a line");
+        assert_eq!((line.outcome, line.by.gate.as_str(), line.by.keepers.len()), (JournalOutcome::Held, "G14 Rule", 1));
+        assert!(line.reasons[0].contains(at) && line.reasons[0].contains("a rule of this deck refuses it"), "{line:?}");
+        assert!(line.reasons.len() > 1, "what the advisor said stands after it: {line:?}");
+        assert!(held(&bed.desk.broken).iter().any(|one| one.contains(at)));
+        assert!(bed.guide(&c.deck).is_empty() && bed.brains.read(&c.deck).entries.len() == 1);
+        assert!(bed.reverse(&c.id, line.n, JournalOutcome::Kept).starts_with("Kept"), "{at}");
+        bed.brains.book(&c.deck, bed.brains.read(&c.deck).entries.into_iter().take(1).collect());
+        bed.files().write(&guide_book::path(&c.deck), None).expect("cleared");
+    }
+}
+
+/// The same while the person's own Keep waits to be carried out: it is the rule that holds it, and the journal never says that they did.
+#[test]
+fn a_persons_keep_that_waited_is_held_by_the_rule_and_not_by_them() {
+    let (bed, c) = teaches("deck-waits", |_| "Nothing.".into());
+    bed.room.mind(|_, _, _| panic!("no advisor is asked"));
+    let entry = Play { title: "Hold the lantern loop".into(), ..principle("principle-2") };
+    let entry = Draft { id: "d-entry".into(), ..adding(&c, &entry) };
+    for d in [a_chapter(&c, None, "Open with Made Starter into the lantern loop."), entry] {
+        for device in [DESK, OPERATOR] {
+            let id = format!("{}-{device}", d.id);
+            let said = JournalEntry {
+                draft: id.clone(),
+                by: DecidedBy { person: device.into(), ..DecidedBy::default() },
+                reasons: vec!["my own word".into()],
+                reverses: Some(1),
+                ..self::entry(&c, 0, JournalOutcome::Kept)
+            };
+            let d = Draft { id, state: WAITING.into(), decided: Some(said), ..d.clone() };
+            never_the_loop(&bed);
+            bed.put(&d);
+            assert_eq!(bed.judge(&d), "Held for you: a rule of this deck made since refuses it.");
+            let line = bed.swarms.journal(&c.id).into_iter().rfind(|e| e.draft == d.id).expect("a line");
+            assert_eq!((line.outcome, line.by.person.as_str()), (JournalOutcome::Held, ""), "{line:?}");
+            assert_eq!((line.by.words().as_str(), line.reverses), ("G14 Rule", None), "{line:?}");
+            assert!(line.reasons.iter().any(|why| why == "my own word"), "what they said stands in it: {line:?}");
+        }
+    }
 }
 
 /// Whose a chapter is cannot be said where the study's own list or the person's notes do not read: nobody is asked, and it waits or is

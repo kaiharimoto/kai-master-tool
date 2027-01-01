@@ -22,6 +22,7 @@ use super::say::SAY_CAP;
 use super::{Operated, shell_refusal, trimmed};
 use crate::center::Center;
 use crate::desk::{CrewRuns, CrewWrites};
+use crate::words::{NOTE, quote};
 
 /// `RUNS`: the calls that begin a run of Ai's.
 const RUNS: [&str; 3] = ["start", "open", "resume"];
@@ -112,7 +113,8 @@ impl Center {
                 let id = needs(input, "row", "answer needs a row.")?;
                 let yes = tool_spec::bool(input, "yes").ok_or("answer needs yes (true or false).")?;
                 let asked = runs(self)?.answer(id, yes).ok_or_else(|| format!("No question {id} in the tray."))?;
-                Ok(format!("Answered {} to {}: {}", if yes { "yes" } else { "no" }, asked.who, asked.title))
+                let (who, title) = (quote(&asked.who, NOTE), quote(&asked.title, NOTE));
+                Ok(format!("Answered {} to {who}: {title}", if yes { "yes" } else { "no" }))
             }
             "keep" | "undo" | "hold" => self.decide(op, input),
             _ => Err(format!("No op {op}.")),
@@ -260,6 +262,7 @@ impl Center {
         let Some(write) = writes.of(conversation).into_iter().find(|w| w.n == n) else {
             return Err(format!("This crew has no write {n}, or its record does not read just now."));
         };
+        writes.may_keep(conversation, &write).map_err(|why| operator_codes::say(operator_codes::LAW, &why))?;
         let unknown = writes.unknown(conversation);
         if !write.tainted() && unknown.is_empty() {
             return Ok(plain);

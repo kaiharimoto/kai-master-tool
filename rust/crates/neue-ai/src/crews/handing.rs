@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use neue_core::ai::crew::crew_fold::TaskView;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::questions::reading;
 use neue_core::ai::web::untrusted;
 use neue_core::ai::{compaction, operator_words};
 use neue_core::kotlin;
@@ -36,11 +37,14 @@ pub struct Handing {
     left: VecDeque<CrewEntry>,
 }
 
+/// The most of why one ended: its provider's words or its program's, as a rule.
+pub(super) const WHY: usize = 400;
+
 /// One agent's end as its starter reads it: its words in an envelope, a report and never a checked fact.
 fn report(t: &TaskView, words: &str) -> String {
     let mut out = format!("{} ({}): {}", t.id, t.role, t.state.word());
     if !kotlin::is_blank(&t.why) {
-        out += &format!(" \u{2014} {}", t.why);
+        out += &format!(" \u{2014} {}", reading::quote(&t.why, WHY));
     }
     if !kotlin::is_blank(words) {
         out += &format!("\n{}", untrusted::wrap(&format!("agent:{}", t.id), words));

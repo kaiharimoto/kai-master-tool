@@ -14,7 +14,7 @@ use neue_pages::chessy::takeover::Takeovers;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
-use neue_pages::shell::PageId;
+use neue_pages::shell::{PageId, Work};
 use neue_pages::{backups, diagnostics, start};
 use std::sync::{Arc, Mutex};
 
@@ -1072,6 +1072,18 @@ fn what_is_found_stands_no_lower_than_a_finger_needs() {
         let words = words.expect("its words").exact;
         assert!(r[3] - r[1] >= least && words[1] >= r[1] && words[3] <= r[3], "{form:?} {r:?} {words:?}");
     }
+}
+
+/// What the bar says is at work leads to where it stands, and not to Settings' first topic (B1722).
+#[test]
+fn what_is_at_work_leads_to_its_own_place() {
+    let mut window = desk();
+    window.go(PageId::Decks);
+    window.hands.app.work = Some(Work { label: "Card pool".into(), figure: "3%".into(), detail: "Updating".into() });
+    window.hands.lay_out();
+    window.click("shell:work");
+    assert_eq!(window.hands.shell.page(), PageId::Settings);
+    assert!(window.has("settings:pool:check"), "{:?}", window.said());
 }
 
 #[test]

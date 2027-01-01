@@ -31,7 +31,7 @@ use crate::remote::kept;
 
 const NO_BOOK: &str = "the deck's guide book could not be read: the draft waits";
 const NO_BRAIN: &str = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
-const NO_RULES: &str = "the deck's rules could not be read, so the gates cannot run: the draft waits";
+pub(super) const NO_RULES: &str = "the deck's rules could not be read, so the gates cannot run: the draft waits";
 const NO_MARKS: &str = "your suggestions or notes in this guide could not be read: the draft waits";
 const NO_LIST: &str = "which chapters the study wrote could not be read: the draft waits";
 
@@ -216,7 +216,11 @@ impl Swarms {
             return Ok(self.chapter_kept(d, decided)?);
         }
         let (gates, theirs) = match self.chapter_gates(d, stored) {
-            Ok(read) => read,
+            // Of one decided on, the rules are asked as it lands.
+            Ok((mut gates, theirs)) => {
+                gates.retain(|r| d.decided.is_none() || r.gate != G14);
+                (gates, theirs)
+            }
             Err(why) => return Ok(self.waits(d, WAITING, why, READ, d.decided.as_ref())?),
         };
         let base = entry_of(d, JournalOutcome::Refused);
@@ -284,6 +288,9 @@ impl Swarms {
                 }
                 Ok(None) => {}
             }
+        }
+        if let Some(said) = self.held_by_a_rule(d, decided)? {
+            return Ok(said);
         }
         let Some(op) = d.ops.first() else { return Ok("Nothing to keep.".to_string()) };
         let Some(after) = chapter::chapter(Some(&op.after)) else {

@@ -5,7 +5,7 @@
 //!
 //! Parity lanes: `duel-wire`, `duel-table`.
 
-use crate::duel::action::DuelAction;
+use crate::duel::action::{DuelAction, Place};
 use crate::duel::log::LenientAction;
 use crate::duel::lounge::lounge_match::MatchScore;
 use crate::duel::view::DuelView;
@@ -330,7 +330,11 @@ pub fn opens(actions: &[DuelAction], setting: &str) -> bool {
     }
     let activation = table.iter().any(|a| matches!(a, DuelAction::ChainAdd(_)));
     let summon = table.iter().any(|a| match a {
-        DuelAction::Move(m) => matches!(m.how.as_deref(), Some("normal" | "special" | "tribute")),
+        // A Tribute given is no Summon yet, one made with it is.
+        DuelAction::Move(m) => {
+            matches!(m.how.as_deref(), Some("normal" | "special"))
+                || m.how.as_deref() == Some("tribute") && matches!(m.to, Place::Zone(_))
+        }
         DuelAction::Token(_) => true,
         _ => false,
     });

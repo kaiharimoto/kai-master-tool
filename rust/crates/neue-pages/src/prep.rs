@@ -15,6 +15,7 @@ use neue_core::duel::coach::misplay_drills::{self, Item};
 use neue_core::duel::coach::review;
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::record::duel_results;
+use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
@@ -180,6 +181,11 @@ impl<K, V> Default for Memo<K, V> {
     }
 }
 
+/// Whether `typed` is the deck called `name`: a phone's keyboard puts a space after a word it finishes, and no capital letter is asked for.
+pub(crate) fn called(name: &str, typed: &str) -> bool {
+    kotlin::equals_ignore_case(kotlin::trim(name), kotlin::trim(typed))
+}
+
 /// How far a small file is from what the window has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Owed {
@@ -208,6 +214,8 @@ pub struct Prep {
     told: bool,
     /// Who the next round is against, and the event it is of: kept while a siding plan is looked up.
     against: (String, String),
+    /// Who that is while the same words are lent to a round being mended; none while they are not.
+    waits: Option<String>,
     /// Whether [`next_round::PATH`] is still to say so.
     round: Owed,
     /// The page's tab, kept while another page is looked at.
@@ -242,6 +250,7 @@ impl Held for Prep {
             typed: false,
             told: false,
             against: (String::new(), String::new()),
+            waits: None,
             round: Owed::No,
             tab: Tab::Plan,
             drill_mistakes: false,
@@ -404,7 +413,39 @@ impl Prep {
     /// The next round is against `who`.
     pub fn set_against(&mut self, who: &str) {
         self.against = (self.active().map(|event| event.id.clone()).unwrap_or_default(), who.to_string());
-        self.round = Owed::New;
+        if self.waits.is_none() {
+            self.round = Owed::New;
+        }
+    }
+
+    /// The next round is against `who`, whatever is being mended meanwhile.
+    pub fn next_against(&mut self, who: &str) {
+        if let Some(waits) = &mut self.waits {
+            *waits = who.to_string();
+            self.round = Owed::New;
+        } else {
+            self.set_against(who);
+        }
+    }
+
+    /// The words are `who`'s of a round being mended, until [`Prep::mended`]. What is kept for a phone that ends the app is who is next.
+    pub fn mends(&mut self, who: &str) {
+        let waits = self.waits.take().unwrap_or_else(|| self.against().to_string());
+        self.waits = Some(waits);
+        self.set_against(who);
+    }
+
+    /// No round is being mended any more: the words are the next one's again.
+    pub fn mended(&mut self) {
+        if let Some(waits) = self.waits.take() {
+            self.set_against(&waits);
+        }
+    }
+
+    /// Who is next, and the event it is of.
+    fn who_is_next(&self) -> (String, String) {
+        let (event, against) = &self.against;
+        (event.clone(), self.waits.as_ref().unwrap_or(against).clone())
     }
 
     /// Who the next round was against when the app was last there, where it is still to be played.
@@ -428,7 +469,7 @@ impl Prep {
     /// The same written down, or taken away once there is nobody. A file that is there and does not read is a later build's, and is left.
     fn next_round_kept(&mut self, app: &mut App) {
         let Some(root) = app.folder.clone().filter(|_| self.round != Owed::No) else { return };
-        let nobody = neue_core::kotlin::is_blank(&self.against.1);
+        let nobody = neue_core::kotlin::is_blank(&self.who_is_next().1);
         let text = root.read(next_round::PATH).ok().and_then(|bytes| String::from_utf8(bytes).ok());
         let kept = if !root.is_none(next_round::PATH) && text.and_then(|text| next_round::read(&text)).is_none() {
             if !nobody {
@@ -445,10 +486,15 @@ impl Prep {
     }
 
     fn next_round_write(&self, app: &mut App, root: &DataRoot) -> bool {
-        let (event, against) = self.against.clone();
+        let (event, against) = self.who_is_next();
         let web = self.doc.event(Some(&event)).and_then(|event| event.web_id.as_deref());
         let deck = app.held::<Webs>().and_then(|webs| {
-            let named = |id: &String| webs.deck(id).is_some_and(|deck| deck.entry.name == against);
+            // One the page has not read yet, where the disk is slow, is asked of the library.
+            let kept = |id: &String| decks::by_id(app.library.as_deref()?, id).ok().flatten();
+            let named = |id: &String| {
+                let name = webs.deck(id).map(|deck| deck.entry.name.clone()).or_else(|| Some(kept(id)?.entry.name));
+                name.is_some_and(|name| called(&name, &against))
+            };
             webs.library().by_id(web)?.entries.iter().map(|entry| &entry.deck_id).find(|id| named(id)).cloned()
         });
         let text = match next_round::write(&NextRound { event, against, deck }) {

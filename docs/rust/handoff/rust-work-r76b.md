@@ -8,6 +8,9 @@ that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Br
 ([the form](painted-in-part.md), its table of windows): a Mac paints in part too, over a frame of its own, and a window nobody could see is handed a whole frame when it is back. There is no window
 of Wayland's to do it for. Tried in a real X11 window made to hand out empty buffers as a Mac does. Not tried on Windows or a Mac.
 
+**1 January, on the second tree** (`8f8cc70668`): it beside 1.90.3 ([the table](two-builds.md)). B1699 mended (`c0003f6b8a`, and reviewer C's two points in `b2bc781c54`); B1725 mended (`ed4d3ad585`), and the form for
+[a study's groups](groups-in-a-study.md) for kai to see. The night of `7a5a5203c5` is run 53125505525.
+
 **31 December, evening** (the second tree's row in `docs/harness/NEXT.md`, laid on the joined tree `3903b9609f`):
 
 - **Done**: the week's build and the joined tree beside each other ([the table](two-builds.md), `tools/perf/two_builds.py`). As quick or quicker, but for a millisecond in

@@ -571,8 +571,10 @@ impl Panel<'_> {
             let on = ai.session().map(|s| s.id.as_str());
             super::crews::busy(self.app).iter().any(|busy| Some(busy.as_str()) == on)
         };
-        if !ai.running() && ai.check_waits() && agents() {
-            return Some("Waiting for its agents".into());
+        if !ai.running() && ai.check_waits() {
+            // Between their end and the look nobody works, and it is not done all the same.
+            let words = if agents() { "Waiting for its agents" } else { "Its answer is still to be checked" };
+            return Some(words.into());
         }
         if ai.is_checked_now() && !ai.running() && !ai.check_waits() {
             return Some("Checking its answer against the card text".into());
