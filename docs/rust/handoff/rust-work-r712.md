@@ -783,3 +783,170 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **IMPROVEMENTS 120 and 121** (kai's yes to 15) are both in the joined tree: Settings, *Lounge hosting*, Guests, with *Let go*; and in the room, *When the other player
   moves*, for whoever has a seat, also while a duel is on. The page has no Table menu to put it in, which is where 121 wanted it.
 - **Reviewer C's yes**: to the bad line's six; to fff305f4b8 by reading. The four since wait. Planted: every mistake in them is caught but one that changed nothing, whose line is gone.
+
+# Every small mistake in `duel/lounge` and `duel/net` (31 December, the third job)
+
+- **2,698 mistakes** in one build of `tools/mistakes`, 28 of which do not compile. The seven lanes caught 2,146. The 524 left were tried again under the app's own tests, each by a
+  switch in the environment (the core's, `hidden_net`, `lounge_pins`, `lounge_door`, and the pages' Lounge and duel tests): 392 more. **36 were seen by nothing**
+  until the cases made here (c97878c21a and the two after it, in `duel_net_edges.rs`, `room_kept.rs`, `hosts_name.rs`, `net_match.rs`).
+- **What nothing held**: a room kept through a crash could have lost its Side Decks; a move with the engine's tags from the network; who is asked on which
+  setting; what a window says it is for; a table larger than a duel; a passcode's hash of no rounds; a name given to two; what was said to have gone with the line.
+  **No fault was found in the code itself**: each passed as it is.
+- **96 are left.** By reading they change nothing: a default written out, a search from the other end among what is there once, the words of an `expect`, room for one
+  more in a guard far from its end. Four do something and are left: a move into the *other* player's Deck in one message with a card named out of one's own is not
+  refused (`duel_host.rs` 408), a Set of a card one sees in one's own Deck (148), a line that takes a card to the other's hand (`duel_mirror.rs` 62), and a
+  few cards more or less in what a table may hold (87 to 96). Each only refuses more, or less near a limit; none shows a card.
+- The switch by the environment is five lines in the copy's `mutate::on`, not kept. It would be a good addition to `run.py`: `--tests`.
+
+## The 96, by their lines at c44e7796b6 (what stands there, and what was put in its place)
+
+Reviewer C read them all: six, in four places, do change something, and have cases since (`room_kept.rs` 127 and 137, a file of before; `duel_mirror.rs` 150, whose
+Deck lies open; `lounge_words.rs` 42, a name nobody can see; `duel_host.rs` 282, a Deck shuffled for nothing). Each was planted again and falls. 90 are left.
+
+```text
+duel/lounge/lounge_auth.rs:90  16 as 17
+duel/lounge/lounge_auth.rs:90  char '0'
+duel/lounge/lounge_auth.rs:133  0 as 1
+duel/lounge/lounge_auth.rs:166  field left out: by:Vec:: new()
+duel/lounge/lounge_auth.rs:183  .position as.rposition: self.by.iter().position(|(a,_) | a == address)
+duel/lounge/lounge_auth.rs:190  > as >=: self.by.len() > self.buckets / 4 * 3
+duel/lounge/lounge_auth.rs:190  4 as 5
+duel/lounge/lounge_decks.rs:40  only right of: t.is_empty() || kotlin:: length(t) > MAX_TEXT
+duel/lounge/lounge_gate.rs:78  if FALSE: t.is_empty() || kotlin:: length(t) > MAX_LITERAL
+duel/lounge/lounge_gate.rs:78  only right of: t.is_empty() || kotlin:: length(t) > MAX_LITERAL
+duel/lounge/lounge_gate.rs:89  1 as 0
+duel/lounge/lounge_gate.rs:109  0 as 1
+duel/lounge/lounge_gate.rs:128  1 as 0
+duel/lounge/lounge_gate.rs:160  field left out: recent:VecDeque:: new()
+duel/lounge/lounge_gate.rs:182  dropped: self.forget(now)
+duel/lounge/lounge_match.rs:62  0 as 1
+duel/lounge/lounge_match.rs:134  0 as 1
+duel/lounge/lounge_match.rs:145  0 as 1
+duel/lounge/lounge_match.rs:145  1 as 2
+duel/lounge/lounge_probe.rs:57  0 as 1
+duel/lounge/lounge_rules.rs:174  1 as 2
+duel/lounge/lounge_rules.rs:186  .filter letting all through: r.score.is_some()
+duel/lounge/lounge_rules.rs:210  .find as.rfind: next.rooms.iter_mut().find(| r | r.id == id)
+duel/lounge/lounge_rules.rs:245  only left of: room.is_none() || there
+duel/lounge/lounge_rules.rs:457  1 as 2
+duel/lounge/lounge_rules.rs:457  0 as 1
+duel/lounge/lounge_words.rs:42  only right of: c == ' ' || joins(c)
+duel/lounge/room_ai.rs:145  only left of: s.phase == DuelPhase:: Draw && s.turn > 1 && ! TurnStart:: drew_this_turn(g) && s.
+duel/lounge/room_ai.rs:183  0 as 1
+duel/lounge/room_ai.rs:184  .filter letting all through: * i < 2
+duel/lounge/room_ai.rs:184  < as <=: * i < 2
+duel/lounge/room_kept.rs:127  text "cover" as "cove"
+duel/lounge/room_kept.rs:137  text "mark" as "mar"
+duel/lounge/room_kept.rs:137  format "{SEAL}.{nonce}.{body}" as "~{SEAL}.{nonce}.{body}"
+duel/lounge/room_kept.rs:171  only left of: l.rooms.len() >= MAX_ROOMS || l.room(Some(& room.id)).is_some() || room.se
+duel/lounge/room_kept.rs:181  .find as.rfind: kept.players.iter().find(| p | p.id == id)
+duel/lounge/rooms.rs:37  is_blank as is_empty: crate:: kotlin:: is_blank(nick)
+duel/lounge/rooms.rs:50  .find as.rfind: self.members.iter().find(| m | m.host)
+duel/lounge/rooms.rs:56  .find as.rfind: self.members.iter().find(| m | m.id == id)
+duel/lounge/rooms.rs:62  .find as.rfind: self.rooms.iter().find(| r | Some(r.id.as_str()) == id)
+duel/lounge/rooms.rs:178  field left out: watched:Vec:: new()
+duel/lounge/tunnel_token.rs:16  regex "\\s+" as "\\s"
+duel/lounge/tunnel_token.rs:16  false as true
+duel/net/asked.rs:44  only right of: ! actions.is_empty() && actions.iter().all(| a | matches !(a,DuelAction:: Ans
+duel/net/asked.rs:58  dropped: self.waits = on
+duel/net/duel_host.rs:69  if TRUE: how.engine
+duel/net/duel_host.rs:83  text "a log" as "a lo"
+duel/net/duel_host.rs:88  dropped: state.made_from(& r.game.state)
+duel/net/duel_host.rs:109  text "a log" as "a lo"
+duel/net/duel_host.rs:148  only left of: own && ! DuelSight:: sees(s,uid,Some(seat))
+duel/net/duel_host.rs:170  >= as >: from >= game.cursor
+duel/net/duel_host.rs:175  - as +: game.cursor - from
+duel/net/duel_host.rs:227  0 as 1
+duel/net/duel_host.rs:238  <= as <: kotlin:: length(word) <= MAX_TEXT
+duel/net/duel_host.rs:277  false as true
+duel/net/duel_host.rs:282  false as true
+duel/net/duel_host.rs:322  only right of: self.problem.is_some() || self.named.iter().any(|(r,_) | * r == reference)
+duel/net/duel_host.rs:343  dropped: if self.problem.is_some() { return reference;}
+duel/net/duel_host.rs:347  .find as.rfind: self.named.iter().find(|(r,_) | * r == reference)
+duel/net/duel_host.rs:408  only left of: self.names && at.seat == self.seat
+duel/net/duel_host.rs:516  field left out: values:Vec:: new()
+duel/net/duel_host.rs:553  field left out: named:Vec:: new()
+duel/net/duel_host.rs:597  is_blank as is_empty: kotlin:: is_blank(n)
+duel/net/duel_host.rs:618  0 as 1
+duel/net/duel_mirror.rs:36  only right of: reference < 0 &&(0.. DECK_SPAN * 2).contains(& n)
+duel/net/duel_mirror.rs:36  < as <=: reference < 0
+duel/net/duel_mirror.rs:62  only right of: at.seat == seat && at.kind == PileKind:: Hand
+duel/net/duel_mirror.rs:80  1 as 2
+duel/net/duel_mirror.rs:87  + as -: MOST + 1
+duel/net/duel_mirror.rs:87  1 as 2
+duel/net/duel_mirror.rs:88  - as +: places(s.deck_known.0.iter().map(|(_,c) | Some(c))) - s.deck_known.0.
+duel/net/duel_mirror.rs:93  1 as 2
+duel/net/duel_mirror.rs:93  1 as 0
+duel/net/duel_mirror.rs:94  1 as 0
+duel/net/duel_mirror.rs:96  + as -: places(v.emz.iter().map(Option:: as_ref)) + v.seats.iter().map(seat).s
+duel/net/duel_mirror.rs:148  .min as.max: size.min(1_000)
+duel/net/duel_mirror.rs:148  1000 as 1001
+duel/net/duel_mirror.rs:148  1000 as 999
+duel/net/duel_mirror.rs:150  only right of: self.viewer == Some(i) && told.len() == size
+duel/net/duel_mirror.rs:211  text "a table is of two seats" as "a table is of two seat"
+duel/net/duel_mirror.rs:217  > as >=: things(v) > MOST
+duel/net/duel_mirror.rs:220  field left out: cards:Vec:: new()
+duel/net/duel_mirror.rs:220  field left out: seen:Vec:: new()
+duel/net/duel_mirror.rs:267  field left out: entries:Vec:: new()
+duel/net/net_match.rs:135  false as true
+duel/net/net_match.rs:155  field left out: said:Default:: default()
+duel/net/net_match.rs:164  field left out: said:Default:: default()
+duel/net/net_match.rs:245  text "You have changed your mind often enough: you are ready with the deck as you said it last" as "You have changed your m
+duel/net/net_match.rs:250  format "{why}. You are ready as before, with the deck as it was then" as "~{why}. You are ready as before, with the deck as
+duel/net/net_match.rs:285  1 as 2
+duel/net/net_match.rs:287  0 as 1
+duel/net/net_match.rs:287  2 as 3
+duel/net/net_match.rs:287  2 as 1
+duel/net/pair_code.rs:32  0 as 1
+duel/net/pair_code.rs:51  0 as 1
+duel/net/pair_code.rs:61  only right of: digits == DIGITS ||(digits == 0 && value > 15)
+```
+
+# What the lead asked for on the evening of 31 December
+
+- **The sentence of B1578** on a phone's width: [r712-unsent.png](r712-unsent.png), made-up but for the host's name as the harness has it.
+- **Found by looking at it**: "Reconnecting to the host's computer…" cut the top off the row under it on a phone; it stands higher and closer now.
+- **Found on the way to old browsers** (B1635, after the switch; mended in 1b31d32d61): a black box of 300 by 150 stood in the corner for as long as the page was on its way, for everybody, since the first page of 23 December. **It
+  is in the week's build too** (b44bbefac7). The mend is two attributes of `web/index.html`; the lead has decided that the week does without it.
+- **The oldest browsers**, by what the wasm asks for (`wasm-opt` with one feature after another left out): exceptions of the older kind, numbers cut without a trap, signs carried over,
+  and memory copied in bulk; nothing newer, and no reference types. The first of them decides: **Chrome and Edge 95** (October 2021), **Firefox 100** (May 2022), **Safari 15.2** (December
+  2021, so an iPhone on iOS 15.2). The scripts ask for less than that. The versions are from the browsers' own release notes, as I know them; **no old browser was run**:
+  fetching one was not allowed here.
+- **What somebody sees on one that is too old**: a sentence, never a white page: "This browser cannot run the Lounge: it is too old, or has WebAssembly turned off. Open the address in a
+  current Chrome, Edge, Firefox or Safari." Tried in today's Chromium made to answer as an old one does: without the exceptions, without WebAssembly at all, and unable to read the page's
+  script. Nothing of the 4.6 MB is asked for. Without JavaScript there is a sentence of its own.
+- **A friend with the page of the week's own commit** (b44bbefac7, built here) at this door: in, a deck, a seat, the dice, and back by themselves after a cut.
+
+The step for `rust.yml`, in the Lounge's job after *The Lounge on two phones*. The three stand at doors of their own, at once, for most of it is waiting. In Chromium the whole of it took 433 s
+here and the shorter one, at another door meanwhile, 289 s: so under ten minutes for all three at once, and some twenty one after another.
+Each prints a line for what it saw, "ok: lost: a line that is back is found after 4844 ms", or "FAILED: …", and at its end "The Lounge works over a bad line".
+Firefox and WebKit have never walked it: their first run may find a fault of the walk's own.
+
+```yaml
+      # A line that is slow, or dies without a word to either end and comes back as another one, as a phone's does.
+      - name: The Lounge over a bad line
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          tools/lounge/bad-line.sh > bad-line-chromium.log 2>&1 & chromium=$!
+          LOUNGE_PORT=47392 ENGINE=firefox tools/lounge/bad-line.sh faults lost dies tabs > bad-line-firefox.log 2>&1 & firefox=$!
+          LOUNGE_PORT=47393 ENGINE=webkit tools/lounge/bad-line.sh faults lost dies tabs > bad-line-webkit.log 2>&1 & webkit=$!
+          for engine in chromium firefox webkit; do
+            wait "${!engine}" || { echo "::error::The Lounge over a bad line failed in $engine"; failed=1; }
+            grep -E "^(ok|FAILED|The Lounge|page|Error)" "bad-line-$engine.log" || tail -20 "bad-line-$engine.log"
+          done
+          exit $failed
+```
+
+# Where this stands (1 January, 08:15 UTC)
+
+1. **Laid on the joined tree** (8a6c809e28): the twenty-five commits 78fff00ec4..c44e7796b6 and after them to c1c43742dd that have reviewer C's yes, in their order, and not one clash. Left out: 9a83dcb139 and
+   5e31bfacec, which c82e6aec65 had undone, and that one. One commit more takes away `client::at_table`, which r713's `shows` has made idle.
+2. **Asked of it**: format, clippy over the workspace (without `neue-android`: no file of it moved), every test of `neue-core`, `neue-guest` and `neue-pages` (5,539, none falls), and the laws of
+   `neue-kit` and `neue-lanes` (law, rest, settings' places, coverage, log, stale, hidden, hidden over the network, journals). No test of before is gone, 23 are new. **No test waits for a kept answer or picture.**
+   Not asked: parity, Windows, the Macs, Android.
+3. **`lounge_guest`'s attack on Windows** (run 53087367023) is mended by aab61a785f, which was not in that tree: the friend attacked with Made-up Lantern, whose ATK is 0, as the shuffle had it, and an attack
+   that comes to nothing has nothing to apply. The log on the page says that the attack had come; the page misses nothing.
+4. **Done before**: the bad line (a line that is back is found in 5 s, not in more than three minutes), B1578, by ear what is said and how things are called, every small mistake in `duel/lounge` and `duel/net`.
+5. **Not run**: Firefox and WebKit. **Under way**: the Lounge with eight rooms for four hours (`tools/lounge/rooms.py`).
+6. **For the lead**: kai sees the sentence of B1578 first (the picture is above); and the black box while the page loads is in the week's build too.

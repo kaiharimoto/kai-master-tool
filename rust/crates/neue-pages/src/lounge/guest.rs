@@ -739,9 +739,8 @@ pub(crate) fn follow(app: &mut App) -> bool {
     app.with(|guest: &mut Guest, app| {
         let asked = app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.asks(app, duels)));
         for wire in &asked {
-            // A watcher's words at the table: a move that was lost is told by the table itself.
-            if let (LoungeWire::Say(said), false) = (wire, guest.open) {
-                app.notes.say(Note::new(format!("{AWAY}: \u{201c}{}\u{201d} was not said", said.text)).lasting(8_000));
+            if let Some(lost) = unsent(wire).filter(|_| !guest.open) {
+                app.notes.say(Note::new(format!("{AWAY}: {lost}")).lasting(8_000));
             }
             guest.send(wire);
         }
@@ -761,6 +760,16 @@ pub(crate) fn follow(app: &mut App) -> bool {
         guest.says(app);
         !asked.is_empty() || was != (guest.screen, guest.playing)
     })
+}
+
+/// What did not come to pass where `wire` could not be sent from the table; a move that was lost is told by the table itself.
+fn unsent(wire: &LoungeWire) -> Option<String> {
+    match wire {
+        LoungeWire::Say(said) => Some(format!("\u{201c}{}\u{201d} was not said", said.text)),
+        LoungeWire::AskAi(asked) => Some(format!("\u{201c}{}\u{201d} was not asked", asked.text)),
+        LoungeWire::Enter(_) => Some("you are still in the room".into()),
+        _ => None,
+    }
 }
 
 /// The one page there is, over the duel's own.
@@ -1074,13 +1083,14 @@ impl Page for GuestPage {
         let now = app.held::<Duels>().map_or(0, Duels::now);
         let kept = guest.left.as_ref().is_some_and(|left| now.saturating_sub(left.at) < TRIES_FOR);
         let words = format!("{RECONNECTING}\u{2026}{}", if kept { " your seat is kept for you." } else { "" });
-        let (x, y) = (kit.px(16.0), kit.px(8.0));
+        let (x, y) = (kit.px(16.0), kit.px(4.0));
         let banner = kit.words(&words, true, false).outside(vec![
             Modifier::HeightIn(0, INFINITY),
             crate::pages::duel::over(kit),
             Modifier::Padding(x, y, x, y),
         ]);
-        let banner = banner.outside(vec![Modifier::Padding(0, kit.px(56.0), 0, 0)]);
+        // Right under the page's own row: what stands below keeps its words whole.
+        let banner = banner.outside(vec![Modifier::Padding(0, kit.px(ROW), 0, 0)]);
         Node::stack((Bias::CENTER, Bias::START), vec![held, banner]).with(Modifier::FillMaxSize)
     }
 

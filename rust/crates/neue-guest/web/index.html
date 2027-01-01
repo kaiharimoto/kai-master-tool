@@ -30,7 +30,8 @@
 </head>
 <body data-long="0">
 <button id="hears" type="button">Have the page read by a screen reader: Enter here, or F2 at any time</button>
-<canvas id="page" tabindex="0" role="application" aria-label="The Lounge"></canvas>
+<!-- Of no size until there is a page to draw: a canvas that is not see-through is black before that. -->
+<canvas id="page" width="0" height="0" tabindex="0" role="application" aria-label="The Lounge"></canvas>
 <input id="typed" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1" aria-label="What you type">
 <div id="loading" role="status">The Lounge</div>
 <div id="ready" role="status"></div>
