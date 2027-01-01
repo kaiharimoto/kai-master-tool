@@ -703,3 +703,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     33.0 % where the group by its name, analyze_deck and World say 49.7 (`tests/one_question_of_one_deck.patch`). **B**, run: Siding's line of what a plan does to the deck's questions vanishes as the last copy of a card named goes out
     (`tests/a_plan_that_takes_the_last_copy_out.patch`). **C**, run: `hand_odds` by a condition refuses a card whose last copy `without` cut, and by `cards` says 0 %. By reading: **D** Prep's line on bricks has both causes; **E** the
     Mapper's Starters asks for a card's group by its own passcode alone. Alike everywhere asked: five cards first and six second, and the rounding. Not run: the guide, Present, Shootout.
+    The rows: A and C are B1795, B and D B1796, E B1797, all r76b's.
+106. r712 at `36303608a`: **yes** to `3ec690c83`, `05ee011b9` (B1722), `8cb840bf2` (B1723). **Not yet** `68916d63a` with `c13e8b1fd` and `8e4cb12ff` (B1721): the door opened to the network by the press is bound to one address, and a computer
+    that changes its network meanwhile is shown a new one where nobody answers; and the old listener cannot be woken to end. `24ab38893` and usability's `90d0059cc` mend two things twice; one of the two is to be taken back.
