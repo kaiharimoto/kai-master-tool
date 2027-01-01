@@ -1227,11 +1227,12 @@ fn a_campaign_waits_for_the_cards() {
     let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
     assert_eq!(kinds, [kinds::MADE], "after 20 steps");
     // Where they do not come the person is told, once and no more (LATER 70).
-    let told = || held(&bed.desk.told).iter().filter(|t| t.contains("the app has no cards yet")).count();
-    comes("it is told", || told() == 1);
+    let waits = || held(&bed.desk.told).iter().filter(|t| t.contains("the app has no cards yet")).count();
+    comes("it is told", || waits() == 1);
     let by_now = steps.load(Ordering::SeqCst);
     comes("it looked often again", || steps.load(Ordering::SeqCst) >= by_now + 40);
-    assert_eq!(told(), 1);
+    assert_eq!(waits(), 1);
+    assert_eq!(told(&bed, &c), *held(&bed.desk.told), "and Claude at the desk with them (B1691)");
     *held(&bed.desk.refuses) = None;
     *held(&bed.desk.cards) = read_them;
     comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
@@ -2779,18 +2780,20 @@ fn a_campaign_worked_by_claude_says_so_and_its_words_are_nobody_elses() {
     assert_eq!(claude, ["wrong", "deeper", "paused", "goes on", "ended"], "{of:?}");
 }
 
+/// What Claude at the desk was told of `c`, each by the campaign's own name for it.
+fn told(bed: &Bed, c: &Campaign) -> Vec<String> {
+    let all = held(&bed.room.desk.told).clone().into_iter().filter(|(kind, ..)| kind == "campaign");
+    all.map(|(_, words, about)| {
+        assert_eq!(about, [format!("campaign:{}", c.id)]);
+        words
+    })
+    .collect()
+}
+
 /// Claude at the desk hears of what a campaign came to, by the campaign's own name for it (improvement 130): it was paused, and by
 /// what; it rests; it ended.
 #[test]
 fn claude_is_told_that_a_campaign_paused_rests_and_ended() {
-    let told = |bed: &Bed, c: &Campaign| -> Vec<String> {
-        let all = held(&bed.room.desk.told).clone().into_iter().filter(|(kind, ..)| kind == "campaign");
-        all.map(|(_, words, about)| {
-            assert_eq!(about, [format!("campaign:{}", c.id)]);
-            words
-        })
-        .collect()
-    };
     let bed = studies("deck-heard", |n, _| principle(&format!("principle-{}", 40 + n)));
     *held(&bed.desk.web) = Vec::new();
     let c = bed.swarms.start(("deck-heard", "", "Lanterns"), None, None).expect("started");
@@ -5137,6 +5140,12 @@ fn a_paused_campaigns_units_are_cut_at_the_amount_too() {
     comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
     assert_eq!(asked.load(Ordering::SeqCst), before);
     assert_eq!(*held(&bed.desk.told), ["Lanterns. Stopped for today at $5."]);
+    let heard = told(&bed, &c);
+    assert_eq!(
+        heard.iter().filter(|words| words.contains("Stopped for today")).count(),
+        1,
+        "Claude too (B1691): {heard:?}"
+    );
     let (card, view) = (bed.swarms.feed().campaigns.remove(0), bed.swarms.view(&c.id));
     assert!(card.spend.ends_with(". Stopped for today at $5"), "{}", card.spend);
     assert_eq!((view.state, view.queued().count(), view.ended().count()), (PAUSED, 2, 0));
