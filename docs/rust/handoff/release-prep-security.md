@@ -26,11 +26,16 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **The branch stands on the joined tree at `d0b7b58401`**: what is mine on it is `d0b7b58401..<the merge>^2`, in order, one clash settled by hand (two tests at one file's end). What was
   run on it stands in the message of the merge.
 - **Three readers more at the doors**, `a91e239dbf`, read by the lead and Reviewer B: what a plan's own app prints, a sum, a crash that was kept. Fifteen minutes each: 11, 110 and 14 million words, nothing fell.
-- **Under way**: an hour of random input at each door, in a build of `d09ba5b346`. Through, and nothing in the app fell: the three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
-  (1.5 million), pictures (21 million), travel copies (11 million), the Lounge (48 million messages). Sync, 62,000 lists: two runs of 1,545 fell on the test's own counting, which `09a487c77e`
-  mends; nothing was lost in them. A guide, 2,800, and Claude's server, 531,000 messages, the same. Still to come: a table.
+- **An hour of random input at each door, done**, in a build of `d09ba5b346`; nothing in the app fell. The three `doors.rs` (core, net, store), Ai World (92,000 folders), a phone's feed
+  (1.5 million), pictures (21 million), travel copies (11 million), the Lounge (48 million messages), Claude's server (531,000), a guide (2,800), sync (62,000 lists), a table (1,273 games of six
+  turns). Three rounds fell by the tests' own counting, twice sync's (`09a487c77e`) and once the table's, both mended.
 - **Told to usability**, and mended there: a long text pasted that is no deck held the window for seconds (`c5ba8624b7`).
-- **Next**: what joins the second tree after `732f1b1b2f`.
+- **What a person sees, and could take for Neue's own word.** Gone through: every note, every question with a yes, the cards of *Ask me first*, a crew's questions, the tray, a phone's notifications
+  and its remote, the Lounge, a table of two, a guide's links, the World's notices, schedules, sync. Mended, the last commit but the page's: a name in a question is one line between its marks
+  (the cards before something is deleted, the questions before a deck or a web goes, a damaged copy in the sync folder), and no guest of the Lounge is called Neue. Right as it was, and why:
+  a schedule that changed elsewhere is shown whole before its *Confirm* counts; a phone's notification names nothing; no link in an answer of Ai's can be pressed, and a guide's shows its
+  address; the table's own lines at the Lounge have a name no guest can have; a page's notices in the World count pages and name none.
+- **Next**: what joins the tree after `d0b7b58401`.
 
 ## On top of the joined tree, 31 December 2026
 
