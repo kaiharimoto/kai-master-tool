@@ -24,6 +24,8 @@ pub(crate) struct Written {
     ai: (String, bool),
     /// The cards it writes now.
     writing: Vec<i32>,
+    /// There is a connection it could write with. Without one, what writing would cost is an answer to what nobody asked.
+    set_up: bool,
 }
 
 /// The builder told of the library as it is now. Whether that changed.
@@ -33,13 +35,19 @@ pub(super) fn beside(app: &mut App) -> bool {
         let (per, price) = pricing(app, e.shelf());
         let ai = (app.assistant().to_string(), slides::answering(app));
         let writing = if ai.1 { e.writing().to_vec() } else { Vec::new() };
-        Written { shelf: e.shelf().clone(), cost: cost_words(&estimate(1, per, price)), ai, writing }
+        Written {
+            shelf: e.shelf().clone(),
+            cost: cost_words(&estimate(1, per, price)),
+            ai,
+            writing,
+            set_up: !app.settings().ai.connections.is_empty(),
+        }
     });
     let was = app.builder.effect.as_ref();
     let same = match (&now, was) {
         (Some(now), Some(was)) => {
             Arc::ptr_eq(&now.shelf, &was.shelf)
-                && (&now.cost, &now.ai, &now.writing) == (&was.cost, &was.ai, &was.writing)
+                && (&now.cost, &now.ai, &now.writing, now.set_up) == (&was.cost, &was.ai, &was.writing, was.set_up)
         }
         (None, None) => true,
         _ => false,
@@ -51,6 +59,13 @@ pub(super) fn beside(app: &mut App) -> bool {
 }
 
 impl Written {
+    /// Whether there is anything to say of `card`: not where nothing is written of it and Ai is not set up to write it.
+    pub fn of(&self, pool: &CardIndex, card: &Card) -> Option<&Self> {
+        let code = card.id.0;
+        let some = self.set_up || self.shelf.asked.of(code).is_some();
+        (some || self.shelf.status(pool, code) != FxStatus::Missing).then_some(self)
+    }
+
     /// `CardEffects`, where the card is read `from`.
     pub fn node(&self, kit: &Kit, pool: &CardIndex, card: &Card, from: &str) -> Node {
         let code = card.id.0;
@@ -71,7 +86,7 @@ impl Written {
         let (ai, answers) = &self.ai;
         if self.writing.contains(&asked) {
             parts.push(kit.words(&format!("{ai} is writing it now."), false, false));
-        } else if status == FxStatus::Missing || wrong {
+        } else if self.set_up && (status == FxStatus::Missing || wrong) {
             let label = if wrong { "Repair its effect" } else { "Write its effect" };
             let name = asks::press_name(from, &[code], &format!("{}'s effect", card.name));
             let why = asks::answering(ai);

@@ -14,6 +14,7 @@ use neue_core::deck::deck_groups::DeckGroup;
 use neue_core::duel::effects::fx_library::{self, FxReview, FxStatus};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
+use neue_core::stored::generated::AiConnection;
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::Input;
 use neue_pages::effects::{Effects, Shelf, Tab};
@@ -340,8 +341,16 @@ fn the_card_read_beside_the_deck_says_what_is_written_of_it() {
     says(&w, "unverified until it has been tested against your duels.");
     assert!(called(&w, "fx:write:").is_empty());
     read(&mut w, LANTERN);
-    says(&w, "Repair its effect");
     says(&w, "Asked from the card viewer");
+    never(&w, "Repair its effect");
+    // With no Ai set up to write it, a card nothing is written of says nothing of that, nor what it would cost.
+    read(&mut w, 900_000_005);
+    never(&w, "Effect as code");
+    never(&w, "tokens");
+    app(&mut w).update_settings(|s| s.ai.connections = vec![AiConnection { model: "made-up".into(), ..connection() }]);
+    w.settled();
+    read(&mut w, LANTERN);
+    says(&w, "Repair its effect");
     read(&mut w, 900_000_005);
     says(&w, "Write its effect");
     says(&w, "1 card to write, about 30,000 tokens (assumed");

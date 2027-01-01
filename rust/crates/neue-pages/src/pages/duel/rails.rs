@@ -133,7 +133,7 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
         }
         out.push(kit.words(&card.description, false, false));
         let b = &v.app.builder;
-        out.extend(b.effect.as_ref().map(|written| {
+        out.extend(b.effect.as_ref().and_then(|w| w.of(&b.cards, card)).map(|written| {
             let parts = vec![kit.section("Effect as code"), written.node(kit, &b.cards, card, DUEL)];
             Node::column(kit.px(6.0), Bias::START, parts)
         }));

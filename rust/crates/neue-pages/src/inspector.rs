@@ -314,7 +314,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         fold(kit, state, ("Details", "details"), || tags(kit, INSPECT, card, column)),
         fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
     ];
-    let written = state.effect.as_ref();
+    let written = state.effect.as_ref().and_then(|w| w.of(&state.cards, card));
     folds.extend(
         written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card, INSPECTOR))),
     );
