@@ -1,4 +1,4 @@
-# The pages' hunter: where it stands, 31 December, 23:50 UTC
+# The pages' hunter: where it stands, 31 December, 23:59 UTC
 
 1. **Before kai's week**: Kotlin's app held against Rust's for parts that Rust answers with nothing. Found and on the line: B1550 (Ai World's rows in Settings), B1551 and B1552 (the Mac's menu bar and title bar, r76b's, read by me), B1568 and B1569 (what turning Ai off stops is said; *Open folder* opens Ai's own), B1570 (a field of Settings let go of by Esc, by Tab and with the page). For after the switch: B1558 and B1559, the Mac's Dock picture and its faces at rest.
 2. **Settings, row by row**: every switch, choice and menu row pressed at the desk and on a phone; each stores Kotlin's field and value. Only read, not pressed: the operator's rows, the agents' models, schedules, a phone paired.
@@ -16,8 +16,8 @@
    **Every test of neue-pages (but `weak_machine` and `page_turned`) and of neue-kit over 81c546ad8f with the first four**: ten files fall, and the same ten in the same way without them.
    - Mended here: `keeping` (what a start says once, as that the file with the decks is not there, gave its place to the note of a crash) and `crews_law` (the week's own tests were not named).
    - Pictures: `ai_shots` 509, `duel_shots` 1, `frame` 71 and 43, `reader_shots` 102, `settings_shots` 26, `world_shots` 12. Not looked at one by one.
-   - Answers: `tools`, eight calls (`similar_cards`, `analyze_deck`), as B1469 has them now; `lab`, `a_trial_is_run_as_kotlin_ran_it`, line 7, whose history is 16 characters off: why is not known.
-   - Left: a first start's own "This is the new Neue" is still replaced by the note of a crash, since its second telling is made to take its place.
+   - Answers: `tools`, eight calls (`similar_cards`, `analyze_deck`), and `lab`, `a_trial_is_run_as_kotlin_ran_it`, line 7: all B1469, right to be written. `lab`'s 16 characters are ", Special Summon" in what `card_info` says of Lantern Keeper; with B1469's part in neue-core taken back, all of `lab` passes.
+   - B1644, mended here: a first start's "This is the new Neue" stands beside the note of a crash, and beside what could not be read, which says where all of it is kept only where the first words are gone.
    **Read since**: r76b's 6787684375, 8565a986b7, 250d782dc5 yes; kai's pick 12 (r72a-decks: 7d64fd8bf6, 08591ba1b4, 1418325f4e) yes, with 260 random decks that rest where one that never moved stands. What a frame of that glide costs on a weak machine is not measured.
 8. **For kai to see before it joins**: on a phone "Odds 54% and rounds", "Show the list alone…", "Round 4 · 32:10", Prep opening on the day of the event (r78a); *Mute* in a take's bar (r72a).
 9. **Not tried by me anywhere**: Windows, a Mac, a real phone, a real screen reader.
