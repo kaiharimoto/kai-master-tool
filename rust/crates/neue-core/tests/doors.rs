@@ -12,6 +12,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::calc::calc;
+use neue_core::ai::cli::{self, claude, codex};
 use neue_core::ai::course::{course, db_replay, page_snapshot, replay_library, transcript};
 use neue_core::ai::meta::field_store;
 use neue_core::ai::remote::{remote_devices, remote_feed, remote_mail, remote_messages, remote_pairing};
@@ -22,6 +24,8 @@ use neue_core::ai::web::{html_text, one_line, redirect, search_results, untruste
 use neue_core::ai::wire::{anthropic_stream, open_ai_chat};
 use neue_core::backup::paths;
 use neue_core::cards::{banlist_store, banlists, region_check};
+use neue_core::crash::crash_entry::{crash_fingerprint, crash_journal};
+use neue_core::crash::crash_status::release_notes_book;
 use neue_core::deck::deck_versions;
 use neue_core::duel::lounge::{lounge_decks, lounge_gate, lounge_rules, lounge_wire, lounge_words};
 use neue_core::duel::net::{duel_wire, net_match, pair_code};
@@ -54,6 +58,7 @@ struct Door(&'static str, &'static [&'static str], Reads);
 /// open every reader named for it here, unspoilt.
 type Opens = (&'static str, fn(&str) -> bool);
 
+#[allow(clippy::too_many_lines)] // A list, by its doors.
 fn opens(door: &str) -> &'static [Opens] {
     match door {
         "web: what a search found" => &[("a hit", |s| !search_results::duck_duck_go(s, 8).is_empty())],
@@ -128,6 +133,13 @@ fn opens(door: &str) -> &'static [Opens] {
         "provider: OpenAI's kind" => {
             &[("an answer", |s| open_ai(s) > 1), ("models", |s| open_ai_chat::model_ids(s).len() > 1)]
         }
+        "provider: a plan's app" => &[("Claude Code's", |s| claudes(s) > 1), ("Codex's", |s| codexs(s) > 1)],
+        "tool: a sum" => &[("a sum", |s| calc::works(s)), ("its work", |s| calc::eval(s).is_ok())],
+        "kept: a crash" => &[
+            ("an entry", |s| crash_journal::decode(s).is_some()),
+            ("a run", |s| crash_journal::last_run(s).is_some()),
+            ("a trace", |s| crash_fingerprint::of_trace(s).is_ok()),
+        ],
         "file: a deck" => &[
             ("a deck", |s| s.contains("#main")),
             ("a link", |s| deck_exports::ydke_decode(s).is_some()),
@@ -240,6 +252,22 @@ fn anthropic(s: &str) -> usize {
     let mut stream = anthropic_stream::AnthropicStream::new("claude-made-up", false);
     let said = s.lines().chain([s]).map(|line| stream.line(line).map_or(0, |all| all.len())).sum::<usize>();
     said + usize::from(black_box(stream.finish(1)).len() > 1_000_000)
+}
+
+/// The same of what Claude Code prints, whose numbers the app reckons with as it reads.
+fn claudes(s: &str) -> usize {
+    let mut stream = claude::ClaudeStream::default();
+    let said = s.lines().chain([s]).map(|line| stream.line(line).len()).sum::<usize>();
+    let _ = black_box((stream.finished(), stream.used(), stream.steps(), stream.turnings(), stream.calls()));
+    said
+}
+
+/// The same of Codex's.
+fn codexs(s: &str) -> usize {
+    let mut stream = codex::CodexStream::default();
+    let said = s.lines().chain([s]).map(|line| stream.line(line).len()).sum::<usize>();
+    let _ = black_box((stream.finished(), stream.steps(), stream.rounds()));
+    said
 }
 
 /// The same of one of `OpenAI`'s kind.
@@ -360,6 +388,17 @@ fn doors() -> Vec<Door> {
         Door("provider: OpenAI's kind", &["ai-wire", "ai-providers"], |s| {
             let _ = black_box((open_ai(s), open_ai_chat::model_ids(s), open_ai_chat::error_message(500, s)));
         }),
+        Door("provider: a plan's app", &["ai-cli"], |s| {
+            let _ = black_box((claudes(s), codexs(s), claude::logged_in(s), codex::logged_in(0, s)));
+            let _ = black_box((claude::looks_like_auth(s), cli::lost_session(Some(s)), cli::CliWeb::by_itself(s)));
+        }),
+        // What a model writes for the app to work out.
+        Door("tool: a sum", &["ai-calc"], |s| {
+            if let Ok(value) = calc::eval(s) {
+                assert!(value.is_finite(), "{value} of {s}");
+                let _ = black_box(calc::format(value));
+            }
+        }),
         // A file, a picture's code and the clipboard.
         Door("file: a deck", &["deck-versions", "ydk", "ydke", "deck-file", "deck-text"], |s| {
             let read = ydk_codec::parse(&deck_file::text(s.as_bytes()));
@@ -390,6 +429,12 @@ fn doors() -> Vec<Door> {
         }),
         Door("file: a seminar and a sound", &["seminars", "take-media"], |s| {
             let _ = black_box((seminar_codec::read(Some(s)), wav::read(&raw(s), 4_000_000)));
+        }),
+        // What a run that ended badly left behind, and what the system wrote of it.
+        Door("kept: a crash", &["crash-journal", "crash-status"], |s| {
+            let _ =
+                black_box((crash_journal::decode(s), crash_journal::last_run(s), release_notes_book::decode(Some(s))));
+            let _ = black_box((crash_fingerprint::of_trace(s).is_ok(), crash_fingerprint::of_native(s)));
         }),
         // What the log and a diagnostics file hold of all this, and where a name is made of it.
         Door("kept: a line and a name", &["key-scrub", "file-names", "web-text", "ai-text"], |s| {
