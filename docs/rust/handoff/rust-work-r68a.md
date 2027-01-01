@@ -915,3 +915,9 @@ the question ([share-question.png](r68a/share-question.png)), and the two window
 after this page's last: `tools/rewrite/two-on-a-share.py`, with the app's part in `neue-host/tests/two_on_a_share.rs`. Here, with a plain folder and programs that are told that their line is cut, all of it holds and both planted faults
 are found. On Windows nothing of it has run: the lines that make the shares, cut one session and send a program to sleep are by reading alone. **For the lead**: its job is `r68a/rust-two-on-a-share.yml.txt`, some twenty
 minutes after the build, on windows-latest, once critic A has read it.
+
+## A Claude who has never seen Neue (1 January 2027)
+
+[The page](r68a/a-stranger-at-the-desk.md): ten things asked of the operator with its tools' words alone, B1766 to B1771 and B1800, and what each call was before and after.
+The trial of two computers on a share (`tools/rewrite/two-on-a-share.py`) has held with `--pretend` and has run on no Windows: its job is not laid in any workflow, and
+waits for kai's word. What it still wants is that run.
