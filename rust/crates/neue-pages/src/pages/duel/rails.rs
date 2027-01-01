@@ -343,6 +343,8 @@ pub(super) fn over_bar(
         // A room says its own; neither is offered to who watches a match of Ai's.
         None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
     };
+    let won = duels.net.room.as_ref().and_then(|room| room.won());
+    words.extend(won.map(|won| kit.words(won, false, false)));
     words.extend(after.map(|after| kit.words(after, false, true)));
     if after.is_some() && duels.net.room.is_some() && !app.guest {
         words.push(action(kit, LOBBY, "The lobby", ActionStyle { opens: true, ..ActionStyle::default() }, None));

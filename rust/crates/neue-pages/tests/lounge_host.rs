@@ -506,7 +506,7 @@ fn an_end_stands_a_while_before_it_is_written_down_and_a_slip_is_taken_back() {
     l.opens();
     l.does(ASH, vec![life(0, 0)]);
     let words = |l: &mut Lounge| l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect::<Vec<_>>();
-    assert!(words(&mut l).iter().any(|w| w.contains("take it back within 10 seconds: Ctrl Z, or /undo in the log")));
+    assert!(words(&mut l).iter().any(|w| w.contains("take it back within 10 seconds: /undo in the log")));
     l.wait(5);
     assert!(l.host.results.is_empty());
     l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));

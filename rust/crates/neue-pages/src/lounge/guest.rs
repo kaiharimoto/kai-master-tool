@@ -605,6 +605,8 @@ impl Guest {
                 });
             }
             LoungeWire::DeckList(_) => self.came.decks = true,
+            // A new board begins at its top, wherever the last one was left.
+            LoungeWire::Siding(_) => drop(app.scrolls.remove("scroll:lobby")),
             LoungeWire::Said(w) if app.held::<Client>().is_some_and(|client| client.me.as_ref() != Some(&w.from)) => {
                 self.came.lines += 1;
             }

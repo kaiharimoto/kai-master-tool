@@ -128,12 +128,13 @@ fn waited_for(v: &View<'_>, height: i32, out: &mut Vec<((i32, i32), Node)>) {
     if v.duels.replay.is_some() {
         return;
     }
-    if !v.duels.spectating() {
+    let end = v.duels.ended_here().or_else(|| duel_results::ending(v.state()));
+    // Nothing is gone on to in a duel that is over.
+    if !v.duels.spectating() && end.is_none() {
         out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
     }
     // Upright on a phone a card's moves come as high as these words, and the first of them is the way to read it.
     let moves = v.layout().drawers && v.duels.verbs_shown() && v.duels.inspected.is_some();
-    let end = v.duels.ended_here().or_else(|| duel_results::ending(v.state()));
     if let Some(end) = end.filter(|_| !moves) {
         out.push((at, rails::over_bar(kit, (v.duels, v.app), v.state(), end, (across, height))));
     }

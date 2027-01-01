@@ -993,7 +993,7 @@ impl LoungeHost {
                 self.ended.insert(room_id.into(), (id, around.now));
                 let seconds = ENDS_MS / 1000;
                 let text = format!(
-                    "The game is over. If that was a slip, take it back within {seconds} seconds: Ctrl Z, or /undo in the log."
+                    "The game is over. If that was a slip, take it back within {seconds} seconds: /undo in the log."
                 );
                 return self.room_says(room_id, text, around);
             }

@@ -69,8 +69,9 @@ pub(super) struct Room {
     said: Vec<(i64, String)>,
     /// Its conversation with Ai; none where Ai is not let in.
     talk: Option<Talk>,
-    /// What stands under the end of a duel.
+    /// What stands under the end of a duel; and how its match ended, where it was the last of one.
     after: Option<&'static str>,
+    won: Option<String>,
     /// What this player is asked before the table is left; none where nothing is lost by leaving.
     asks_first: Option<&'static str>,
     absent: Option<String>,
@@ -107,6 +108,10 @@ impl Room {
         self.after
     }
 
+    pub(super) fn won(&self) -> Option<&str> {
+        self.won.as_deref()
+    }
+
     /// The table left for the lobby, and with it the seat: a player in a duel is asked first.
     pub(super) fn leaves(&mut self) {
         if self.asks_first.is_some() {
@@ -137,6 +142,7 @@ impl Duels {
             said: Vec::new(),
             talk: None,
             after: None,
+            won: None,
             asks_first: None,
             absent: None,
             asked: false,
@@ -179,12 +185,12 @@ impl Duels {
         &mut self,
         name: &str,
         said: Vec<(i64, String)>,
-        after: Option<&'static str>,
+        (after, won): (Option<&'static str>, Option<String>),
         asks_first: Option<&'static str>,
         absent: Option<String>,
     ) {
         let Some(room) = self.net.room.as_mut() else { return };
-        (room.said, room.after, room.asks_first, room.absent) = (said, after, asks_first, absent);
+        (room.said, room.after, room.won, room.asks_first, room.absent) = (said, after, won, asks_first, absent);
         room.asked &= asks_first.is_some();
         self.net.peer = Some(name.to_string());
     }

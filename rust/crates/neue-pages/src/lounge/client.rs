@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use neue_core::duel::lounge::lounge_match;
 use neue_core::duel::lounge::lounge_wire::{
     Checked, Deck, DeckInfo, LoungeWire, Marked, Said, Seated, Siding, TalkEntry,
 };
@@ -241,7 +242,11 @@ impl Client {
         // Its End is the players' to press, not who watches'.
         let after = if in_match { self.siding.is_some().then_some(SIDE) } else { Some(AFTER) };
         let after = after.filter(|_| !duels.watching());
-        duels.room_is(&room.name, said, after, self.asks_first(), absent);
+        let score = room.score.as_ref().filter(|m| m.best_of > 1 && m.over() && duels.state().is_some());
+        let names = room.seats.iter().map(|seat| self.lounge.member(seat.member.as_deref()?).map(|m| m.nick.clone()));
+        let names: Vec<String> = names.map(|name| name.unwrap_or_else(|| "Ai".to_string())).collect();
+        let won = score.map(|m| format!("{}.", lounge_match::words(m, &names)));
+        duels.room_is(&room.name, said, (after, won), self.asks_first(), absent);
     }
 
     /// `lost()`: the connection went: the table is let go of, and nobody is seated until welcomed again.

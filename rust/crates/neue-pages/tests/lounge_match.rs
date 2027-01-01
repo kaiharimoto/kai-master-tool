@@ -240,6 +240,10 @@ impl Host {
         assert!(self.t.window.says("Side your deck in the lobby for the next game."), "{:?}", self.t.window.said());
         self.t.click("duel:over:lobby");
         self.ticks();
+        let list = |host: &Self| host.t.window.hands.page.scroll("scroll:dialog:lobby").expect("the lobby").0;
+        assert_eq!(list(self), 0, "a new board begins at its top");
+        let top = |name: &str| self.t.window.hands.page.whole(name).expect(name)[1];
+        assert!(top("scroll:dialog:lobby") < top("loungedesk:bring"), "and the room stands first");
         self.comes_to_all("between two games");
         self.presses("lounge:pile:0:0");
         self.presses("lounge:pile:2:0");
@@ -339,4 +343,6 @@ fn a_best_of_three_is_played_to_its_last_game() {
     }
     host.gives_up(1);
     host.until("the match's end", |c| c.room().is_some_and(|r| r.score.as_ref().is_some_and(|m| m.wins == [2, 1])));
+    let said = host.t.window.said();
+    assert!(said.iter().any(|w| w.ends_with("won the match, kai 2 \u{2013} 1 Mira.")), "{said:?}");
 }

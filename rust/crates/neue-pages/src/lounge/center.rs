@@ -874,6 +874,10 @@ fn deliver(app: &mut App, open: &mut Open) -> bool {
     let told = open.host.told();
     let (kept, results) = (std::mem::take(&mut open.host.kept), std::mem::take(&mut open.host.results));
     let did = !told.is_empty() || !kept.is_empty() || !results.is_empty();
+    // A new board begins at its top, wherever the last one was left.
+    if told.iter().any(|(to, wire)| *to == HERE && matches!(wire, Some(LoungeWire::Siding(_)))) {
+        app.scrolls.remove(super::desk::LOBBY_LIST);
+    }
     app.with(|client: &mut Client, app| {
         app.with(|duels: &mut Duels, app| {
             for (to, wire) in told {

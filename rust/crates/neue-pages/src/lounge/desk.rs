@@ -32,6 +32,8 @@ const COPY: &str = "loungedesk:copy";
 const NETWORK: &str = "loungedesk:network";
 const DECK: &str = "loungedesk:deck";
 const BRING: &str = "loungedesk:bring";
+/// The box the lobby scrolls in.
+pub(super) const LOBBY_LIST: &str = "scroll:dialog:lobby";
 /// How wide the lobby stands, in dp.
 const WIDE: f32 = 760.0;
 /// How tall the lobby in it stands, in dp.
@@ -219,15 +221,24 @@ impl Dialog for Desk {
             }
             return Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
         };
-        parts.push(Self::address(kit, app, center));
-        parts.extend(self.bring(kit, client));
+        // While a match or a duel is on its room comes first: what friends open, and what one sits down with, is of before it.
+        let on = client.room().is_some_and(|room| room.playing || room.siding());
+        let mut before = vec![Self::address(kit, app, center)];
+        before.extend(self.bring(kit, client));
         if !self.results.is_empty() {
             let words = self.results.join(" \u{b7} ");
-            parts.push(labelled(kit, "Results here", vec![kit.words(&words, false, false)]));
+            before.push(labelled(kit, "Results here", vec![kit.words(&words, false, false)]));
         }
         // The lobby scrolls in a room of its own, so the dialog stands still whoever comes and goes.
-        let lobby = super::guest::scrolled(kit, app, "scroll:dialog:lobby", self.lobby.body(kit, app, client, false));
-        parts.push(lobby.outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(LOBBY))]));
+        let lobby = super::guest::scrolled(kit, app, LOBBY_LIST, self.lobby.body(kit, app, client, false));
+        let lobby = lobby.outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(LOBBY))]);
+        if on {
+            parts.push(lobby);
+            parts.extend(before);
+        } else {
+            parts.extend(before);
+            parts.push(lobby);
+        }
         Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth))
     }
 
