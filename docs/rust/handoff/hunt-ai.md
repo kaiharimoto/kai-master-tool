@@ -21,7 +21,8 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
    kept answers are left out** (`e4efc5f7e7`, `ac70b58d7d`, `becfaf32a4`, `4e9169c290`, `3a21b5ed81`, `871f51407d`): until they are written again the lanes `ai-compaction`, `ai-cli` and `ai-video` differ. `ac70b58d7d` and `becfaf32a4`
    also ask new questions, which `--write` cannot invent: take the six in that order first, and then write.
 11. **On the laid tree, 1 January** ([the chapter](#on-the-laid-tree-1-january)): eight nights of the app with nothing of it turned off, and what each kind of connection does in the middle of an answer. Four faults found and mended, one of them in
-   1.90.3 too: an empty block of text in an answer of Anthropic's ended its conversation for good (`87652b8731`).
+   1.90.3 too: an empty block of text in an answer of Anthropic's ended its conversation for good (`87652b8731`, B1664).
+12. **After it, the same day** ([the chapter](#what-reviewer-b-found-by-using-it-1-january)): B1649, B1685 and B1687 to B1689, all from reviewer B's hour with Ai and reading of the joined series.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
@@ -615,3 +616,19 @@ None of the three is in 1.90.3, which has no reports. A test of B1631's read wha
 Not asked: what DeepSeek and Gemini add to a call of their own is read from the host's name, so a server here cannot play them; their lanes hold it. Two calls by one id on Anthropic's wire: it names each for itself.
 
 **New words for kai to see before they join**: "The provider stopped this answer before its end. What it had said by then is kept."
+
+### What reviewer B found by using it (1 January)
+
+| Found | Was | Is |
+| --- | --- | --- |
+| B1649: the person opens another deck while Ai answers | a tool that names no deck changed the one that was opened: its cards, name, notes, playbook; its unsaved changes were saved | refused once, naming both (`neue-pages/src/tools/opened.rs`); from then on Ai has been told. What it opens itself or asks after counts as told. `edit_deck` says which deck it changed |
+| B1685: a window smaller than Ai's tools and instructions, some 48,000 tokens | summed up at every message, asked about twice, and the last message alone stood as it was said | nothing is summed up while what was said fits in what a summary would leave of it; one that is made there leaves half as much, and stands for some messages |
+| B1687: a night's reports | see above | and a run the app closed under before its root was heard of, read again, is told of; the computer stays awake while the last answer is looked at |
+| B1688: a question of the person's in a swarm's conversation after its run, stopped | charged to the run | theirs: whose an answer is, is known as it begins |
+| B1689: a note of Claude's that found no room beside an agent's | taken for read | Claude is told that the run ended first |
+
+- **What only reads goes by the open deck still** and does not say which it was: `hand_odds`, `playbook_search`, `validate_deck`. Nothing is written by them.
+- **The tools cannot be fewer for a small window at no loss.** They are 188 in this version, some 170,000 letters: App 43,000, Look 47,000, Meta 24,000, Memory 24,000, Build 13,000, Cards 7,000, Format 6,000, Ask 5,000. Each of them is something
+  the person may ask for from any page, so any that is left out is something Ai then says it cannot do.
+- **A sentence for kai**, not built: in Settings, Ai, under a connection whose window the person gave, and under the first answer on it: "This model reads about 32,000 tokens at once, and what Ai is told of the app is about 48,000. It may miss part of it. Give the model a larger window where you run
+  it, or choose another." Where no window is known nothing is said, since the app only took one.
