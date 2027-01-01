@@ -1,0 +1,46 @@
+# For the lead to put in as a workflow's file and start, by hand: two computers with one data folder on a share (B1601), and the line cut while
+# each writes. Made-up data; it releases nothing and writes nothing to the repository.
+name: Two computers on a share
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-two-on-a-share-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  share:
+    name: Windows, one folder by two lines
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      PYTHONUTF8: '1'
+      NEUE_THROWAWAY: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+
+      - name: One kept out, one cut, each cut, and one that slept
+        run: python -I tools/rewrite/two-on-a-share.py | tee said.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: two-on-a-share
+          path: said.txt
+          if-no-files-found: ignore

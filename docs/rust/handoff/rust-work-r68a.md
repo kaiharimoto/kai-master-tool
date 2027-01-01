@@ -905,3 +905,8 @@ hook 7bf9b63112 and the beat 804ea19719, with critic A's must in db2ef21a7b; the
 - **What writes by a path** asks `file_to_write`, or writes on this computer's own side (`of_this_computer`); `neue-lanes --test share_law` reads the sources for it and names the twelve files that do neither, with why.
 - **Left as it is, and said here**: a World's Python and the Mapper's training write some files of their own by themselves for as long as they run, also once the line is cut; they are files of that run alone. Two spellings of one server
   (its name and its number) are two folders to this computer: a second set of backups, and one question more than is needed.
+
+**1 January, 11:30 UTC**: critic A's yes to steps 1 and 2 (e478f28b67, 7bf9b63112, 804ea19719 with db2ef21a7b, d8a41f774b and 6804054ea2, only together), and to the order and the build of 3 to 5 with two musts; they and the shoulds are
+39d6b2cb42. Whole crates run at 8610c3af1e: operator, profile, store, host, app, ai, takes, sound, prior, and neue-pages to `recheck`, 0 failed; the rest of neue-pages and neue-runs not run to their end. **For kai to see before any of it is joined**:
+the question ([share-question.png](r68a/share-question.png)), and the two windows that wait, whose words are in `neue_core::files::open_there`. Still to do: a line in Settings that says where the copies on this computer lie, once kai has seen it.
+**The trial by two computers** is written (`tools/rewrite/two-on-a-share.py`, its job `r68a/rust-two-on-a-share.yml.txt`) and not yet pushed: nothing of it has run. Before it come B1690 to B1693, by the lead's word of 09:19 UTC.
