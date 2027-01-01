@@ -21,7 +21,7 @@ use crate::desk::Input;
 use crate::menus::Ask;
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::online::waits_for;
-use crate::shell::{After, App, Dialog, Drawn, Field, Menu, PageId, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 
 const TITLE: &str = "The Lounge";
 const DONE: &str = "loungedesk:done";
@@ -29,6 +29,7 @@ const OPEN: &str = "loungedesk:open";
 const SHUT: &str = "loungedesk:close";
 const SETTINGS: &str = "loungedesk:settings";
 const COPY: &str = "loungedesk:copy";
+const NETWORK: &str = "loungedesk:network";
 const DECK: &str = "loungedesk:deck";
 const BRING: &str = "loungedesk:bring";
 /// How wide the lobby stands, in dp.
@@ -114,16 +115,38 @@ fn labelled(kit: &Kit, label: &str, parts: Vec<Node>) -> Node {
 }
 
 impl Desk {
-    /// Where friends come in, and how its tunnel stands.
+    /// Where friends come in, and how its tunnel stands. An address is one another device can open, or there is none (B1721).
     fn address(kit: &Kit, app: &App, center: &Center) -> Node {
         let share = center.to_share(app);
-        let set = share.is_some();
-        let at = share.unwrap_or_else(|| format!("http://localhost:{}", app.settings().lounge.port));
+        let (none, alone) = (share.is_none(), center.nobody_can_come());
         let unit = kit.px(neue_kit::tokens::tokens().grid.unit as f32);
-        let mut row = vec![kit.words(&at, false, false).outside(vec![Modifier::Padding(unit, 0, unit, 0)])];
-        row.extend(set.then(|| act(kit, COPY, "Copy", ActionStyle::default())));
-        let mut parts = vec![kit.across(0, row).outside(vec![kit.flush_start()])];
-        parts.extend(center.tunnel.as_deref().map(|words| kit.words(words, false, true)));
+        let mut parts = Vec::new();
+        if let Some(at) = share {
+            let at = kit.words(&at, false, false).outside(vec![Modifier::Padding(unit, 0, unit, 0)]);
+            let row = vec![at, act(kit, COPY, "Copy", ActionStyle::default())];
+            parts.push(kit.across(0, row).outside(vec![kit.flush_start()]));
+        } else {
+            let place = crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
+            let words = format!(
+                "There is none yet that a friend could open. Friends on your network come in once Local network is on, and \
+                 from elsewhere by a tunnel, which is set up in {place}."
+            );
+            parts.push(kit.words(&words, false, true));
+        }
+        if none || alone {
+            let off = center.lan().is_none().then_some("This computer is on no network");
+            let (on, goes) = (
+                ActionStyle { disabled: off.is_some(), ..ActionStyle::default() },
+                ActionStyle { goes: true, ..ActionStyle::default() },
+            );
+            let on = kit.action("Turn on Local network", on).pressing(Press::new(NETWORK).unless(off.is_some(), off));
+            parts.push(
+                kit.across(unit, vec![on, act(kit, SETTINGS, "Settings", goes)]).outside(vec![kit.flush_start()]),
+            );
+        }
+        // That no tunnel leads here is said already where there is no address.
+        let tunnel = center.tunnel.as_deref().filter(|_| !(none && alone));
+        parts.extend(tunnel.map(|words| kit.words(words, false, true)));
         labelled(kit, "The address", parts)
     }
 
@@ -242,7 +265,7 @@ impl Dialog for Desk {
                 return After::Closes;
             }
             SETTINGS => {
-                app.go(PageId::Settings, None);
+                app.go_to_settings(SettingsTopic::Lounge);
                 return After::Closes;
             }
             COPY => {
@@ -250,6 +273,7 @@ impl Dialog for Desk {
                     app.asked.push(Ask::Copy { text, said: "The address is copied".into() });
                 }
             }
+            NETWORK => app.with(|center: &mut Center, app| center.lets_the_network_in(app)),
             BRING => self.brings(app),
             _ => {
                 let went = app.with(|client: &mut Client, app| self.lobby.chose(app, client, name));

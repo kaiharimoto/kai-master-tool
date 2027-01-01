@@ -169,3 +169,18 @@ fn no_code_of_the_app_says_places_as_the_studio_does() {
     let asked: Vec<&PathBuf> = files.iter().filter(|path| asks(path)).collect();
     assert!(asked.is_empty(), "{asked:?}");
 }
+
+/// Whoever presses something that leads to Settings is sent to the place it speaks of, and not to the first there is (B1722): the
+/// rail's own row and its key alone open Settings as such.
+#[test]
+fn what_leads_to_settings_leads_to_a_place_in_it() {
+    let mut files = Vec::new();
+    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../neue-pages/src"), &mut files);
+    let bare = |path: &PathBuf| fs::read_to_string(path).expect("a source").matches("PageId::Settings, None").count();
+    let found: BTreeMap<String, usize> = files
+        .iter()
+        .map(|path| (path.file_name().expect("a name").to_string_lossy().into_owned(), bare(path)))
+        .filter(|(_, many)| *many > 0)
+        .collect();
+    assert_eq!(found, BTreeMap::from([("rail.rs".to_string(), 1)]), "say where: App::go_to_settings");
+}

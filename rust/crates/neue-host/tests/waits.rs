@@ -431,9 +431,15 @@ fn syncs(desk: &mut Desk) {
 /// A door that opens and nobody comes to.
 struct Door;
 
+impl center::Holds for Door {
+    fn network(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 impl center::Ways for Door {
     fn open(&self, _: Arc<center::House>, _: u16, _: bool) -> Result<center::Opened, String> {
-        Ok(center::Opened { holds: Box::new(()), id: "a-door".into() })
+        Ok(center::Opened { holds: Box::new(Door), id: "a-door".into() })
     }
     fn tunnel(&self, _: center::Line, _: center::Ended) -> Result<(), String> {
         Ok(())

@@ -180,6 +180,25 @@ pub struct Holds {
     door: Arc<Door>,
     /// The port it answers on.
     pub port: u16,
+    /// Where else it does, since it was opened.
+    also: Mutex<Vec<Ipv4Addr>>,
+}
+
+impl Holds {
+    /// The same door at `at` too, this computer's address on its network: whoever is in it stays, and friends there may come.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be, in words.
+    pub fn answers_at(&self, at: Ipv4Addr) -> Result<(), String> {
+        let mut also = held(&self.also);
+        if !also.contains(&at) {
+            let listener = TcpListener::bind((at, self.port)).map_err(|why| why.to_string())?;
+            listens(&self.door, listener)?;
+            also.push(at);
+        }
+        Ok(())
+    }
 }
 
 impl Drop for Holds {
@@ -189,7 +208,9 @@ impl Drop for Holds {
         for place in held(&self.door.open).values() {
             let _ = place.stream.shutdown(Shutdown::Read);
         }
-        let _ = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)), KNOCK);
+        for at in std::iter::once(Ipv4Addr::LOCALHOST).chain(held(&self.also).drain(..)) {
+            let _ = TcpStream::connect_timeout(&SocketAddr::from((at, self.port)), KNOCK);
+        }
     }
 }
 
@@ -223,7 +244,13 @@ pub fn open(behind: Box<dyn Behind>, id: &str, port: u16, lan: bool) -> Result<H
         next: AtomicU64::new(1),
         most: handles::most().map_or(MOST, |all| (all / PART).clamp(1, MOST)),
     });
-    let hall = Arc::clone(&door);
+    listens(&door, listener)?;
+    Ok(Holds { door, port, also: Mutex::default() })
+}
+
+/// Whoever comes to `listener` let in, on a thread of its own, until the door is shut.
+fn listens(door: &Arc<Door>, listener: TcpListener) -> Result<(), String> {
+    let hall = Arc::clone(door);
     let listens = move || {
         for came in listener.incoming() {
             if hall.shut.load(Ordering::SeqCst) {
@@ -237,8 +264,7 @@ pub fn open(behind: Box<dyn Behind>, id: &str, port: u16, lan: bool) -> Result<H
         }
     };
     let named = thread::Builder::new().name("the Lounge's door".into()).spawn(listens);
-    named.map_err(|why| format!("no thread could be started: {why}"))?;
-    Ok(Holds { door, port })
+    named.map(drop).map_err(|why| format!("no thread could be started: {why}"))
 }
 
 /// A connection given a thread of its own, and a place: a stranger's, when there is none left.

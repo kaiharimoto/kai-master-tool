@@ -14,7 +14,7 @@ use neue_net::tunnel::{self, LOUNGE, Tunnel};
 use neue_net::ws;
 use neue_pages::card_back;
 use neue_pages::faces;
-use neue_pages::lounge::center::{Ended, House, Line, Opened, Says, TUNNEL, Ways};
+use neue_pages::lounge::center::{self, Ended, House, Line, Opened, Says, TUNNEL, Ways};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -62,12 +62,21 @@ pub fn tunnel(root: DataRoot, secrets: Secrets) -> Tunnel {
     Tunnel::new(tunnel::running(tunnel::cloudflared, LeftTunnel::new(root)), Box::new(move || secrets.get(TUNNEL)))
 }
 
+/// The door held open.
+struct Held(door::Holds);
+
+impl center::Holds for Held {
+    fn network(&self) -> Result<(), String> {
+        self.0.answers_at(lan_address().ok_or("this computer is on no network")?)
+    }
+}
+
 impl Ways for Desk {
     fn open(&self, house: Arc<House>, port: u16, lan: bool) -> Result<Opened, String> {
         let id = format!("{:016x}{:016x}", door::chance(), door::chance());
         let behind = Doorman { house, root: self.root.clone(), phones: self.phones.clone(), turns: Turns::default() };
         let holds = door::open(Box::new(behind), &id, port, lan)?;
-        Ok(Opened { holds: Box::new(holds), id })
+        Ok(Opened { holds: Box::new(Held(holds)), id })
     }
 
     fn tunnel(&self, line: Line, ended: Ended) -> Result<(), String> {

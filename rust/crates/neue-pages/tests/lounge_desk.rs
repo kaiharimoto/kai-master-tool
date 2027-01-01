@@ -116,6 +116,11 @@ fn dealt() -> (Table, Door, Friend, Friend) {
     (t, door, mira, kim)
 }
 
+/// Whether anything said has these words in it.
+fn part(t: &Table, words: &str) -> bool {
+    t.window.said().iter().any(|said| said.contains(words))
+}
+
 fn roll(t: &mut Table, mira: &Friend) {
     let act = |friend: &Friend, action| {
         friend.says(&LoungeWire::Table(TableWire { wire: Wire::Intent(Intent::new(1, vec![action], false)) }));
@@ -750,18 +755,54 @@ fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
     t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
-    assert_eq!(center(&t).tunnel.as_deref(), Some("No tunnel token yet: friends can only come in on this network"));
+    let alone = "No tunnel token yet, and Local network is off: nobody but this computer can come in";
+    assert_eq!(center(&t).tunnel.as_deref(), Some(alone));
     assert_eq!(door.0.lock().unwrap().wants, 0);
 
-    // The address it gives is one a friend can open, and there is one to copy only then (B1037).
-    assert!(t.window.says("http://localhost:47380") && !t.window.has("loungedesk:copy"));
+    // No address is given that a friend cannot open (B1037), and what is so is said once, with what changes it beside it (B1721).
+    assert!(!part(&t, "localhost") && !t.window.has("loungedesk:copy") && !part(&t, "No tunnel token yet"));
+    assert!(part(&t, "There is none yet that a friend could open"), "{:?}", t.window.said());
+    // Turned on in Settings, it is so from the next opening: the door that is open answers this computer alone still.
     t.window.hands.app.update_settings(|s| s.lounge.lan = true);
     t.window.hands.lay_out();
-    assert!(t.window.says("http://192.168.0.7:47380"), "{:?}", t.window.said());
+    assert!(!t.window.says("http://192.168.0.7:47380") && t.window.has("loungedesk:network"));
+    t.window.hands.app.update_settings(|s| s.lounge.lan = false);
+    t.window.hands.lay_out();
+
+    // Another program answers there: it is said, and no address is.
+    door.0.lock().unwrap().taken = true;
+    t.click("loungedesk:network");
+    assert!(t.window.says("The door does not answer on this network: it is in use"), "{:?}", t.window.said());
+    assert!(!t.window.says("http://192.168.0.7:47380"));
+    door.0.lock().unwrap().taken = false;
+    t.click("loungedesk:network");
+    assert!(t.window.hands.app.settings().lounge.lan && door.0.lock().unwrap().networks == 2);
+    assert!(!part(&t, "The door does not answer") && !t.window.has("loungedesk:network"));
+    assert!(t.window.says("http://192.168.0.7:47380") && part(&t, "friends can only come in on this network"));
     t.click("loungedesk:copy");
     assert!(
         matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "http://192.168.0.7:47380")
     );
+}
+
+/// An address of the person's own stands as they typed it; that nothing leads to it yet is said under it.
+#[test]
+fn an_address_with_nothing_behind_it_says_so() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    secrets.put(PASSCODE, "made-up").unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
+    t.window.hands.app.update_settings(|s| s.lounge.address = "https://duel.example.com".into());
+    t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
+    t.click("duel:setup:where:3");
+    t.click("loungedesk:open");
+    assert!(t.window.says("https://duel.example.com") && t.window.has("loungedesk:network"));
+    assert!(part(&t, "nobody but this computer can come in"), "{:?}", t.window.said());
+    // And the other press leads to the place itself, not to Settings' first (B1722).
+    t.click("loungedesk:settings");
+    assert_eq!(t.window.hands.shell.page(), PageId::Settings);
+    assert!(t.window.has("settings:lounge:lan:0"), "{:?}", t.window.said());
 }
 
 #[test]
@@ -809,7 +850,6 @@ fn the_decks_to_bring_are_in_the_order_they_were_last_changed() {
 /// the duel page like anybody else.
 #[test]
 fn ai_is_let_into_a_room_and_sat_across_from_the_person() {
-    let part = |t: &Table, words: &str| t.window.said().iter().any(|said| said.contains(words));
     let (mut t, _door) = opened();
     let script = connected(&mut t.window.hands.app);
     t.click("lounge:name");
@@ -1086,3 +1126,4 @@ fn the_rooms_key_goes_with_the_lounge() {
     let third = opens(&mut t);
     assert!(!third.contains(&first) && third.len() == 64, "{}", third.len());
 }
+

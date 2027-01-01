@@ -19,6 +19,9 @@ pub struct Seen {
     pub wants: usize,
     pub releases: usize,
     pub knocks: usize,
+    /// How often the door was asked to answer on the network too, and whether another program answers there.
+    pub networks: usize,
+    pub taken: bool,
     /// How often the computer was looked over.
     pub looks: usize,
     /// The computer the studio drew its pictures on, which has no `cloudflared`.
@@ -30,6 +33,14 @@ pub struct Seen {
 pub struct Door(pub Arc<Mutex<Seen>>);
 
 struct Holds(Arc<Mutex<Seen>>);
+
+impl center::Holds for Holds {
+    fn network(&self) -> Result<(), String> {
+        let mut seen = self.0.lock().unwrap();
+        seen.networks += 1;
+        if seen.taken { Err("it is in use".into()) } else { Ok(()) }
+    }
+}
 
 impl Drop for Holds {
     fn drop(&mut self) {

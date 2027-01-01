@@ -333,6 +333,29 @@ fn a_door_for_this_computer_is_at_its_own_address_alone() {
     }
 }
 
+/// It answers on the network too from the moment that is wanted: whoever is in it stays, and both are shut with it (B1721).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_door_that_is_open_is_opened_to_the_network_as_well() {
+    let (_house, holds) = opened();
+    let port = holds.port;
+    let here = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let taken = std::net::TcpListener::bind(("127.0.0.2", port)).unwrap();
+    assert!(holds.answers_at([127, 0, 0, 2].into()).is_err(), "another program's");
+    drop(taken);
+    holds.answers_at([127, 0, 0, 2].into()).unwrap();
+    holds.answers_at([127, 0, 0, 2].into()).unwrap();
+    assert!(TcpStream::connect(("127.0.0.2", port)).is_ok());
+    assert_eq!(enter(port, RIGHT, None).status, 204);
+    drop(here);
+    drop(holds);
+    let until = Instant::now() + Duration::from_secs(5);
+    while TcpStream::connect(("127.0.0.2", port)).is_ok() || TcpStream::connect(("127.0.0.1", port)).is_ok() {
+        assert!(Instant::now() < until, "it is shut everywhere");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn a_fresh_address_for_every_guess_buys_no_fresh_guesses() {
     let (_house, holds) = opened();

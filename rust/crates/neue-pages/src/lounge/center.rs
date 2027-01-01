@@ -7,7 +7,6 @@
 //! time; while it is full, the door reads nothing more. A clock of its own ticks while the Lounge is open, and nothing runs
 //! while it is closed.
 
-use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -83,9 +82,19 @@ pub type Ended = Arc<dyn Fn(i32) + Send + Sync>;
 /// The door open: what holds it so, and its own word for itself, which *Test the address* knows it by.
 pub struct Opened {
     /// Let go of, it shuts.
-    pub holds: Box<dyn Any>,
+    pub holds: Box<dyn Holds>,
     /// Its id.
     pub id: String,
+}
+
+/// What holds a door open until it is let go of.
+pub trait Holds {
+    /// It answers on this computer's network too from now on, and nobody in it is disturbed.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot, in words.
+    fn network(&self) -> Result<(), String>;
 }
 
 /// The ways to a door, as the app has them (`neue_net`'s `door` and `tunnel`).
@@ -227,6 +236,8 @@ struct Open {
     host: LoungeHost,
     house: Arc<House>,
     opened: Opened,
+    /// It answers on this computer's network, and not this computer alone: as Local network was when it was opened, or since.
+    wide: bool,
     says: HashMap<u64, Says>,
     /// The cards the door was given, and how many times it was.
     pool: Option<Arc<CardIndex>>,
@@ -392,8 +403,39 @@ impl Center {
         if !neue_core::kotlin::is_blank(&prefs.address) {
             return Some(prefs.address.clone());
         }
-        let ip = self.lan().filter(|_| prefs.lan)?;
+        // Turned on since the door was opened, it is so from the next time.
+        let wide = self.open.as_ref().map_or(prefs.lan, |open| open.wide);
+        let ip = self.lan().filter(|_| wide)?;
         Some(format!("http://{ip}:{}", prefs.port))
+    }
+
+    /// Whether friends have no way in as it stands: the door answers this computer alone, and no tunnel can lead to it.
+    pub(crate) fn nobody_can_come(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| !open.wide) && !self.has_token
+    }
+
+    /// Local network turned on by the person, for the door that is open too: whoever is there stays.
+    pub(crate) fn lets_the_network_in(&mut self, app: &mut App) {
+        app.update_settings(|s| s.lounge.lan = true);
+        let Some(open) = self.open.as_mut().filter(|open| !open.wide) else { return };
+        match open.opened.holds.network() {
+            Ok(()) => {
+                (open.wide, self.problem) = (true, None);
+                if !self.has_token {
+                    self.tunnel = Some(self.no_token());
+                }
+            }
+            Err(why) => self.problem = Some(format!("The door does not answer on this network: {why}")),
+        }
+    }
+
+    /// What is said where the tunnel has no token.
+    fn no_token(&self) -> String {
+        if self.nobody_can_come() {
+            "No tunnel token yet, and Local network is off: nobody but this computer can come in".into()
+        } else {
+            "No tunnel token yet: friends can only come in on this network".into()
+        }
     }
 
     /// This computer's address on its own network.
@@ -539,7 +581,8 @@ impl Center {
                 "The Lounge's duels are not kept on this computer as they go, so an app that crashed would lose them: {why}"
             )),
         }
-        let mut open = Open { number, host, house, opened, says: HashMap::new(), pool: None, pools: 0 };
+        let mut open =
+            Open { number, host, house, opened, wide: prefs.lan, says: HashMap::new(), pool: None, pools: 0 };
         app.with(|client: &mut Client, _| {
             *client = Client::default();
             // Kotlin's window never asks, and shows its person none of their decks until they bring one.
@@ -578,7 +621,7 @@ impl Center {
     pub fn start_tunnel(&mut self, app: &App) {
         let (Some(ways), Some(open)) = (&self.ways, &self.open) else { return };
         if !self.has_token {
-            self.tunnel = Some("No tunnel token yet: friends can only come in on this network".into());
+            self.tunnel = Some(self.no_token());
             return;
         }
         self.tunnel = Some("Connecting\u{2026}".into());
