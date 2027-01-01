@@ -498,15 +498,12 @@ fn a_deck_whose_cards_have_not_come_is_not_said_to_fail() {
         ("l", "Ready to register"),
         ("l", "To do"),
         ("t", "The deck is not checked yet"),
-        ("tq", "No card pool yet."),
+        ("tq", "No cards yet."),
     ]);
     never(&window, "The deck is not legal");
     never(&window, "Passcode");
     let (_, said) = common::mapper::asked(&mut window, "prep_state", "{}");
-    assert!(
-        said.contains("\u{b7} The deck is not checked yet: No card pool yet.") && !said.contains("Passcode"),
-        "{said}"
-    );
+    assert!(said.contains("\u{b7} The deck is not checked yet: No cards yet.") && !said.contains("Passcode"), "{said}");
     tab(&mut window, 3);
     never(&window, "The deck is not legal");
 }

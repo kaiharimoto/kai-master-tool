@@ -1046,6 +1046,7 @@ fn reaching_out(
     secrets: Option<&Secrets>,
     tunnel: Option<Tunnel>,
 ) -> Option<(Arc<neue_runs::crews::Runs>, Arc<dyn CrewWrites>)> {
+    offline::opens(app);
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));

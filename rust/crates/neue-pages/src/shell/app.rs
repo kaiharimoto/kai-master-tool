@@ -600,7 +600,7 @@ impl App {
         let taken = shot::follow(self);
         let paired = remote::follow(self);
         let listed = lists::follow(self);
-        let found = self.builder.seek() || listed;
+        let found = self.builder.seek() || listed || crate::offline::follow(self);
         field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 

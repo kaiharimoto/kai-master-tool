@@ -568,6 +568,8 @@ impl Host {
         self.focused = focused;
         sync::looked_at(&mut self.app, focused);
         if focused {
+            let now = self.now();
+            neue_pages::offline::looked_at(&mut self.app, now);
             self.shown = None;
             self.somebody(self.now());
         } else {
