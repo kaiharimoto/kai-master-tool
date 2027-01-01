@@ -12,6 +12,8 @@ use crate::kotlin;
 
 /// `REFUSED_FOLDERS`: refused whole: the keys, a command-line app's working folder, the study browser's logins.
 pub const REFUSED_FOLDERS: &[&str] = &["secrets", "cli-run", "browser"];
+/// Which computers have a data folder on a share open (`neue_core::files::open_there`): their names are other people's too. Rust alone.
+const OPEN_THERE: &str = "open";
 /// Under `backups/`: the copies of the whole folder kept before it was taken over (`neue_store::adopt`), and what a way back put
 /// aside. Every file of theirs stands in its own place too, where the rules below are asked of it.
 const REFUSED_COPIES: &[&str] = &["before-", "replaced"];
@@ -87,6 +89,9 @@ pub fn refusal(rel: &str) -> Option<String> {
     let first = segments[0];
     if REFUSED_FOLDERS.contains(&first) {
         return Some(format!("{first}/ is never opened: keys and logins live there"));
+    }
+    if kotlin::lowercase(first) == OPEN_THERE {
+        return Some(format!("{first}/ is never opened: the names of the computers that use this folder are there"));
     }
     if let [backups, copy, ..] = segments[..]
         && kotlin::lowercase(backups) == "backups"

@@ -356,6 +356,10 @@ fn refused_paths_are_refused() {
     // Refused by its name, so that nothing is told of what is there.
     let why = |path: &str| files.resolve(path).expect_err(path);
     assert_eq!(why("secrets/credentials.json"), why("secrets/no-such-file"));
+    // B1601: which computers have a folder on a share open.
+    for path in ["open", "Open/desk1234.json", "open/desk1234.json"] {
+        assert!(why(path).contains("the names of the computers"), "{path}: {}", why(path));
+    }
     for path in ["logs/neue.log", "ai/crews/c1/log-1000.jsonl", "", "ai", "logs//neue.log"] {
         assert!(files.resolve(path).is_ok(), "{path}: {:?}", files.resolve(path));
     }

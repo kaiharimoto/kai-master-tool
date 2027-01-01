@@ -23,6 +23,7 @@ fn windows() -> Env {
         chosen: Var::Unset,
         working: text("C:\\Program Files\\Neue Rs Preview"),
         other_homes: Vec::new(),
+        shares: false,
     }
 }
 
@@ -37,6 +38,7 @@ fn mac() -> Env {
         chosen: Var::Unset,
         working: text("/"),
         other_homes: Vec::new(),
+        shares: false,
     }
 }
 
@@ -498,6 +500,7 @@ fn here(base: &Path, chosen: &Path) -> Env {
         chosen: text(chosen.to_str().expect("text")),
         working: text(base.to_str().expect("text")),
         other_homes: Vec::new(),
+        shares: false,
     }
 }
 
@@ -1676,4 +1679,49 @@ fn a_file_changed_while_the_next_was_written_is_not_written_over() {
     assert_eq!(root.files("made").expect("listed"), ["made/a.json"], "nothing half written is left");
     assert!(root.write_if("made/a.json", b"what came", || true).expect("written"));
     assert_eq!(root.read("made/a.json").expect("there"), b"what came");
+}
+
+/// B1601: the app's own folder may be on a share, by its name or by a drive's; and the preview's never, nor what Windows writes as a share and
+/// is none.
+#[test]
+fn the_apps_own_folder_may_be_on_a_share_and_no_other() {
+    let there = |env: Env| Env { shares: true, ..env };
+    let roaming = |folder: &str| Env { appdata: text(folder), ..windows() };
+    let on_it = kotlins_folder(&there(roaming("\\\\server\\people\\someone\\Roaming"))).expect("decided");
+    assert!(on_it.is_on_a_share() && on_it.text() == "\\\\server\\people\\someone\\Roaming\\NeueMasterTool");
+    // The home itself there, and no variable.
+    let home = Env { home: text("\\\\server\\people\\someone"), appdata: Var::Unset, ..windows() };
+    assert!(kotlins_folder(&there(home.clone())).expect("decided").is_on_a_share());
+    assert!(!kotlins_folder(&there(windows())).expect("decided").is_on_a_share());
+    for folder in
+        ["\\\\localhost\\C$\\Users\\someone\\AppData\\Roaming", "\\\\server@SSL\\DavWWWRoot\\x", "\\\\.\\pipe\\x"]
+    {
+        let refused = kotlins_folder(&there(roaming(folder))).expect_err(folder).to_string();
+        let words = "Neue cannot keep its data in a network folder of this kind. Nothing was changed.";
+        assert!(refused.starts_with(words) || folder.starts_with("\\\\.\\"), "{refused}");
+    }
+    // The preview asks with none allowed, and every folder of Kotlin's has to be known to it.
+    for env in [roaming("\\\\server\\people\\someone\\Roaming"), home] {
+        assert!(plan(&env).is_err() || production_roots(&env).is_err(), "{env:?}");
+        assert!(production_roots(&there(env)).is_ok());
+    }
+    assert!(plan(&choosing(&windows(), "\\\\server\\people\\preview")).is_err());
+    assert!(!Env::of_process().expect("this one's").shares);
+}
+
+/// Of a folder on this computer's own disk no server is asked, whatever else of the person's is on one.
+#[test]
+fn a_folder_on_its_own_disk_has_no_line() {
+    let dir = TempDir::new().expect("a folder");
+    let base = dir.path().canonicalize().expect("its real path");
+    let home = base.join("home");
+    fs::create_dir(&home).expect("made");
+    let env =
+        Env { home: text(home.to_str().expect("text")), xdg_data_home: Var::Unset, ..Env::of_process().expect("one") };
+    let env = Env { other_homes: Vec::new(), ..env };
+    if env.os != Os::Linux {
+        return;
+    }
+    let root = DataRoot::open_kotlins_in(&env).expect("opened");
+    assert!(!root.on_a_share() && root.write("a.json", b"a").is_ok());
 }
