@@ -53,6 +53,9 @@ const FAILED_ACROSS: f32 = 4.0;
 const FAILED_DOWN: f32 = 2.0;
 const FAILED_LINES: usize = 4;
 
+/// The narrowest a card stands that carries its name, in dp: under it the name's block holds a few letters, or none.
+const CARRIES_A_NAME: f32 = 80.0;
+
 /// The most pictures kept decoded beside those drawn now; the ones drawn longest ago go first, and are read again from
 /// the preview's own cache when they are drawn again. Coil's memory cache is a quarter of the JVM's heap
 /// (`ImageLoading.kt:29-33`); YGOPRODeck's small render is 268 × 391, about 420 KB decoded, so this is about 170 MB,
@@ -347,6 +350,20 @@ impl Faces {
         if asked.1.insert(passcode) {
             asked.0.push(passcode);
         }
+    }
+
+    /// Whether `card`, `width` dp wide, would stand in `slot` as a paper square with no name that can be read: its picture could
+    /// not be had for want of a network, and it is too small to carry its name. What asks shows the name in the card's place, and the picture is
+    /// wanted as if it were drawn, so that it comes back with the network.
+    pub fn nameless(&self, slot: Slot, card: &Card, width: f32) -> bool {
+        let drawn = self.drawn_in(slot, card);
+        self.stands(drawn);
+        width < CARRIES_A_NAME && self.missed.contains(&drawn) && self.lacks(drawn)
+    }
+
+    /// Whether the picture for `passcode` failed and no other of it is here.
+    fn lacks(&self, passcode: i32) -> bool {
+        !self.has(passcode) && self.failed(passcode) && !self.has_sharp(passcode)
     }
 
     /// The picture for `passcode` failed (`AsyncImagePainter.State.Error`): its face is its name, until it is drawn
@@ -1254,7 +1271,7 @@ pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, heigh
     let shines = shown.shines && faces.shine.get().style != Style::Off;
     let draw = if shines { foiled(kit, faces, slot, card, width) } else { picture(kit, faces, slot, card, width) };
     let drawn = faces.drawn_in(slot, card);
-    let failed = !faces.has(drawn) && faces.failed(drawn) && !faces.has_sharp(drawn);
+    let failed = faces.lacks(drawn);
     let mut marks = Vec::new();
     if failed {
         marks.push(unavailable(kit, &card.name));
