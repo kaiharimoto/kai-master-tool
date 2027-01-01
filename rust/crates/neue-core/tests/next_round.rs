@@ -11,7 +11,7 @@ fn round(deck: Option<&str>) -> NextRound {
 #[test]
 fn what_is_kept_is_read_again_and_what_does_not_read_is_no_round() {
     for deck in [None, Some("d-1")] {
-        assert_eq!(next_round::read(&next_round::write(&round(deck))), Some(round(deck)));
+        assert_eq!(next_round::read(&next_round::write(&round(deck)).expect("written")), Some(round(deck)));
     }
     assert_eq!(
         next_round::read(r#"{"event":"ev-1","against":"Glass Heron","later":[1]}"#),

@@ -146,6 +146,9 @@ def blame(stdout, turn):
             for x in m['message']['spans']:
                 if not x['is_primary'] and 'initialized here' in (x['label'] or ''):
                     bad |= dropping(src, x['line_start'] - 1)
+                # Or it has none to begin with, and the branches that set it are themselves left out.
+                elif 'condition is `false`' in (x['label'] or '') and 'not initialized' in x['label']:
+                    bad |= ids_of(src[x['line_start'] - 1])
             continue
         ids, k = set(), 0
         for k in range(30):

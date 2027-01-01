@@ -22,7 +22,7 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use super::{Foe, PLAIN, PRIMARY, Sheet, foes, game, ledger, plan, played, stands};
+use super::{Foe, PLAIN, PRIMARY, Sheet, foes, game, ledger, plan, played, stands, typed_as};
 use crate::inspector::percent;
 use crate::parts::figures;
 use crate::prep::{ALL_VERSIONS, Prep as Kept};
@@ -176,6 +176,9 @@ impl Log {
     /// The game logged as it stands, and a note that takes it back.
     fn record(&mut self, app: &mut App, result: &str, words: &str) {
         let Some(foe) = self.against() else { return };
+        // A name typed that a deck of the field has is that deck.
+        let typed = if self.foe.is_none() { typed_as(opponents(app), &foe.name) } else { None };
+        let foe = typed.unwrap_or(foe);
         let (turn, going) = self.turn();
         let id = app.with(|prep: &mut Kept, app| {
             let webs = app.held::<Webs>();
@@ -227,7 +230,7 @@ fn opponents(app: &App) -> Vec<Foe> {
     let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return Vec::new() };
     let Some((_, web, mine)) = stands(prep, webs) else { return Vec::new() };
     let mut foes = foes(webs, web, mine.map(|d| d.entry.id.as_str()));
-    let loose = mine.map(|d| webs::in_use(app, d).matchups).unwrap_or_default();
+    let loose = mine.map(|d| webs::in_use_at_event(app, d).matchups).unwrap_or_default();
     let loose: Vec<Foe> = loose
         .into_iter()
         .filter(|m| !foes.iter().any(|f| Some(&f.key) == m.deck_id.as_ref()))

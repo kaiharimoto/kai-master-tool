@@ -12,12 +12,12 @@ use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
-use super::{Foe, GOES, OPENS, PLAIN, Prep, Sheet, foes, game, played, practice, side, stands};
+use super::{Foe, GOES, OPENS, PLAIN, Prep, Sheet, foes, game, played, practice, side, stands, typed_as};
 use crate::library::fixed;
 use crate::menus::Ask;
-use crate::prep::Prep as Kept;
+use crate::prep::{Prep as Kept, called};
 use crate::shell::{App, Note};
-use crate::webs::Webs;
+use crate::webs::{Webs, Whom};
 
 pub(super) const AGAINST: &str = "prep:in:round";
 /// A deck of the field the round is against, and how it ended, by their places.
@@ -64,7 +64,7 @@ fn next(rounds: &[&TestGame]) -> i32 {
 fn foe(app: &App) -> Option<Foe> {
     let (prep, webs) = (app.held::<Kept>()?, app.held::<Webs>()?);
     let (_, web, mine) = stands(prep, webs)?;
-    foes(webs, web, mine.map(|d| d.entry.id.as_str())).into_iter().find(|foe| foe.name == prep.against())
+    typed_as(foes(webs, web, mine.map(|d| d.entry.id.as_str())), prep.against())
 }
 
 pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
@@ -83,7 +83,7 @@ pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
         let Some((_, web, mine)) = stands(prep, webs) else { return true };
         let Some(foe) = foes(webs, web, mine.map(|d| d.entry.id.as_str())).into_iter().nth(at) else { return true };
         app.with(|prep: &mut Kept, _| {
-            let who = if prep.against() == foe.name { "" } else { &foe.name };
+            let who = if called(&foe.name, prep.against()) { "" } else { &foe.name };
             prep.set_against(who);
         });
     } else if let Some(id) = name.strip_prefix(ROUND) {
@@ -93,11 +93,7 @@ pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
         let who = game.filter(|_| !again).map(|g| g.opponent_name.clone());
         if let Some(who) = who {
             page.mending = Some(id.to_string());
-            page.waits = app.with(|prep: &mut Kept, _| {
-                let waits = prep.against().to_string();
-                prep.set_against(if who == UNKNOWN { "" } else { &who });
-                waits
-            });
+            app.with(|prep: &mut Kept, _| prep.mends(if who == UNKNOWN { "" } else { &who }));
         }
     } else if name == KEEP {
         mend(page, app, None);
@@ -110,8 +106,9 @@ pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
             record(app, label, result);
         }
     } else if name == SIDING {
-        let against = foe(app).map(|foe| foe.key);
-        side(app, against.as_deref());
+        let typed = app.held::<Kept>().map(|prep| kotlin::trim(prep.against()).to_string()).unwrap_or_default();
+        let (foe, named) = (foe(app), Some(typed.as_str()).filter(|name| !name.is_empty()));
+        side(app, foe.as_ref().map(|foe| Whom::Deck(&foe.key)).or(named.map(Whom::Called)));
     } else if name == CLOCK {
         app.asked.push(Ask::Companion);
     } else {
@@ -124,8 +121,9 @@ pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
 fn opponent(against: &str, prep: &Kept, webs: &Webs) -> (String, String) {
     let who = kotlin::trim(against);
     let field = stands(prep, webs).map(|(_, web, mine)| foes(webs, web, mine.map(|d| d.entry.id.as_str())));
-    let key = field.into_iter().flatten().find(|f| f.name == against).map_or_else(|| who.to_string(), |f| f.key);
-    (key, if who.is_empty() { UNKNOWN } else { who }.to_string())
+    let deck = field.and_then(|field| typed_as(field, who));
+    let (key, name) = deck.map_or_else(|| (who.to_string(), who.to_string()), |deck| (deck.key, deck.name));
+    (key, if kotlin::is_blank(&name) { UNKNOWN.to_string() } else { name })
 }
 
 /// The round being mended kept with who is written below, and ended as pressed, or as it was: every other thing said of it
@@ -193,7 +191,7 @@ fn record(app: &mut App, label: &str, result: &str) {
     app.notes.say(note.with("Undo", move |app| {
         app.with(|prep: &mut Kept, app| {
             prep.remove_game(app, &id);
-            prep.set_against(&against);
+            prep.next_against(&against);
         });
     }));
 }
@@ -307,7 +305,7 @@ fn log(sheet: &Sheet<'_>) -> Node {
     let field = foes(sheet.webs, sheet.web, sheet.mine.map(|d| d.entry.id.as_str()));
     let against = sheet.prep.against();
     let picks = field.iter().enumerate().map(|(i, f)| {
-        sheet.pick((&f.name, None), against == f.name, Press::new(format!("{FOE}{i}")).caption("Against"))
+        sheet.pick((&f.name, None), called(&f.name, against), Press::new(format!("{FOE}{i}")).caption("Against"))
     });
     lines.push(sheet.flow((0.0, 0.0), picks.collect()));
     lines.push(sheet.named_deck(AGAINST, "Their deck"));

@@ -113,10 +113,7 @@ class Device(day.Emulator):
         since, anew = self.mark(), not self.pid()
         self.shell(f"am start -n {self.activity}")
         self.comes(self.in_front, 20)
-        # A process begun anew says its page with the first frame, and Android hands its window no finger until it is focused: it dropped the
-        # press on Guide 0.7 s before that (run 53125599294, the tablet).
-        if anew and not self.says("NeueLife", "focus gained", since, 30):
-            print("after 30 s Android has given the app's new window no presses", flush=True)
+        self.given_presses(since, anew)
 
     def more(self, name):
         # A tablet has every page in its index.
@@ -143,7 +140,7 @@ class Device(day.Emulator):
         return [words for words, _ in self.told()]
 
     def told(self):
-        """The same, each with its middle."""
+        """The same, each with its middle. What a list has out of sight is told too, and with a place of no size: it cannot be pressed there."""
         self.shell("rm -f /sdcard/versions.xml; uiautomator dump /sdcard/versions.xml > /dev/null 2>&1")
         said = self.shell("cat /sdcard/versions.xml 2> /dev/null")
         told = []
@@ -152,7 +149,7 @@ class Device(day.Emulator):
             at = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
             if f'package="{self.pkg}"' in node and words and at:
                 l, t, r, b = map(int, at.groups())
-                told.append((html.unescape(words[0]), ((l + r) // 2, (t + b) // 2)))
+                told.append((html.unescape(words[0]), ((l + r) // 2, (t + b) // 2) if r - l >= 30 and b - t >= 30 else None))
         return told
 
     def unwritten(self, path):
@@ -824,7 +821,7 @@ class Versions(day.Day):
         """Ai asked, Android's question for notifications answered, the app put away, and the answer told of."""
         phone = self.phone
         self.comes_home()
-        phone.tap("ai:badge", 2)
+        self.opens_ai()
         phone.tap("ai:box")
         phone.types("How many lanterns")
         phone.wait(1)
@@ -897,7 +894,7 @@ class Versions(day.Day):
         """Swiped out of the recent apps by a finger while Ai answers, and opened again: what it had said so far is kept (B1300)."""
         phone = self.phone
         self.comes_home()
-        phone.tap("ai:badge", 2)
+        self.opens_ai()
         phone.tap("ai:box")
         words = "Count the lanterns once more and take your time"
         phone.types(words)
@@ -953,8 +950,7 @@ class Versions(day.Day):
         # Its page is laid out before Android gives the window its touches: one pressed in between is nobody's (run 52365141491).
         phone.says("NeueLife", "focus gained", since, 20)
         phone.wait(2)
-        if not phone.stands("ai:box", 2):
-            phone.tap("ai:badge", 2)
+        self.opens_ai()
         phone.tap("ai:more")
         phone.tap("ai:directory:scope:2")
         phone.tap("ai:directory:row:0")
@@ -1074,10 +1070,9 @@ class Versions(day.Day):
         """The thing whose words are or begin with `words`, which its page gives no name; drawn up to where a menu has it further `down`, at that
         part of the page's width."""
         phone, found = self.phone, []
-        left, top = (0, 0) if self.here else phone.at
 
         def there():
-            found[:] = [at for said, at in phone.told() if said.startswith(words)]
+            found[:] = [at for said, at in phone.told() if at and said.startswith(words)]
             return bool(found)
 
         for _ in range(8 if down else 1):
@@ -1089,8 +1084,8 @@ class Versions(day.Day):
                 phone.wait(1)
         if not found:
             raise Gone(f"nothing says {words!r} on the page: {'; '.join(said for said, _ in phone.told())[:400]}")
-        x, y = found[0]
-        phone.press(x - left, y - top)
+        # Where it stands on the screen, which is what is pressed: less the bar over the page it was the row above (run 53125599294, Android 9).
+        phone.press(*found[0])
         phone.wait(2)
 
     def half_written(self):
@@ -1135,7 +1130,7 @@ class Versions(day.Day):
             self.presses("Restyle", 0.65)
 
         def memory():
-            phone.tap("ai:badge", 2)
+            self.opens_ai()
             phone.tap("ai:more", 2)
             self.presses("Read Ai")
             self.presses("Edit")
@@ -1196,7 +1191,7 @@ class Versions(day.Day):
         phone.shell(f"run-as {phone.pkg} mkdir -p cache/shared")
         for kind, surely, size, file in KINDS:
             self.comes_home()
-            phone.tap("ai:badge", 2)
+            self.opens_ai()
             came, read, since = self.lets_go(kind, file)
             box = read and phone.comes(lambda: any(name.startswith("ai:out:") for name in phone.page()["boxes"]), 10)
             phone.picture(f"13-a-{kind}")
@@ -1232,6 +1227,9 @@ class Versions(day.Day):
         media = "present/media"
         self.comes_home()
         self.goes("present")
+        # A step that ended early leaves the talk it was in open.
+        if phone.stands("present:bar:back", 3):
+            phone.tap("present:bar:back", 3)
         if not phone.comes(lambda: "present:new" in phone.page()["boxes"], 20):
             self.held(False, "Present is opened")
             return

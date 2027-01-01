@@ -7,7 +7,7 @@ use crate::duel::provenance::Provenance;
 use crate::duel::search::regret::jcompare;
 use crate::kotlin;
 
-use super::misplay_rate::{MarkCount, Month, judged};
+use super::misplay_rate::{self, MarkCount, Month, judged};
 use super::review::{Judged, Mark, ReviewBook};
 use super::{ai_beside_you, prior_print, win_chance};
 
@@ -67,6 +67,11 @@ pub fn list(books: &[ReviewBook], months: &[Month], names: &dyn Fn(&str) -> Stri
                 m.decisions,
                 m.inaccuracies
             ));
+        }
+        let before = misplay_rate::from_before(books, &|_, j| j.by.as_deref() == Some(Provenance::PERSON));
+        if !before.is_empty() {
+            out.push(misplay_rate::before_words(before.len()));
+            out.extend(before.iter().map(|b| format!("- {}", b.replay)));
         }
     }
     if let Some(r) = ai_beside_you::read(books) {

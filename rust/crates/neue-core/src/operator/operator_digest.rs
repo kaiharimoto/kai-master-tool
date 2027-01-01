@@ -5,8 +5,8 @@
 
 use std::fmt::Write;
 
-use super::decision_log::{DecidedWho, Decision};
-use super::operator_inbox::{InboxMessage, NOTICE, OperatorReader, from_ai, one};
+use super::decision_log::{DecidedWho, Decision, SETTING};
+use super::operator_inbox::{InboxMessage, NOTICE, OperatorReader, from_ai};
 use super::operator_log::{LENIENT, OperatorAlive, OperatorCall};
 use super::runs_brief::tallied;
 use super::{operator_codes, operator_tools};
@@ -75,15 +75,25 @@ fn s(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
-fn named(all: &[String]) -> String {
+fn listed(all: &[String]) -> String {
     let more = all.len().saturating_sub(NAMED);
     let more = if more > 0 { format!(" and {more} more") } else { String::new() };
     format!("{}{more}", all[..all.len().min(NAMED)].join(", "))
 }
 
+/// A name or a word out of a file: as it is where it is one plain word, and else quoted on this line.
+fn named(text: &str) -> String {
+    one_line::called(text, one_line::MAX)
+}
+
+/// What came of a decision: what a setting was set to is Claude's own word, and the rest are words of a file's.
+fn outcome(x: &Decision) -> String {
+    if x.kind == SETTING { one_line::of(&x.outcome, one_line::MAX, false) } else { named(&x.outcome) }
+}
+
 /// Each value and how many, as "value n".
 fn counted(items: impl Iterator<Item = String>) -> String {
-    tallied(items).iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")
+    tallied(items).iter().map(|(k, n)| format!("{} {n}", named(k))).collect::<Vec<_>>().join(", ")
 }
 
 fn because(why: Option<&str>) -> String {
@@ -118,7 +128,7 @@ pub fn of(d: &DigestInput, time: impl Fn(i64) -> String) -> String {
     decided(&mut out, d);
     // A campaign with many drafts held for the person; it goes on meanwhile.
     if !d.reviews.is_empty() {
-        let _ = writeln!(out, "Waiting for review: {}. [ai/swarm/]", named(&d.reviews));
+        let _ = writeln!(out, "Waiting for review: {}. [ai/swarm/]", listed(&d.reviews));
     }
     refused(&mut out, d, &calls);
     channel(&mut out, d, &calls);
@@ -143,13 +153,13 @@ pub fn of(d: &DigestInput, time: impl Fn(i64) -> String) -> String {
 /// `waits(id, name, words)`: campaign `id` waiting for the person, `words` as the app tells them (`ForReview.words`).
 #[must_use]
 pub fn waits(id: &str, name: &str, words: &str) -> String {
-    let name = one_line::of(if kotlin::is_blank(name) { id } else { name }, 80, false);
+    let name = one_line::called(if kotlin::is_blank(name) { id } else { name }, 80);
     format!("{name} ({id}) tells the owner \u{201c}{words}\u{201d}")
 }
 
 fn ran(out: &mut String, d: &DigestInput, runs: &[&RunTrace]) {
     let begun = d.crews.iter().filter(|c| (d.from..=d.to).contains(&c.started));
-    let begun: Vec<String> = begun.map(|c| one(&c.conversation)).collect();
+    let begun: Vec<String> = begun.map(|c| named(&c.conversation)).collect();
     if runs.is_empty() && begun.is_empty() {
         out.push_str("Ran: nothing.\n");
         return;
@@ -159,11 +169,11 @@ fn ran(out: &mut String, d: &DigestInput, runs: &[&RunTrace]) {
         let mode = |r: &&RunTrace| if kotlin::is_blank(&r.mode) { "chat".to_string() } else { r.mode.clone() };
         let mut modes = tallied(runs.iter().map(mode));
         modes.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-        let modes: Vec<String> = modes.iter().map(|(m, n)| format!("{m} {n}")).collect();
+        let modes: Vec<String> = modes.iter().map(|(m, n)| format!("{} {n}", named(m))).collect();
         let _ = write!(out, " ({})", modes.join(", "));
     }
     if !begun.is_empty() {
-        let _ = write!(out, "; {} crew{} begun: {}", begun.len(), s(begun.len()), named(&begun));
+        let _ = write!(out, "; {} crew{} begun: {}", begun.len(), s(begun.len()), listed(&begun));
     }
     out.push_str(". [ai/traces/, ai/crews/]\n");
 }
@@ -182,14 +192,14 @@ fn ended(out: &mut String, d: &DigestInput) {
     }
     out.push_str("Ended:");
     for c in over.iter().take(NAMED) {
-        let _ = write!(out, " crew {} over{};", one(&c.conversation), because(c.snapshot.over_why.as_deref()));
+        let _ = write!(out, " crew {} over{};", named(&c.conversation), because(c.snapshot.over_why.as_deref()));
     }
     if over.len() > NAMED {
         let _ = write!(out, " {} more crews over;", over.len() - NAMED);
     }
     for (c, t) in short.iter().take(NAMED) {
         let why = Some(t.why.as_str()).filter(|w| !kotlin::is_blank(w));
-        let _ = write!(out, " {}/{} {}{};", one(&c.conversation), one(&t.id), t.state.word(), because(why));
+        let _ = write!(out, " {}/{} {}{};", named(&c.conversation), named(&t.id), t.state.word(), because(why));
     }
     if short.len() > NAMED {
         let _ = write!(out, " {} more tasks short of done;", short.len() - NAMED);
@@ -204,7 +214,7 @@ fn decided(out: &mut String, d: &DigestInput) {
     }
     let whose: Vec<DecidedWho> = distinct(of.iter().map(|x| x.who));
     let each = whose.iter().map(|who| {
-        let theirs = of.iter().filter(|x| x.who == *who).map(|x| format!("{} {}", x.kind, x.outcome));
+        let theirs = of.iter().filter(|x| x.who == *who).map(|x| format!("{} {}", x.kind, outcome(x)));
         let theirs: Vec<String> = tallied(theirs).iter().map(|(what, n)| format!("{n} {what}")).collect();
         format!("{}: {}", who.words(), theirs.join(", "))
     });
@@ -280,13 +290,13 @@ fn health(out: &mut String, d: &DigestInput, time: impl Fn(i64) -> String) {
     } else {
         let n = crashes.len();
         let es = if n == 1 { "" } else { "es" };
-        let prints = distinct(crashes.iter().map(|c| take(&c.fingerprint, 12)));
+        let prints = distinct(crashes.iter().map(|c| named(&take(&c.fingerprint, 12))));
         let kinds = counted(crashes.iter().map(|c| c.kind.clone()));
-        let _ = write!(out, "{n} crash{es} ({kinds}; fingerprints {})", named(&prints));
+        let _ = write!(out, "{n} crash{es} ({kinds}; fingerprints {})", listed(&prints));
     }
     if let Some(a) = &d.alive {
         let server = if a.server_at > 0 { format!("open since {}", time(a.server_at)) } else { "not open".to_string() };
-        let _ = write!(out, "; {} running since {}, its server {server}", a.version, time(a.at));
+        let _ = write!(out, "; {} running since {}, its server {server}", named(&a.version), time(a.at));
     }
     out.push_str(". [crashes/, operator/alive.json]\n");
 }
@@ -302,7 +312,7 @@ fn contact(out: &mut String, d: &DigestInput) {
         let last = if r.at > 0 { format!("{} ago", hours(d.to.wrapping_sub(r.at))) } else { "never".to_string() };
         let left =
             if unread == 0 { "nothing unread".to_string() } else { format!("{unread} unread (newest #{newest})") };
-        format!("{} last here {last}, {left}", one(name))
+        format!("{} last here {last}, {left}", named(name))
     });
     let _ = writeln!(out, "Contact: {}. [operator/readers.json]", each.collect::<Vec<_>>().join("; "));
 }

@@ -136,7 +136,7 @@ a line in its `shots.json`, most often with a flag of its own that `neue-pages/t
 answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
 
-**Whole crews** are kept too: `fixtures/crews/`, asked by `cargo test -p neue-runs crews_played` in some eight minutes. No command writes them: a word you changed on purpose is put into `played.json` by hand. A tool that
+**Whole crews** are kept too: `fixtures/crews/`, asked by `cargo test -p neue-runs crews_played` in some eight minutes. What you meant is written by `NEUE_ANSWERS_WRITE=1 cargo test -p neue-runs --lib crews_played`. A tool that
 a crew is offered and Kotlin never had is a line in `TOOLS` of `neue-ai/tests/common/only_here.rs`, and is then left out of what is compared.
 
 **A new public function of `neue-core` or `neue-store` is asked by a lane**, or `neue-lanes/tests/coverage.rs` is red. Most often one line more in the

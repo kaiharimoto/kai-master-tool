@@ -28,7 +28,7 @@ use super::decks::{follow, stored};
 use super::duel::plays_on;
 use super::{Answer, Desk, Group, Reply, must};
 use crate::library::now;
-use crate::pages::duel::Duels;
+use crate::pages::{self, duel::Duels};
 use crate::prep::{self, Prep};
 use crate::rules;
 use crate::shell::{App, PageId};
@@ -132,7 +132,7 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
         None => deck_validator::validate(deck, find, state.format, day, None),
     };
     let extra = |id| find(id).map(Card::is_extra_deck);
-    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, Some(&extra));
+    let items = prep_plan::check(deck, &validation, &webs::in_use_at_event(app, mine), e.tier, Some(&extra));
     let items = prep::waiting(items, state.unjudged_of(deck));
     let one = |item: prep_plan::Item| {
         let sign = match (item.ok, item.warning) {
@@ -460,7 +460,10 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
     if e.count_time {
         out += "A match too long for the round is counted as the loss it is (\u{a7}V.B).\n";
     }
-    if let (Some(cut), Some(swiss)) = (reading.cut, reading.swiss) {
+    if reading.games == 0 {
+        // As the page says it: half of every match is no reading of anything (B1774).
+        out += &pages::cut_words(&reading).map(|words| format!("{words}\n")).unwrap_or_default();
+    } else if let (Some(cut), Some(swiss)) = (reading.cut, reading.swiss) {
         let record = reading.cut_record.as_deref().unwrap_or("null");
         let how = "rounds read as independent, a planning number.";
         out += &format!("Top {}: {} at this rate ({record}); {how}\n", swiss.top_cut, pct(cut));
@@ -508,7 +511,7 @@ struct Drilled {
 
 fn plans(app: &App, mine: &StoredDeck) -> Vec<Drilled> {
     let mut out = Vec::new();
-    for m in &webs::in_use(app, mine).matchups {
+    for m in &webs::in_use_at_event(app, mine).matchups {
         for turn in Turn::ENTRIES {
             let (word, plan) = (if turn == Turn::First { "FIRST" } else { "SECOND" }, m.plan(turn));
             if plan.sided() {

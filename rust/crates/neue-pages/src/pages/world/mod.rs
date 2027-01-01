@@ -42,6 +42,7 @@ use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_status;
 use neue_core::world::desk::avatar_target::Anchor;
@@ -1287,6 +1288,7 @@ impl Page for World {
             changed |= app.scrolls.len() != places;
             changed |= self.settles_library(app, w);
             changed |= self.settles_study(app, w);
+            changed |= self.shows_answer(app, drawn);
             changed |= self.settles_thoughts(app, w);
             changed |= self.settles_browser(app, w);
             aloud::follow(app, w, &mut self.told);
@@ -1564,7 +1566,7 @@ impl World {
             ALL_WORLDS => self.all_worlds = true,
             SETTINGS => {
                 w.desk.launcher_open = false;
-                app.go(PageId::Settings, None);
+                app.go_to_setting(SettingsTopic::Runs, "Typing");
             }
             STOP => w.stop(),
             NOTICES => {

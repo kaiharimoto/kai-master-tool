@@ -24,6 +24,9 @@ use neue_pages::tools::{Caller, Host, ReadBack, Study};
 use neue_pages::webs::Webs;
 use serde_json::{Value, json};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const FOE: &str = "The made-up foe";
 
 /// The app on a deck of its own that is kept, whose rules are `rules`; the first card of its Main Deck and two of its Side Deck.
@@ -615,24 +618,27 @@ fn the_list_is_reached_on_a_phone_and_says_when_it_cannot_be_read() {
 /// Off, Undo, a yes and what comes back are the person's alone: nothing but the list's own presses reaches them.
 #[test]
 fn no_tool_and_no_action_sets_a_rules_hand() {
-    fn read(folder: &std::path::Path, all: &mut Vec<(String, String)>) {
+    fn sources(folder: &std::path::Path, all: &mut Vec<std::path::PathBuf>) {
         for entry in std::fs::read_dir(folder).expect("a folder") {
             let path = entry.expect("a file").path();
             if path.is_dir() {
-                read(&path, all);
+                sources(&path, all);
             } else if path.extension().is_some_and(|end| end == "rs") {
-                all.push((
-                    path.display().to_string().replace('\\', "/"),
-                    std::fs::read_to_string(&path).expect("read"),
-                ));
+                all.push(path);
             }
         }
     }
-    let mut all = Vec::new();
+    let mut files = Vec::new();
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the crates");
     for of in ["neue-pages", "neue-ai", "neue-runs", "neue-operator", "neue-app", "neue-host"] {
-        read(&crates.join(of).join("src"), &mut all);
+        sources(&crates.join(of).join("src"), &mut files);
     }
+    // A test may make a rule to play with.
+    let read = |path: &std::path::PathBuf| {
+        let text = std::fs::read_to_string(path).expect("read");
+        (path.display().to_string().replace('\\', "/"), shipped::own(&text))
+    };
+    let all: Vec<(String, String)> = shipped::without_tests(files).iter().map(read).collect();
     let uses = |words: &str| -> Vec<&str> {
         let held = all.iter().filter(|(_, text)| text.contains(words)).map(|(path, _)| path.as_str());
         held.map(|path| path.rsplit_once("/src/").expect("in src").1).collect()

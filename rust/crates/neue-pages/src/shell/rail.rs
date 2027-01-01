@@ -168,7 +168,7 @@ fn status(app: &App) -> Option<&'static str> {
     if app.syncing {
         Some("Syncing card pool")
     } else if app.builder.cards.size() == 0 {
-        Some("No card pool")
+        Some("No cards yet")
     } else {
         None
     }

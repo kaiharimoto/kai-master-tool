@@ -464,8 +464,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-series",
         file: RECORD,
-        from: "attempts: counted(was, print),\n    }",
-        to: "attempts: Map::default(),\n    }",
+        from: "attempts: counted(was, print),\n        pairing",
+        to: "attempts: Map::default(),\n        pairing",
         what: "attempts forgotten",
     },
     Mutant {

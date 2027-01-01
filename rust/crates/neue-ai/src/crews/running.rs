@@ -362,7 +362,7 @@ pub(super) struct Hosting {
     conversation: String,
     /// The file it was opened with; none for one that stands for a crew whose log could not be read, of which nothing is
     /// written or shown.
-    log: String,
+    pub log: String,
     /// The run it is, by its file's name.
     run: String,
     era: u64,

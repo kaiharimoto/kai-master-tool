@@ -267,7 +267,7 @@ impl Lobby {
             parts.push(seat_row(kit, lounge, room, (i, seat), mine, off));
             let chosen = self.ai_at.as_ref().is_some_and(|(of, at)| *of == room.id && *at == i);
             if chosen && seat.empty() && !room.playing {
-                parts.push(ai_decks(kit, client));
+                parts.push(ai_decks(kit, app, client));
             }
         }
         parts.extend(swap_row(kit, lounge, room, me, mine));
@@ -275,7 +275,7 @@ impl Lobby {
             (Some(_), Some(siding)) => parts.push(self.siding(kit, app, siding)),
             _ if room.siding() => parts.push(quiet(kit, &siding_words(lounge, room))),
             (Some(mine), None) if !room.playing => {
-                parts.push(ready_rows(kit, client, &room.seats[mine], room.legal_only));
+                parts.push(ready_rows(kit, app, client, &room.seats[mine], room.legal_only));
             }
             _ => {}
         }
@@ -403,11 +403,17 @@ fn seat_row(
     row(kit, 6.0, parts)
 }
 
+/// Said where the member has no deck here, with where one is brought: on a page of its own for a friend, and above the lobby at the desk.
+fn no_decks(kit: &Kit, app: &App, then: &str) -> Node {
+    let place = if app.guest { "in Your decks" } else { "under Bring a deck" };
+    quiet(kit, &format!("No decks here yet: bring one {place}{then}."))
+}
+
 /// `AiDeckRow`: the deck Ai plays, chosen from the member's own: it sits down with it, ready.
-fn ai_decks(kit: &Kit, client: &Client) -> Node {
+fn ai_decks(kit: &Kit, app: &App, client: &Client) -> Node {
     let mut parts = vec![kit.section("The deck Ai plays")];
     if client.decks.is_empty() {
-        parts.push(quiet(kit, "No decks here yet: bring one in Your decks, and Ai can play it."));
+        parts.push(no_decks(kit, app, ", and Ai can play it"));
     }
     for (i, d) in client.decks.iter().enumerate() {
         let none = (d.main == 0).then_some("An empty Main Deck");
@@ -470,7 +476,7 @@ fn siding_words(lounge: &Lounge, room: &Room) -> String {
 }
 
 /// `ReadyRow`: one of the member's own decks, each said to be legal or not.
-fn ready_rows(kit: &Kit, client: &Client, seat: &Seat, legal_only: bool) -> Node {
+fn ready_rows(kit: &Kit, app: &App, client: &Client, seat: &Seat, legal_only: bool) -> Node {
     let head = if seat.ready {
         format!("Ready with {}. Choose again to change.", seat.deck_name)
     } else {
@@ -478,7 +484,7 @@ fn ready_rows(kit: &Kit, client: &Client, seat: &Seat, legal_only: bool) -> Node
     };
     let mut parts = vec![kit.section(&head)];
     if client.decks.is_empty() {
-        parts.push(quiet(kit, "No decks here yet: bring one in Your decks."));
+        parts.push(no_decks(kit, app, ""));
     }
     for (i, d) in client.decks.iter().enumerate() {
         let chosen = seat.ready && seat.deck.as_ref() == Some(&d.id);

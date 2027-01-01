@@ -798,6 +798,7 @@ impl Shell {
     /// is not laid out once without it and then again ([`Page::prepare`]).
     pub fn prepare(&mut self, app: &mut App, size: (i32, i32)) {
         app.builder.fetching = app.syncing;
+        app.builder.no_cards.clone_from(&app.pool.why);
         crate::own_art::dress(app);
         app.prepare_dialogs(size);
         self.shown_mut().prepare(app);
@@ -989,6 +990,7 @@ impl Shell {
             operator::next(app),
             face::wakes(app, time),
             app.top_dialog().and_then(Dialog::wakes),
+            crate::offline::wakes(app),
         ]
         .into_iter()
         .flatten()

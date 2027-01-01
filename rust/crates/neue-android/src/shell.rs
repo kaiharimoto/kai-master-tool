@@ -307,6 +307,9 @@ pub fn run(app: &AndroidApp) {
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     picks_up(&mut host, root.as_deref(), &began);
+    if root.is_some() {
+        neue_pages::offline::opens(&mut host.app);
+    }
     given(&mut host, root.as_ref());
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
@@ -1186,7 +1189,8 @@ impl Shell {
         if let Some(name) = self.host.shell.take_chosen() {
             say_walk(TOUCH, || format!("pressed {name}"));
             let over = matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret));
-            if self.keyboard == 0 && (over || self.typing.is_some() && self.host.pressed_its_field(&name)) {
+            // Not up, or never said to be: the first one of all is put away by Back before it has come, and nothing is said of it.
+            if self.keyboard != 1 && (over || self.typing.is_some() && self.host.pressed_its_field(&name)) {
                 self.typing = None;
             }
         }

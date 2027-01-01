@@ -119,3 +119,34 @@ fn its_files_are_made_from_the_same_guide() {
         }
     }
 }
+
+/// The page has the Extra and Side Decks whichever deck is on the builder, and so have the prints.
+#[test]
+fn a_print_is_the_same_whichever_deck_is_open() {
+    let mut desk = Reading::new(Form::Desk, (1920, 1080), 1.0);
+    let id = desk.deck.clone();
+    let pages = |desk: &mut Reading| {
+        [Kind::Pdf, Kind::Slides].map(|kind| desk.made(kind).windows(12).filter(|at| *at == b"/Type /Page ").count())
+    };
+    let open = pages(&mut desk);
+    let other = library::duplicate(&mut desk.hands.app, &id).expect("a copy");
+    assert!(library::load(&mut desk.hands.app, &other));
+    assert_eq!(pages(&mut desk), open, "a print made with another deck open leaves pages out");
+}
+
+/// B1783: made by the app, a page of the guide's own design has the day the ordinary one has, and no form of it another.
+#[test]
+fn a_page_of_its_own_design_has_the_ordinary_ones_day() {
+    let mut desk = Reading::new(Form::Desk, (1920, 1080), 1.0);
+    let html = |desk: &mut Reading| String::from_utf8(desk.made(Kind::Html)).expect("words");
+    let plain = html(&mut desk);
+    let at = plain.find("Updated ").expect("the ordinary page's");
+    let day: String = plain[at..].chars().take_while(|c| *c != '<').collect();
+    let mut book: serde_json::Value = serde_json::from_str(BOOK).expect("a book");
+    book["home"] = serde_json::json!({ "enabled": true, "artwork": "cover" });
+    shelf::write(&desk.hands.app, &guide_book::path(&desk.deck), &book.to_string()).expect("written");
+    let own = html(&mut desk);
+    let designed = |page: &str| page.contains(r#"<div class="cg-reader"#);
+    assert_eq!((designed(&own), designed(&plain)), (true, false), "its own design");
+    assert!(own.contains(&format!("<p>{day}</p>")), "{day}");
+}

@@ -7,6 +7,7 @@ use neue_core::duel::lounge::lounge_wire::{Checked, Deck, DeckInfo, LoungeWire, 
 use neue_core::duel::lounge::rooms::{Lounge, Member, Room};
 use neue_core::duel::record::duel_results;
 
+use super::host::{SLIP, TABLE};
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::room::Talk;
 use crate::shell::App;
@@ -204,7 +205,11 @@ impl Client {
             let held = room.seats.get(seat).and_then(|s| self.lounge.member(s.member.as_deref()?));
             format!("{} {why}", held.map_or(nobody, |m| m.nick.as_str()))
         });
-        let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
+        // Of a game that is over and can be taken back: once it was, or another is dealt, that is not said any more.
+        let ended = duels.state().is_some_and(|s| duel_results::ending(s).is_some());
+        let stale = |s: &Said| !ended && s.from == TABLE && s.text.starts_with(SLIP);
+        let lines = self.said.iter().filter(|s| !stale(s));
+        let said = lines.map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
         // Its End is the players' to press, not who watches'.
         let after = (!in_match && !duels.watching()).then_some(AFTER);
         duels.room_is(&room.name, said, after, self.asks_first(), absent);

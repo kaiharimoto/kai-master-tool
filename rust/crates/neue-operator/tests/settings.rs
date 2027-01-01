@@ -148,6 +148,11 @@ fn the_switch_opens_it_the_bar_says_claude_and_disconnect_shuts_it() {
     assert_eq!(ping(&auth), 401);
     seat.press("shell:claude");
     assert!(seat.shows("Everything Claude did") && seat.shows("Disconnect"));
+    // All of it is kept in Settings, and the press leads to that row (B1722).
+    seat.press("menu:claude:all");
+    seat.host.dispatch(Input::Tick);
+    assert!(seat.shows("What Claude did") && seat.shows("here  ping  ok"));
+    seat.press("shell:claude");
     seat.press("menu:claude:off");
     assert!(!seat.host.app.settings().operator.on);
     seat.follow();

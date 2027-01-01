@@ -2,7 +2,7 @@
 //! no backup. **The tray's file sets nothing going**: a yes is carried out where it was pressed, or by the desk that checked a phone's signature,
 //! and only by what stands here.
 
-use crate::ai::questions::tray::{Question, YES};
+use crate::ai::questions::tray::{NO, Question, YES};
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 
@@ -42,11 +42,26 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
-    /// Every yes this device took and has not undone.
+    /// One no this device took, to a change that stands until the person has spoken.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refused {
+        /// The deck of its tray.
+        "deck" => pub deck: String,
+        /// The question.
+        "id" => pub id: String,
+        /// When the no was given, which tells it from another to the same question.
+        "at" => pub at: i64,
+    }
+}
+
+kotlinx_class! {
+    /// Every yes this device took and has not undone, and every no that it has not carried out.
     #[derive(Debug, Clone, PartialEq, Eq, Default)]
     pub struct Doing {
         /// The oldest first.
         "taken" => pub taken: Vec<Taken> = Vec::new(),
+        /// The same of the noes.
+        "refused" => pub refused: Vec<Refused> = Vec::new(),
     }
 }
 
@@ -77,6 +92,31 @@ impl Doing {
     #[must_use]
     pub fn of(&self, deck: &str, id: &str) -> Option<&Taken> {
         self.taken.iter().find(|t| is(t, deck, id))
+    }
+
+    /// The person said no to `q` here, to a change that stands already: it is to be taken out, and that is known here until it was ([`Self::carried`]). The
+    /// same where no no of theirs stands.
+    #[must_use]
+    pub fn refused(&self, deck: &str, q: &Question) -> Self {
+        let Some(no) = q.answer().filter(|a| a.kind == NO && q.does.is_some()) else { return self.clone() };
+        let mut next = self.carried(deck, &q.id);
+        next.refused.push(Refused { deck: deck.to_string(), id: q.id.clone(), at: no.at });
+        next
+    }
+
+    /// Whether this device took the no that stands for `q`, and has not carried it out.
+    #[must_use]
+    pub fn refuses(&self, deck: &str, q: &Question) -> bool {
+        let no = q.answer().filter(|a| a.kind == NO);
+        no.is_some_and(|no| self.refused.iter().any(|r| (r.deck.as_str(), &r.id, r.at) == (deck, &q.id, no.at)))
+    }
+
+    /// The no to `id` was carried out, or is asked again: there is nothing more to do for it.
+    #[must_use]
+    pub fn carried(&self, deck: &str, id: &str) -> Self {
+        let mut next = self.clone();
+        next.refused.retain(|r| !(r.deck == deck && r.id == id));
+        next
     }
 
     /// The person said yes to `q` here: what it would do is due. The same where it does nothing, or no yes of theirs stands. What an earlier yes
@@ -158,7 +198,10 @@ impl Doing {
     /// The deck is gone, and all of its with it.
     #[must_use]
     pub fn without(&self, deck: &str) -> Self {
-        Self { taken: self.taken.iter().filter(|t| t.deck != deck).cloned().collect() }
+        let mut next = self.clone();
+        next.taken.retain(|t| t.deck != deck);
+        next.refused.retain(|r| r.deck != deck);
+        next
     }
 
     /// It was undone, or never came to be: there is nothing more to know of it.

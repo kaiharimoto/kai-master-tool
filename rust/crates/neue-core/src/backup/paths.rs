@@ -470,7 +470,7 @@ mod tests {
         use crate::ai::report::{book, session_report};
         use crate::ai::seminar::seminar;
         use crate::ai::trace::run_trace;
-        use crate::ai::{deck_learning, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
+        use crate::ai::{deck_learning, drafts, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
 
         const DECK: &str = "My_Deck-2";
         let deck = Some(DECK);
@@ -525,6 +525,7 @@ mod tests {
             ("crew/schedules.rs", schedules::CONFIRMED_PATH.into(), false),
             ("crew/routes.rs", routes::SEEN_PATH.into(), false),
             ("unsent.rs", unsent::UNSENT_PATH.into(), false),
+            ("drafts.rs", drafts::DRAFTS_PATH.into(), false),
             ("swarm/swarm_paths.rs", swarm_paths::campaign("c1"), false),
             ("swarm/swarm_paths.rs", swarm_paths::deck_gates(DECK), false),
             ("swarm/swarm_paths.rs", swarm_paths::draft("c1", "d1"), false),

@@ -36,8 +36,8 @@
     };
     const over = does => it => { clearTimeout(clock); clearInterval(more); does(it); for (const ends of all.splice(0)) ends.abort(); };
     const more = setInterval(five, 5000), clock = setTimeout(over(fails), ms);
-    // Turned away at once there is nobody there.
-    if (at_once) five(); else ask(first).then(over(done), over(fails));
+    // Turned away at once there is nobody there. Broken off later it is one line that is, and the others go on.
+    if (at_once) five(); else ask(first).then(over(done), why => { if (all.length === 1) over(fails)(why); });
   });
 
   // The passcode given. Never simply asked twice: a wrong one would count twice at the door. So after five seconds the door is asked who this

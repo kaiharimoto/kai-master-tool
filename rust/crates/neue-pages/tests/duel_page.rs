@@ -7,7 +7,7 @@ use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
-use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, solve};
+use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, LogPlace, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_kit::kit::Role;
 use neue_pages::builder::Form;
@@ -156,6 +156,51 @@ fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
     t.click("duel:bar:new");
     t.click("duel:setup:deal");
     assert!(!t.window.says("Previous hand") && !t.window.says("Next hand"));
+}
+
+/// However often a hand is gone back to, it is one replay, as it was left last; and each that was played is one (B1705).
+#[test]
+fn a_test_hand_is_one_replay_however_often_it_is_gone_back_to() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let steps = |t: &mut Table| {
+        t.duels(|d, _| d.load_replays());
+        let mut all: Vec<usize> = t.duel().library.replays.iter().map(|r| r.entries).collect();
+        all.sort_unstable();
+        all
+    };
+    t.click("duel:test");
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand");
+    assert_eq!(steps(&mut t), [1]);
+    for played in 2..5 {
+        t.pass(50);
+        t.click("duel:bar:hand:before");
+        t.played("lp -100");
+        t.pass(50);
+        t.click("duel:bar:hand:after");
+        assert_eq!(steps(&mut t), [played], "the hand as it was left last, and the one not played is none");
+    }
+    // The second hand, played and turned away from, is kept though another duel lets go of it.
+    t.played("lp -100");
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand:before");
+    assert_eq!(steps(&mut t), [2, 4]);
+    // What the person has made theirs is not written over: the hand is another replay beside it.
+    let first = t.duel().library.replays.iter().find(|r| r.entries == 4).expect("the first hand").id.clone();
+    t.duels(|d, _| {
+        assert!(d.open_replay(&first, None));
+        d.annotate("Here it was lost");
+        d.close_replay();
+    });
+    t.played("lp -100");
+    t.pass(50);
+    t.click("duel:bar:hand:after");
+    assert_eq!(steps(&mut t), [2, 5, 5]);
+    t.duels(|d, _| assert!(d.open_replay(&first, None)));
+    let kept = format!("{:?}", t.duel().replay.as_ref().expect("a replay").record.entries);
+    assert!(kept.contains("Here it was lost"), "{kept}");
 }
 
 #[test]
@@ -1023,6 +1068,48 @@ fn a_table_for_two_on_a_phone_lying_down_has_the_height_of_the_page() {
         assert!(!t.window.menu().is_empty());
         // One player's table has them in a row of its own, as it was.
         t.key("escape");
+    }
+}
+
+/// Enter with nothing in focus, and Ctrl Enter, write to the others wherever the log is (B1736): behind its tab, in its drawer, or put away with
+/// the card. Escape brings back what stood there, and what was said stays to be read.
+#[test]
+fn the_keys_write_in_a_log_that_is_out_of_sight() {
+    let forms = [
+        (Form::Desk, (1024, 700), 1.0, LogPlace::Tab),
+        (Form::Phone { tall: false }, (2100, 1024), 2.625, LogPlace::Tab),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625, LogPlace::Drawer),
+        (Form::Desk, (1920, 1080), 1.0, LogPlace::Drawer),
+    ];
+    for (form, size, density, place) in forms {
+        let mut t = Table::new(form, size, density);
+        t.window.hands.app.update_settings(|s| {
+            s.ai.enabled = false;
+            s.duel.log_shown = size.0 != 1920;
+        });
+        t.window.settled();
+        let writes = |t: &Table| t.window.hands.shell.field(&t.window.hands.app).map(str::to_string);
+        let out = |t: &Table| !t.window.has("duel:say");
+        for ctrl in [false, true] {
+            assert!(out(&t) && writes(&t).is_none(), "{size:?} {:?}", t.window.said());
+            t.window.hands.dispatch(Input::Key("enter", ctrl, false, false));
+            t.window.settled();
+            assert_eq!(t.duel().layout.borrow().as_ref().map(|l| l.log_place()), Some(place), "{size:?}");
+            assert_eq!(writes(&t).as_deref(), Some(""), "{size:?} {ctrl}");
+            assert!(t.window.has("duel:say"), "{size:?} {ctrl}");
+            t.key("escape");
+            t.window.settled();
+        }
+        assert!(out(&t) && writes(&t).is_none(), "{size:?}");
+        t.key("enter");
+        t.window.typed("Good game");
+        t.key("enter");
+        t.window.settled();
+        assert_eq!(writes(&t).as_deref(), Some(""), "{size:?}: more can be said");
+        assert!(t.window.mentions("Good game"), "{size:?} {:?}", t.window.said());
+        t.key("escape");
+        t.window.settled();
+        assert!(out(&t) && writes(&t).is_none(), "{size:?}");
     }
 }
 

@@ -166,6 +166,12 @@ impl LadderRoster {
         self.fast_version(id).is_some_and(|v| v.won_under_earlier_rules())
     }
 
+    /// Whether the version `id` plays passed against one that has lost its own place since.
+    #[must_use]
+    pub fn beat_one_that_fell(&self, id: &str) -> bool {
+        self.fast_version(id).is_some_and(|v| v.passed() && !search_version::holds(&v, &self.versions))
+    }
+
     /// `candidates`: every version made from another, oldest first.
     #[must_use]
     pub fn candidates(&self) -> Vec<SearchVersion> {
@@ -358,7 +364,7 @@ impl LadderBook {
     pub fn on(&self, bench: &str) -> Vec<LadderGame> {
         self.games
             .iter()
-            .filter(|g| g.bench == bench && (1..=COUNT).contains(&g.seed) && g.pairing == PAIRING)
+            .filter(|g| g.bench == bench && (1..=COUNT).contains(&g.seed) && match_table::played_as_now(g.pairing))
             .cloned()
             .collect()
     }
@@ -366,7 +372,7 @@ impl LadderBook {
     /// `earlierPairing()`: games kept from before seats were named by place, never paired with the rest.
     #[must_use]
     pub fn earlier_pairing(&self) -> Vec<LadderGame> {
-        self.games.iter().filter(|g| g.pairing != PAIRING).cloned().collect()
+        self.games.iter().filter(|g| !match_table::played_as_now(g.pairing)).cloned().collect()
     }
 
     /// `with(g)`: `g` kept, replacing a game of the same seed, players, bench and pairing.

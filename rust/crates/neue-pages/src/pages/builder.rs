@@ -609,6 +609,7 @@ fn pool(app: &mut App, name: &str) -> bool {
         lists::LIKE => lists::unlike(app),
         lists::NEW => lists::begin(app),
         lists::ADD => studio::open(app, app.settings().pool_list.clone()),
+        builder::FETCH_AGAIN => crate::offline::update(app),
         name => {
             let Some(id) = name.strip_prefix(lists::LIST) else { return false };
             let on = app.settings().pool_list.as_deref() == Some(id);

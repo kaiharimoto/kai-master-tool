@@ -58,7 +58,8 @@ impl Waiting {
         let kept = if all.drafts.is_empty() {
             root.remove_file(&path())
         } else {
-            root.create_dir("ai/run").and_then(|()| root.write_private(&path(), drafts::write(&all).as_bytes()))
+            let text = drafts::write(&all).map_err(|why| why.to_string())?;
+            root.create_dir("ai/run").and_then(|()| root.write_private(&path(), text.as_bytes()))
         };
         kept.map_err(|why| why.to_string())?;
         self.on_disk = Some(all);
