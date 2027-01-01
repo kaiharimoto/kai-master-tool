@@ -80,7 +80,7 @@ Its kept answers are not written yet. hunt/duel sends the list of its lanes that
 
 | Of | Commits |
 | --- | --- |
-| hunt/duel | `75ed67f2ea` `4ff6c89f2d` `ba1528a10a` `bb04335ffa` `99251282c1` `efded0f225` `363d702e6d` `ae1372af9a` `2bcb16db4f` `e87be4c9c8` `c47574bb0f` |
+| hunt/duel | `75ed67f2ea` `4ff6c89f2d` `ba1528a10a` `bb04335ffa` `99251282c1` `efded0f225` `363d702e6d` `ae1372af9a` `2bcb16db4f` `e87be4c9c8` `c47574bb0f` `0e34feae0a` |
 | hunt/ai | `6c0403a491` `72573935c3` `c40b5e6e0c` `1a2f399c2c` |
 | r64b | `5603c44f40` `3ffa663c8b` (B1706) |
 | r76b | `b2bc781c54` `ed4d3ad585` `db2bfd4da2` `0fb08fdb2d` |
