@@ -172,7 +172,7 @@ fn numbers(lane: &LaneRunner, all: bool) -> Found {
     for (i, input) in inputs(lane).iter().enumerate() {
         let mut places = Vec::new();
         texts(input, "", &mut places);
-        for (at, _) in places {
+        for (at, _) in places.into_iter().filter(|(at, _)| !own_count(lane, input, at)) {
             let text = input.pointer(&at).and_then(Value::as_str).unwrap_or_default();
             for (kind, text) in hurt::told(text) {
                 let op = input.get("op").map(ToString::to_string).unwrap_or_default();
@@ -197,6 +197,12 @@ fn inputs(lane: &LaneRunner) -> Vec<Value> {
     let dir = committed_dir();
     let manifest = read_manifest(&dir).expect("the fixtures' list");
     load_lane(&dir, &manifest, lane.name).expect("a lane").cases.into_iter().map(|c| c.input).collect()
+}
+
+/// Whether the text at `at` of `input` is a count of a lane's own and nobody's words: how many sessions `ai-mcp` is to make up for its
+/// crowd. Told as a quarter of a million, the lane writes that many questions, which no server of the app's keeps (`SESSIONS`).
+fn own_count(lane: &LaneRunner, input: &Value, at: &str) -> bool {
+    lane.name == "ai-mcp" && at == "/of" && input.get("op").and_then(Value::as_str) == Some("crowd")
 }
 
 /// No whole replay the lane of replays keeps is as long, in bytes.
@@ -258,6 +264,9 @@ fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> Found {
         }
         let other = dice.pick(&places);
         let other = inputs[other.0].pointer(&other.1).and_then(Value::as_str).unwrap_or_default();
+        if own_count(lane, &inputs[at.0], &at.1) {
+            continue;
+        }
         let mut input = inputs[at.0].clone();
         let Some(Value::String(text)) = input.pointer_mut(&at.1) else { continue };
         *text = if dice.of(12) == 0 { hurt::large(&mut dice, text) } else { hurt::bad(&mut dice, text, other) };

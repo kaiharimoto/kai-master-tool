@@ -612,8 +612,10 @@ const READERS: &[Reader] = &[
         samples: &[],
         keeps: &[],
         again: |t| {
-            let v = ai::remote::remote_messages::decode(t)?;
-            Some(ai::remote::remote_messages::encode(&v).map_err(|e| e.to_string()))
+            use ai::remote::remote_messages::{MOST, decode, encode};
+            // No message is longer than `MOST`, so one that says what it leaves out when it is written, and is longer for that, is none.
+            let written = encode(&decode(t)?).map_err(|e| e.to_string());
+            written.as_ref().map_or(true, |own| kotlin::length(own) <= MOST).then_some(written)
         },
     },
     Reader {
