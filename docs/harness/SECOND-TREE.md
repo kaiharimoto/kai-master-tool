@@ -31,9 +31,9 @@ git push origin "$(git commit-tree 'HEAD^{tree}' -p origin/<your branch> -p HEAD
 the switch's trial with 2.1.0 53125482455, a night of five hours on Windows with a large library 53125505525. **The next round is laid on it**, and holds what is below with a reader's yes and is not in it: rows 22, 29, 31, 32, 34, B1695, B1675, B1676, B1678, improve-a's, and what
 is found from now on. Reviewer A read what r710a-sync settled by hand, against both sides of each: yes (10:28 UTC).
 
-**That commit cannot go green** (11:06 UTC), by its tests alone: three laws of `neue-lanes` fall, mended in `437e493922` on top of it, and one test of `neue-runs`, `whole_crews_run_as_kotlin_ran_them`, which
-holds Kotlin's words where a card of *Ask me first* names now what it asks for (the lead mends it). Everything else asked of it so far is green: 407 lanes with 71,724 cases and none differing, format, the whole lint,
-and every crate but the pages and the lanes. *Checks* goes on to its end for what it still says; the next round begins with these mends.
+**That commit cannot go green** (11:06 UTC), by three laws of `neue-lanes` alone, mended in `437e493922` on top of it: tests, and nothing of the app. Everything else asked of it so far is green: 407 lanes with 71,724
+cases and none differing, format, the whole lint, and every crate but the pages and the lanes. *Checks* goes on to its end for what it still says; the next round begins with these mends. (One test of `neue-runs`,
+`whole_crews_run_as_kotlin_ran_them`, fell for the lead on the commit before the kept answers; on `7a5a5203c5` it passes, 70 s.)
 
 ## Who, in the order they are joined
 
