@@ -140,3 +140,36 @@ fn a_title_is_read_with_its_names_and_none_of_its_marks() {
         assert_eq!(aloud.words("**One** card: [[Made-up Lantern]] & more"), "One card: Made-up Lantern & more");
     });
 }
+
+/// The whole of the made-up guide as it is heard, block by block.
+fn transcript() -> String {
+    let (book, notes) = (made_up(), BookNotes::default());
+    with(&book, &notes, |aloud| {
+        let mut out = String::new();
+        for block in book.blocks() {
+            out.push_str(&format!("[{}]\n", block.kind()));
+            for heard in aloud.block(block, true) {
+                let line = heard.line.map(|n| format!("{n}: ")).unwrap_or_default();
+                match &heard.kind {
+                    Kind::Heading(level) => out.push_str(&format!("{line}#{level} {}\n", heard.words)),
+                    Kind::Words => out.push_str(&format!("{line}{}\n", heard.words)),
+                    Kind::Table(rows) => {
+                        out.push_str(&format!("{line}table: {}\n", heard.words));
+                        rows.iter().for_each(|row| out.push_str(&format!("  {row}\n")));
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
+/// Word for word, beside this file: a listener has nothing else. What is heard otherwise is read there before it is kept.
+#[test]
+fn the_whole_guide_as_it_is_heard() {
+    let heard = transcript();
+    let kept = include_str!("guide_aloud.txt");
+    let other = heard.lines().zip(kept.lines()).find(|(heard, kept)| heard != kept);
+    assert_eq!(other, None, "the first line that is heard otherwise, and as it is kept");
+    assert_eq!(heard.lines().count(), kept.lines().count());
+}

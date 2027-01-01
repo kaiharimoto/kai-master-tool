@@ -1,0 +1,170 @@
+[abstract]
+#4 In this chapter
+A small deck that opens on one card and wins the turn after. This guide teaches its lines and where they break.
+[text]
+#4 Why
+Made-up Lantern is the starter. It finds Made-up Heron, and the Heron finds the rest of the Parade.
+[callout]
+#4 Tip, Made-up Heron
+Hold the Heron when the Lantern is in hand already.
+[text]
+Everything after that is order: which card goes first, and which waits. See Figure 2.1.
+[lesson]
+#4 Made-up Lantern
+Light one lantern a turn
+1 Remember
+[objectives]
+#4 After this chapter
+0: Name the three openers
+1: Say what stops the first of them
+[cells]
+Main Deck (11)
+#4 Openers, 8
+3 Made-up Lantern, 3 Made-up Heron, 2 Made-up Kettle
+Any of these begins the turn.
+#4 Answers, 3
+2 Made-up Abacus, Made-up Bobbin
+One of these is enough.
+[cards]
+Made-up Lantern: Summon it first, before anything else is shown.
+Made-up Abacus: Keep it for the play the other side cannot do without.
+[engine]
+table: From, Action, To
+  From: Made-up Lantern; Action: finds; To: Made-up Heron
+  From: Made-up Heron; Action: adds; To: Made-up Kettle
+  From: Made-up Lantern; Action: sets; To: Made-up Pergola
+[line]
+#4 Lantern alone
+With nothing else in hand.
+0: 1. Made-up Lantern, Main Phase 1
+0: Normal Summon it
+0: Stopped by: Made-up Abacus
+0: Set the Pergola and pass.
+1: 2. Made-up Heron
+1: Special Summon it from the Deck
+2: 3. Made-up Quarry
+2: Link Summon it with both
+End board: Made-up Quarry
+Set: Made-up Bobbin
+[lanes]
+#4 Where it breaks
+0: 1. Made-up Lantern
+0: Summon
+0: Stopped by: Made-up Abacus
+0: Go on with the Kettle
+1: 2. Made-up Heron
+1: Search
+[board]
+Face up: Made-up Quarry, Made-up Heron
+Set: Made-up Bobbin
+What the turn leaves.
+[stepper]
+#4 The same, a frame at a time
+0: 1. Before anything.
+0: Your hand: 5
+0: Your monsters: None
+0: Your spells and traps: None
+1: 2. The Lantern is up.
+1: Your hand: 4
+1: Your monsters: Made-up Lantern
+1: Your spells and traps: None
+1: New: Made-up Lantern
+2: 3. The Heron joins it.
+2: Your hand: 4
+2: Your monsters: Made-up Lantern, Made-up Heron
+2: Your spells and traps: None
+[odds]
+#4 Opening an opener
+Any opener: 100%
+The Lantern itself: 88%
+[chart]
+#4 Copies against the chance to open one
+table: Copies, Five cards, going first, Six cards, going second
+  Copies: 6; Five cards, going first: 100%; Six cards, going second: 100%
+  Copies: 7; Five cards, going first: 100%; Six cards, going second: 100%
+  Copies: 8, Now; Five cards, going first: 100%; Six cards, going second: 100%
+  Copies: 9; Five cards, going first: 100%; Six cards, going second: 100%
+  Copies: 10; Five cards, going first: 100%; Six cards, going second: 100%
+  Copies: 11; Five cards, going first: 100%; Six cards, going second: 100%
+Computed
+[worked]
+#4 By hand
+0: 1. D = 11, c = 8
+0: The deck has 11 cards, 8 of them openers; the other 3 are the rest.
+1: 2. C(11, 5) = 462
+1: Every five-card hand there is: the ways to choose 5 of 11 cards.
+2: 3. C(3, 5) = 0
+2: The hands made only of the 3 other cards: no openers at all.
+3: 4. 0/462 = 0.0000
+3: The share of hands with none.
+4: 5. 1 − 0.0000 = 1.0000
+4: Every other hand holds at least one.
+100% of five-card hands hold at least one opener.
+[formula]
+P = 1 − C(32,5)/C(40,5)
+The chance of at least one opener in five cards.
+[caption]
+#4 Figure 2.1
+Eight openers in forty cards.
+[ledger]
+#4 Marsh Choir
+Their key card: Their second summon.
+Plan: Go second when you may.
+In: Made-up Chisel, Made-up Dowel
+Out: Made-up Kettle, Made-up Bobbin
+They answer on your turn.
+[matrix]
+#4 What to keep
+Their field
+table: Your hand, Empty, One card
+  Your hand: Lantern; Empty: Play it; One card: Play it late
+  Your hand: No opener; Empty: Pass; One card: Set and pass
+[table]
+table: Card, What it stops
+  Card: Made-up Chisel; What it stops: The search
+  Card: Made-up Dowel; What it stops: The summon
+[claim]
+#4 Weakness
+The deck folds to two answers
+How: There is one search a turn.
+Evidence: Eleven of twenty made-up games.
+What follows: Side in the second Dowel.
+[choice]
+#4 Made-up Abacus × 2
+One is drawn too late, three crowd the hand.
+table: Copies, At least one in five cards
+  Copies: 1; At least one in five cards: 45%
+  Copies: 2; At least one in five cards: 73%
+  Copies: 3; At least one in five cards: 88%
+Considered: Made-up Chisel
+[hands]
+0: 1. Made-up Lantern, Made-up Abacus, Made-up Bobbin, Made-up Pergola, Made-up Kettle
+0: Answer
+0: Keep
+0: Lantern first, then set both.
+1: 2. Made-up Abacus, Made-up Abacus, Made-up Bobbin, Made-up Pergola, Made-up Quill
+1: Answer
+1: Pass
+1: Set two and wait.
+[checklist]
+#4 Before the round
+0: Count the Side Deck
+1: Shuffle well
+2: Say hello
+[callout]
+#4 Ruling
+A made-up ruling, for the picture.
+[term]
+#4 Opener
+A card that begins the turn by itself.
+[text]
+The count above is from a table of games.¹
+[note]
+#4 Note 1
+Twenty made-up games.
+Source: Nobody
+[lookup]
+#4 Ways to them
+Open the guide with its main deck to see the routes.
+[neverheard]
+This block requires a newer reader.

@@ -2,10 +2,13 @@
 //! deck of the field a line names. Each was a small mistake that no kept answer noticed.
 
 use neue_core::ai::report::book::book_freshness::{self, DeckState};
+use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::book_writer::{Context, Written};
 use neue_core::ai::report::book::chapter_past::{self, ChapterPast};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::guide_review::{self, Against, ReviewItem};
 use neue_core::ai::report::book::reader_guide_tool::{self, Proofs};
+use neue_core::ai::report::book::review_record::{ReviewRecord, ReviewStatus};
 use neue_core::json::{self, Element};
 
 const MINUTE: i64 = 60_000;
@@ -141,4 +144,69 @@ fn a_deck_is_named_by_whole_words() {
     assert!(near.contains("in your web Ash has a share of 22, in percent"), "{near}");
     let far = wrote("The share of Ash is 32% of the field, so the second answer stays in for it then.").message;
     assert!(!far.contains("in your web") && far.contains("nothing here has it"), "{far}");
+}
+
+/// The sheet of reviews a person hands on is opened by a spreadsheet, and a cell of it that begins as a formula would be run there.
+#[test]
+fn no_cell_of_the_review_sheet_is_a_formula() {
+    let guide = book("new", ["new", "new"], ["", ""]);
+    let against = || Against { deck_print: "new", deck: None, teaching_hash: None, now: NOW };
+    let none = BookNotes::default();
+    let items = guide_review::scan(&guide, &none, against()).expect("scanned");
+    let item = items.iter().find(|i| i.block_id == "b0").expect("the passage");
+    for (said, cell) in [
+        ("=1+1", "\"'=1+1\""),
+        ("+1", "\"'+1\""),
+        ("-1", "\"'-1\""),
+        ("@SUM(A1)", "\"'@SUM(A1)\""),
+        ("'quoted", "\"''quoted\""),
+        (" =1", "\"' =1\""),
+        ("He said \"wait\"", "\"He said \"\"wait\"\"\""),
+        ("1+1=2", "\"1+1=2\""),
+    ] {
+        let record = ReviewRecord { reason: said.into(), ..decided(item, NOW) };
+        let mut notes = BookNotes::default();
+        notes.reviews.push((item.key.clone(), record));
+        let sheet = guide_review::csv(std::slice::from_ref(item), &notes);
+        assert!(sheet.contains(&format!(",{cell},")), "{said}: {sheet}");
+    }
+}
+
+fn decided(item: &ReviewItem, at: i64) -> ReviewRecord {
+    ReviewRecord {
+        revision: item.revision.clone(),
+        status: ReviewStatus::Verified,
+        evidence: "The card's own text".into(),
+        reason: "It reads so".into(),
+        reviewer: "One".into(),
+        independent: "Another".into(),
+        counterexample: "None was found".into(),
+        at,
+    }
+}
+
+/// A passage is signed off by whoever did it, with what shows it and a day that has been.
+#[test]
+fn a_decision_says_who_and_why_and_when() {
+    let guide = book("new", ["new", "new"], ["", ""]);
+    let against = Against { deck_print: "new", deck: None, teaching_hash: None, now: NOW };
+    let items = guide_review::scan(&guide, &BookNotes::default(), against).expect("scanned");
+    let item = items.iter().find(|i| i.block_id == "b0").expect("the passage");
+    let why = |change: &dyn Fn(&mut ReviewRecord)| {
+        let mut record = decided(item, NOW);
+        change(&mut record);
+        guide_review::problem(item, &record, NOW)
+    };
+    assert_eq!(why(&|_| {}), None);
+    for (at, right) in [(NOW, true), (1, true), (0, false), (-1, false), (NOW + 1, false)] {
+        assert_eq!(why(&|r| r.at = at).is_none(), right, "{at}");
+    }
+    for empty in ["", " ", "?", "-", "None", "TBD", "todo", "n/a", "pending"] {
+        assert_eq!(why(&|r| r.reviewer = empty.into()).as_deref(), Some("Name the person who reviewed this passage."));
+        assert_eq!(why(&|r| r.reason = empty.into()).as_deref(), Some("Record the reason for the decision."));
+        assert_eq!(why(&|r| r.evidence = empty.into()).as_deref(), Some("Add the source or evidence ID."));
+        // Left open, it asks for nothing.
+        assert_eq!(why(&|r| (r.status, r.reason) = (ReviewStatus::Open, empty.into())), None);
+    }
+    assert!(why(&|r| r.revision.push('x')).is_some_and(|why| why.starts_with("The passage changed.")));
 }
