@@ -84,6 +84,12 @@ impl Swarm {
         name.starts_with(PREFIX)
     }
 
+    /// Whether it asks something of the desk, where the others turn this page alone.
+    pub fn sends(name: &str) -> bool {
+        let what = name.strip_prefix(PREFIX).and_then(|name| name.split_once(':')).map(|(what, _)| what);
+        what.is_some_and(|what| ["do", "order", "mark", "agree", "undo", "keep", "class", "batch"].contains(&what))
+    }
+
     fn card<'a>(&self, f: &'a SwarmFeed) -> Option<&'a CampaignCard> {
         let chosen = self.campaign.borrow();
         f.campaigns.iter().find(|c| Some(&c.id) == chosen.as_ref()).or_else(|| f.campaigns.first())
