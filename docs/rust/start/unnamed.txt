@@ -635,7 +635,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/NeueCard.kt
   CornerText: drawn by Compose; the page lays the same part out where it stands
   onStep: what its class is made with; Rust hands it where it is used, under another name
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.kt
-  drawsTriangle, placedHook, placedMode, placedWords, placedBounds, placedAt, keysLed, holdOnPress, specDensity, specFontScale: a holder's own state, under another name or worked out when asked
+  drawsTriangle, placedHook, placedMode, placedWords, placedBounds, keysLed, holdOnPress, specDensity, specFontScale: a holder's own state, under another name or worked out when asked
   clearBusy, focusChanged, focusMoved, iconFor: folded into what calls it, or under a name that says what Rust's does
   debugResolve, debugTarget: for the studio's pictures; Rust's tests and scenes set the same up themselves
   showFocus, NO_BOX, CursorWords, CursorElement, CursorNode, respec, TipElement, TipNode, trianglePath: a step inside its own file, folded into what calls it there
@@ -774,7 +774,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeClient.kt
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt
   RoomPanel, ChatStrip, watchersLine: neue-pages' lounge/lobby.rs, for the page a friend opens and the app alike
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt
-  netStatus, netCode, remoteLines, takeBackAsked, myWindows, roomChanged: neue-pages' pages/duel/net.rs and room.rs: a room's table is the app's own, in a browser too
+  netStatus, netCode, remoteLines, takeBackAsked, myWindows: neue-pages' pages/duel/net.rs and room.rs: a room's table is the app's own, in a browser too
   askedToLeave: `asks_first` in neue-pages' lounge/client.rs and pages/duel/room.rs
   deckTold: the guest's own Deck is asked of the host in neue-pages' pages/duel/open_deck.rs
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/RoomTableArea.kt
@@ -798,7 +798,6 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/Nu.kt
   isDark: nothing in Kotlin calls it any more
   QUIET_HIGH: a number or a word that stands in Rust where it is used
   LocalNu, LocalNuText: Compose's way of handing a value down; Rust hands it to who asks
-  Nu: a type of the way Kotlin does it; Rust has another shape for the same
   NuTheme: drawn by Compose; the page lays the same part out where it stands
   bandLow, bandHigh, isDarkish: what its class is made with; Rust hands it where it is used, under another name
   Themed: drawn by Compose; the page lays the same part out where it stands
@@ -855,7 +854,7 @@ neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Download.android.kt
   httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Pictures.android.kt
   encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
-  mayBePicture, droppedPicture: not in Rust: a picture dragged in from another app beside this one goes nowhere on Android; attached, pasted and photographed it is taken
+  mayBePicture: a platform's own look at what is carried; Rust asks the file itself once it is let go of (B1555)
 neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt
   remoteNotice: a holder's own state, under another name or worked out when asked
   scanSources, canTakePhoto, picksDays, groundShader: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
@@ -975,7 +974,7 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/InstanceLock.kt
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/LastResort.kt
   PAST_MS, toldFirst: neue-app's last_resort.rs and neue-host's last.rs end a close that hangs (B1181)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Pictures.jvm.kt
-  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android; a drop is of files alone (LATER 15)
+  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android; a drop is of files alone (LATER 15)
   transferableOf, URI_LIST: a step inside its own file, folded into what calls it there
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Platform.jvm.kt
   scanSources, canTakePhoto, picksDays, groundShader: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
@@ -1316,6 +1315,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/banlist/BanlistCenter.kt
   runRefresh: a step inside its own file, folded into what calls it there
   regionRead: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/browser/PageScripts.kt
+  FIND_VIDEO: a step inside its own file; Rust's scripts of a page (neue-net's browser/scripts) have it written out in each that looks for the video
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Bands.kt
   bandsOn: folded into what calls it, or under a name that says what Rust's does
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt
@@ -1553,8 +1554,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/KeptExport.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/LastClose.kt
   LastClose: the JVM's shutdown hook and signals; Rust closes as at any other quit (B1127)
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Pictures.kt
-  MAX_PICTURE_SIDE, MAX_FETCH: a number or a word that stands in Rust where it is used
-  encodedPictureSize, encodePng, pictureFonts, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  MAX_FETCH: a number or a word that stands in Rust where it is used
+  encodedPictureSize, encodePng, pictureFonts, encodeJpeg, clipboardHasPicture, mayBePicture: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
   fetchPicture, imageSource: a picture dragged in from a browser as a link, which Rust's window is not handed (LATER 15)
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Platform.kt
   scanSources, canTakePhoto, picksDays, groundShader: a value worked out in Rust where it is used
