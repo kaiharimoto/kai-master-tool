@@ -7,7 +7,7 @@ question is put so that yes is our advice.
 
 # What the next Neue changes
 
-These are built or drawn, and not in your app. They come after your week and after 2.0.0. Have a look, and answer with **"yes to all"**, or **"all but 4"**.
+These are built or drawn, and not in your app. They come after your week and after 2.0.0. Only the first fifteen ask something, and each yes is what we advise. Answer with **"yes to all"**, or **"all but 4"**. You can answer 8 another day: nothing waits for it.
 
 ## First, fifteen things to decide
 
@@ -23,7 +23,7 @@ than the rest, because the app you have today would read it as an ordinary win. 
 
 **At the duel table**
 
-**3. One sentence for whoever is new.** People who open a first hand wait for the cards to act. At a table for one it would say "You move the cards and do what they say. Neue keeps the zones and the count." It goes away with the first move. You would see it too, at each such table.
+**3. One sentence for whoever is new.** People who open a first hand wait for the cards to act. At a table for one it would say "You move the cards and do what they say. Neue keeps the zones and the count." It goes with the first move.
 *May it stand there?*
 *Picture: a first hand.*
 
@@ -53,9 +53,9 @@ Swarm*, say so and the rest still holds. *Shall we?*
 *May it?*
 
 **10. Your voice on an Android phone.** The page says already that the sound may go to your phone's maker. It would add: "On newer phones it is also given names of cards in your deck or on the table, so that it spells them right, and it
-may send those too." That is so in the app you have today, and the page does not say it yet. *May it?*
+may send those too." The app you have today does this already, and the page does not say so. *May it?*
 
-**11. A friend at your Lounge.** An iPhone forgets a friend who has not come for a week, and then their decks at your Lounge are out of their reach. To stop that their browser keeps a small note, and the page would say: "A friend's browser keeps a cookie for up to 30 days that says the passcode was given and who they are at your tables." *May it?*
+**11. A friend at your Lounge.** An iPhone forgets a friend after a week, and their decks at your Lounge with them. A cookie in their browser stops that, and the page would say: "A friend's browser keeps a cookie for up to 30 days that says the passcode was given and who they are at your tables." *May it?*
 
 **Presenting a deck**
 
@@ -70,6 +70,8 @@ are. *May we rename them?*
 **14. "Did you mean…" waits for a second Enter.** When you type a move that Neue doesn't understand, it guesses what you meant. Enter would write the guess into the line, and a second Enter plays it. So a wrong guess never becomes a move. *Shall it wait?*
 
 **15. The three sample decks.** They are in the project's public folder, where anybody can read them. *May they stay there?*
+
+**That was all we ask.** "Yes to all", or "all but" and the numbers. What follows needs no answer.
 
 ## Then, what you only need to see
 
@@ -169,6 +171,14 @@ are. *May we rename them?*
 | 29 | Ai's panel on a phone as it comes back: "Ai finished while you were away. Android could not tell you: Neue's notifications are off." |
 
 None for 4, 7, 9, 10, 11, 13, 15, 25 and 28: a picture of a sentence is read twice.
+
+**Read once as kai, on a phone in a queue.** The first part is some 870 words, about four minutes; the rest two or three more. Each row can be answered from its own lines, but three made me stop:
+
+- **8** is the only one that wants thinking, and it holds up the others. The page says now that it may wait.
+- **10 and 11** lean on a page kai does not have before them. I made both shorter. 9, 10 and 11 are one thing to a reader, and **9 and 10 could be one row**: "Two sentences for the privacy page", both quoted, one *May they?* 11 stays by itself as long as r712's answer is out.
+- **4** is a yes to not doing something, and 15 is a yes to leaving something be. Both are clear where they stand, and not in a list of numbers: whoever writes "all but 4" must know it means *do* choose a deck. If the answer comes back as "not 4", ask once what is meant.
+
+Put 9 and 10 together last, once the pictures are in: until then everybody has these numbers. What was missing was an end to the questions. It stands now after 15, so that nobody reads on for fear of missing one.
 
 **The two free places**, 14 and 15, are for what kai may have answered by then. If so they come out, and everything from 16 on is two lower, in the draft of 2.1.0 too.
 
