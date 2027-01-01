@@ -94,7 +94,7 @@ impl Http for GitHub {
             return Err(Unreached);
         }
         if sends_on {
-            let host = if kept.strays { "https://elsewhere.example" } else { "https://api.github.com" };
+            let host = if kept.strays { "https://api.github.com.elsewhere.example" } else { "https://api.github.com" };
             let on = Some(format!("{host}/repositories/77/contents/{path}"));
             return Ok(Answer {
                 status: 307,
@@ -759,9 +759,67 @@ fn the_place_that_waited_is_used_once_nothing_is_up_at_the_old_one() {
         desk.rest();
         assert!(!desk.github.page().contains("The first turn"), "it came down: {deletes}");
         assert_eq!(place(&mut desk), ["rowan/reeds-two", "main", ""]);
-        assert_eq!(desk.state().written.0.len(), 0, "nothing of the last one is taken for this one's");
+        let state = desk.state();
+        assert_eq!(
+            (state.written.0.len(), &*state.address),
+            (0, ""),
+            "nothing of the last one is taken for this one's"
+        );
+        assert!(desk.holds("rowan/reeds-two is used from now on."), "{:?}", desk.window.said());
         assert!(!desk.window.says(ASKS));
     }
+}
+
+/// A slip that is put right is let go of: nothing of it is used later, whatever comes of the guide.
+#[test]
+fn a_slip_put_right_is_forgotten() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    for more in ["-two", "-three"] {
+        names(&mut desk, REPO, more);
+        desk.rest();
+        assert!(desk.window.has("settings:site:move-stay"));
+        // A field that is only passed through says nothing of it.
+        desk.window.click("settings:site:branch");
+        desk.window.key("tab");
+        assert!(desk.window.has("settings:site:move-stay"));
+        // The name that is used, typed again.
+        desk.window.click(REPO);
+        desk.window.key("end");
+        desk.window.key("backspace");
+        desk.window.typed("s");
+        desk.window.key("tab");
+        assert!(!desk.window.has("settings:site:move-stay"));
+    }
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    assert!(!desk.github.page().contains("The first turn"));
+    assert_eq!(place(&mut desk), ["rowan/reeds", "main", ""]);
+}
+
+/// GitHub's word on a name that was named before the last one says nothing of the last.
+#[test]
+fn a_late_word_on_another_name_is_passed_by() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    {
+        let mut kept = desk.github.0.lock().expect("kept");
+        (kept.renamed, kept.held) = (Some("rowan/reeds-two"), true);
+    }
+    names(&mut desk, REPO, "-two");
+    names(&mut desk, REPO, "-three");
+    desk.github.0.lock().expect("kept").held = false;
+    let until = Instant::now() + Duration::from_secs(10);
+    while desk.github.0.lock().expect("kept").asked.iter().filter(|asked| *asked == "GET rowan/reeds-three").count()
+        == 0
+        && Instant::now() < until
+    {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    desk.rest();
+    assert!(desk.holds("Before rowan/reeds-three is used"), "{:?}", desk.window.said());
+    assert_eq!(place(&mut desk), ["rowan/reeds", "main", "d1"]);
 }
 
 /// Nobody is held by a page that cannot be reached: it is left there, and the person is told that it stays public.
