@@ -4,8 +4,8 @@ name: Rust, heard by a screen reader
 # each says of a walk by the keyboard alone, for a person to read; it judges nothing but that the walk came to its end. No release, no
 # tag, no commit, no secret, no sound, and made-up cards alone. By hand, and as its own files change.
 #
-# What is heard is rust-work/r713 at one commit, so that its branch may go on meanwhile: a letter in the card search with VoiceOver on a Mac (B1650),
-# and the last words said to the host by NVDA in Edge, with the keys that came to the page (tools/ear/page-keys.mjs).
+# What is heard is the tree of the early builds for after the switch (rust-work/r713, laid on r710a-sync), where the walk is and what a reader is told was
+# mended. Once that tree has joined the line, the three `ref` lines go, and tools/ear/** comes back under `paths`.
 #
 # NVDA is free (GPL 2), taken from its makers' own release and held to its hash. Its own silent word makes a portable copy: nothing is
 # installed and nobody is asked to agree to anything.
@@ -24,76 +24,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  slash:
-    # Whether a letter after `/` is written in the search while VoiceOver reads, and what it asks of the app (tools/ear/walk.py, `slash`).
-    runs-on: macos-15
-    timeout-minutes: 60
+  orca:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fbf75b065d9181b253ffe4ddf2fc0e471e292035
+          ref: rust-work/r713
           persist-credentials: false
       - name: Install the pinned toolchain
         working-directory: rust
+        shell: bash
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
           until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+      - name: What the walk needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool dbus-x11 at-spi2-core orca python3-pyatspi python3-gi \
+            python3-speechd speech-dispatcher gir1.2-atspi-2.0 gir1.2-gtk-3.0 gir1.2-wnck-3.0 gsettings-desktop-schemas dconf-gsettings-backend \
+            libxkbcommon-x11-0 libxcursor1 libxi6 libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
       - name: Build
         working-directory: rust
+        # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
         run: |
           cargo build --locked -p neue-host --example night
           cargo build --locked -p neue-app --bin neue-preview
       - name: Listen
-        run: bash tools/ear/ear-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear" slash
+        run: |
+          kept="$RUNNER_TEMP/ear"; mkdir -p "$kept/seeded" "$kept/new"
+          for walk in seeded new; do
+            data="$(mktemp -d)"
+            if [ $walk = seeded ]; then
+              NEUE_RS_DATA_DIR="$data" rust/target/debug/examples/night fixtures/ui/builder http://127.0.0.1:18765/v1 18999 tok
+            fi
+            bash tools/ear/ear-linux.sh rust/target/debug/neue-preview "$data" "$kept/$walk/out" tools/ear/walk.py $walk "$kept/$walk/heard.txt"
+          done
+          cat "$kept"/*/heard.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: heard-on-a-mac
+          name: heard-by-orca
           path: |
-            ${{ runner.temp }}/ear/*.png
-            ${{ runner.temp }}/ear/*/*.png
-            ${{ runner.temp }}/ear/*/*.txt
-            ${{ runner.temp }}/ear/*/pictures/*.png
-          if-no-files-found: ignore
+            ${{ runner.temp }}/ear/*/heard.txt
+            ${{ runner.temp }}/ear/*/out/says.tsv
+            ${{ runner.temp }}/ear/*/out/*.txt
 
-  page:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: fbf75b065d9181b253ffe4ddf2fc0e471e292035
-          persist-credentials: false
-      - uses: actions/cache@v4
-        id: emsdk
-        with:
-          path: ~/emsdk
-          key: emsdk-4.0.23-${{ runner.os }}
-      - name: Fetch Emscripten
-        if: steps.emsdk.outputs.cache-hit != 'true'
-        run: |
-          # 4.0.23, by its commit: a tag can be moved.
-          git init --quiet ~/emsdk
-          git -C ~/emsdk fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56
-          git -C ~/emsdk checkout --quiet FETCH_HEAD
-          ~/emsdk/emsdk install 4.0.23
-          ~/emsdk/emsdk activate 4.0.23
-      - name: Build the page
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-emscripten --no-self-update
-          source ~/emsdk/emsdk_env.sh
-          tools/lounge/page.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: lounge-page-to-hear
-          path: rust/target/lounge-page
-          if-no-files-found: error
-          retention-days: 3
-
-  nvda-lounge:
-    needs: page
+  nvda:
     runs-on: windows-latest
     timeout-minutes: 120
     env:
@@ -102,12 +80,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fbf75b065d9181b253ffe4ddf2fc0e471e292035
+          ref: rust-work/r713
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: lounge-page-to-hear
-          path: lounge-page
       - name: Install the pinned toolchain
         working-directory: rust
         shell: bash
@@ -123,29 +97,58 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Build the house, with the page in it
+      - name: Build
         working-directory: rust
         shell: bash
         run: |
-          export NEUE_LOUNGE_PAGE="$(cygpath -w "$GITHUB_WORKSPACE/lounge-page")"
-          cargo test --locked -p neue-app --bin neue-preview --no-run --message-format=json > built.json
-          house=$(python -c "import json; print([one['executable'] for one in map(json.loads, open('built.json', encoding='utf-8')) if one.get('executable') and one['profile']['test']][-1])")
-          echo "HOUSE=$house" >> "$GITHUB_ENV"
+          cargo build --locked -p neue-host --example night
+          cargo build --locked -p neue-app --bin neue-preview
       - name: Take NVDA from its makers
         shell: bash
         run: curl -fsSL --retry 3 -o "$RUNNER_TEMP/nvda.exe" "https://github.com/nvaccess/nvda/releases/download/release-$NVDA/nvda_$NVDA.exe"
       - name: Listen
         shell: powershell
         run: >
-          & tools/ear/ear-windows.ps1 -House $env:HOUSE -Nvda "$env:RUNNER_TEMP/nvda.exe" -Sha256 $env:NVDA_SHA256 -Out "$env:RUNNER_TEMP/ear"
+          & tools/ear/ear-windows.ps1 -Program rust/target/debug/neue-preview.exe -Seeder rust/target/debug/examples/night.exe
+          -Nvda "$env:RUNNER_TEMP/nvda.exe" -Sha256 $env:NVDA_SHA256 -Out "$env:RUNNER_TEMP/ear"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lounge-heard-by-nvda
+          name: heard-by-nvda
           path: |
-            ${{ runner.temp }}/ear/*/*.txt
+            ${{ runner.temp }}/ear/*/heard.txt
             ${{ runner.temp }}/ear/*/*.log
-            ${{ runner.temp }}/ear/*/*.png
+            ${{ runner.temp }}/ear/*/*.txt
+
+  # VoiceOver, tried: whether it can be started and heard on GitHub's Mac at all. Its fall is no fault of the app's.
+  voiceover:
+    runs-on: macos-15
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rust-work/r713
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+      - name: Build
+        working-directory: rust
+        run: |
+          cargo build --locked -p neue-host --example night
+          cargo build --locked -p neue-app --bin neue-preview
+      - name: Listen
+        run: bash tools/ear/ear-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heard-by-voiceover
+          path: |
+            ${{ runner.temp }}/ear/*.png
+            ${{ runner.temp }}/ear/*/*.txt
+            ${{ runner.temp }}/ear/*/pictures/*.png
