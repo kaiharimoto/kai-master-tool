@@ -5,7 +5,7 @@ at a time from a shell. What a tool's own words lead to is found by whoever play
     operator-stranger.py --keep <folder> --tools [<name> ...]          what a client is given: the instructions and each tool, or those named
     operator-stranger.py --keep <folder> --ask <tool> ['<its JSON>']   one call and its answer, counted in <folder>/calls.jsonl
 
-The home has a deck, one that is not legal, a crash and a newer release. A swarm started with NIGHT in its brief, by `--ask desk_crew`, writes two lines that
+The home has a deck with a studied course, one that is not legal, a crash and a newer release. A swarm started with NIGHT in its brief, by `--ask desk_crew`, writes two lines that
 wait for a Keep and then ends, as its model does no more. It needs Linux with xvfb and openssl, and opens no way out of this machine (`walk_pretends.py`). The model does as its conversation
 asks by a word in it: see `Model`.
 """
@@ -19,16 +19,27 @@ import time
 from pathlib import Path
 
 import walk_pretends as pretends
-from walk_app import NEWER, App, fail, said
+from walk_app import DECK, NEWER, App, fail, said
 from walk_systems import THIS
 
 ILLEGAL = "made-up-four-of-one"
 CRASH = {"kind": "caught", "version": "0.0.0", "headline": "panicked: no lantern at 7", "trace": "panicked at crates/neue-pages/src/made_up.rs:7: no lantern at 7",
          "fingerprint": "no lantern | made_up.rs", "id": "a1b2c3d4", "page": "Duel", "running": ["a duel"], "log": ["12:00:00 a duel begins", "12:00:07 no lantern"]}
 
+COURSE = {"id": "lamps", "deckId": DECK, "deckName": "A made-up deck", "title": "Lamps, a course", "author": "A Writer", "start": "https://guides.example/lamps",
+          "createdAt": 1, "updatedAt": 2, "listed": True, "state": "DONE",
+          "chapters": [{"n": n, "title": title, "url": f"https://guides.example/lamps/{n}", "kind": "TEXT", "state": "NOTED"} for n, title in ((1, "The opening"), (2, "Going second"))]}
+PAGES = {"pages/1.md": "Open with Made-up Lantern.\n\nThen Made-up Heron, and keep Made-up Kettle for their answer.\n\nEnd on Made-up Ivory and Made-up Juniper.",
+         "pages/2.md": "Going second, clear the board with Made-up Saddle first.\n\nOnly then lead with the Lantern.",
+         "notes/1.md": "\u00a71 Lantern, Heron, and the Kettle held back: ends on Ivory and Juniper.", "notes/2.md": "\u00a71 The Saddle before the Lantern."}
+
 
 def more(app):
-    """A deck with four of one card and no forty, and a crash of an hour ago."""
+    """A deck with four of one card and no forty, a crash of an hour ago, and a course of two lessons that was studied for the other deck."""
+    for name, text in {"course.json": json.dumps(COURSE), **PAGES}.items():
+        file = app.data / "ai/courses/lamps" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
     at = int(time.time() * 1000) - 3_600_000
     library = sqlite3.connect(app.library)
     with library:
