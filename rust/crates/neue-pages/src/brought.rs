@@ -85,6 +85,16 @@ pub fn picture(app: &mut App, pasted: bool, name: &str, bytes: &[u8]) {
     }
 }
 
+/// A picture another app let go of over the window, on a phone or a tablet: whoever a desk's drop is for has it ([`App::given`]). No
+/// other kind of file is taken this way, whatever it is called.
+pub fn dropped(app: &mut App, name: &str, bytes: &[u8]) {
+    if own_art::is_picture(bytes) {
+        app.given(name, bytes);
+    } else {
+        app.note("That is not a picture Neue can read.");
+    }
+}
+
 /// Whether the dialog that asked for a file is there still to take it; said where it is not.
 pub fn stands(app: &mut App) -> bool {
     let there = app.waits.chosen.take().is_none_or(|(_, stood)| stood == app.stood());

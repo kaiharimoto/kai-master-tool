@@ -9,7 +9,6 @@
 pub(super) mod assistant;
 
 use neue_core::data::pool_sync::PoolCheck;
-use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::touch_metrics::SETTING_ROW;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
@@ -26,7 +25,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, sync, weak};
+use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, sync, weak, world};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -115,7 +114,7 @@ const ART: Switch = Switch {
     write: |app, on| app.update_settings(|s| s.hd_art = on),
 };
 
-const SWITCHES: [Switch; 18] = [
+const SWITCHES: [Switch; 20] = [
     ART,
     TILT,
     MARKS,
@@ -134,6 +133,8 @@ const SWITCHES: [Switch; 18] = [
     lab::ALLOW,
     seminar::SOUND,
     weak::ON,
+    world::FOLLOW,
+    world::PYTHON,
 ];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
@@ -175,9 +176,12 @@ const WHEN: &[When] = &[
         |app| desk(app) && app.settings().ai.heavy_swarm,
     ),
     // A desk's door, and a phone's own keys to one, stay while Ai is off.
-    (SettingsTopic::Runs, &["Remote"], |_| true),
+    (SettingsTopic::Runs, &["Remote"], |app| crate::remote::desk(app).is_some() || crate::remote::phone(app).is_some()),
     (SettingsTopic::Runs, &["The harness lab", "Allow trials", "Its budget"], desk),
-    (SettingsTopic::Runs, &["Agents' models", "Schedules", "Python in Ai World"], |app| ai_on(app) && desk(app)),
+    (SettingsTopic::Runs, &["Agents' models", "Schedules"], |app| {
+        ai_on(app) && desk(app) && crate::ai::crews::here(app)
+    }),
+    (SettingsTopic::Runs, &["Python in Ai World"], |app| ai_on(app) && desk(app)),
     (SettingsTopic::Runs, &["Python to run"], |app| ai_on(app) && desk(app) && app.settings().world.python),
     (SettingsTopic::Runs, &["Sleep"], connected),
     (SettingsTopic::Runs, &["Its list"], |app| ai_on(app) && crate::ai::weak::on(app)),
@@ -355,13 +359,6 @@ impl Sheet<'_> {
         }
         self.labels.push(label.to_string());
         self.rows.push(row.outside(outside).named(format!("{ROW}{label}")));
-    }
-
-    /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    pub(super) fn not_here(&mut self, label: &str, help: &str) {
-        let absent = edition::THIS.says("Not in this version yet.", "The app you have now has it.");
-        let words = self.kit.words(&absent, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
-        self.row(label, help, None, words);
     }
 
     /// One of several words, each called `prefix` and its place (`Choice.row`); `never`, those that cannot be chosen here.
@@ -805,7 +802,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
             name => {
                 let chosen = swarm::chose(app, name).or_else(|| lab::chose(app, name));
-                let chosen = chosen.or_else(|| seminar::chose(app, name));
+                let chosen = chosen.or_else(|| world::chose(app, name)).or_else(|| seminar::chose(app, name));
                 return chosen.or_else(|| weak::chose(app, name)).unwrap_or_default();
             }
         }
@@ -855,6 +852,7 @@ pub(super) fn opened(app: &mut App) {
 pub(super) fn turned(app: &mut App) {
     crate::ai::usage::forget(app);
     running::opened(app);
+    world::opened(app);
     crate::remote::left(app);
     crate::remote::reread(app);
 }

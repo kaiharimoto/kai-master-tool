@@ -245,7 +245,7 @@ impl Ways for Gate {
 impl Http for Gate {
     fn send(&self, _: &Request) -> Result<Back, Unreached> {
         self.wait();
-        Ok(Back { status: 404, body: Vec::new(), retry_after: None })
+        Ok(Back { status: 404, body: Vec::new(), retry_after: None, on: None })
     }
 }
 
@@ -987,4 +987,13 @@ fn a_decks_night_is_begun_beside_light_work_alone() {
         "unsaved changes to the deck",
     ];
     assert_eq!(beside, light);
+}
+
+/// Whatever says that somebody is at the app says it to a night under way too, and there is one place that does.
+#[test]
+fn a_night_hears_of_every_hand_on_the_app() {
+    let files = [include_str!("../src/lib.rs"), include_str!("../src/system.rs")];
+    let says: usize = files.iter().map(|file| file.matches("ambient.input(").count()).sum();
+    assert_eq!(says, 1);
+    assert!(files[0].contains("self.app.ambient.input(time);\n        nights::somebody(&self.app);"));
 }

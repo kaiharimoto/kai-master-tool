@@ -390,10 +390,11 @@ mod tests {
         let (ears, _) = ears(&root, true, words, Some(program(dir.path(), "exec tr '\\0' '\\077' < /dev/zero")));
         let halt = Halt::default();
         let stops = halt.clone();
-        let asks = std::thread::spawn(move || {
+        let stopping = move || {
             began.recv().expect("it writes out the first");
             stops.stop();
-        });
+        };
+        let asks = std::thread::Builder::new().name("who stops it".into()).spawn(stopping).expect("a thread");
         assert_eq!(ears.hears(FILM, MODEL, 1.0, &halt), (Vec::new(), Some("Stopped.".into())));
         asks.join().expect("asked");
         // One that is halted before it begins gives nothing.
@@ -416,14 +417,9 @@ mod tests {
         let (dir, root) = folder();
         let ffmpeg = || Some(program(dir.path(), "exit 0"));
         let (none, _) = ears(&root, false, Says::default(), ffmpeg());
-        let place = "Assistant \u{203a} Voice & teaching \u{203a} Seminar speech model";
-        let said = |place| {
-            format!("To listen to a course's videos, download the voice model first (Settings \u{203a} {place}).")
-        };
-        assert_eq!(none.missing(MODEL), Some(said(place)), "where Settings has it");
-        places::as_the_studio(true);
-        assert_eq!(none.missing(MODEL), Some(said("Voice")), "and else as Kotlin says it");
-        places::as_the_studio(false);
+        let place = "Settings \u{203a} Assistant \u{203a} Voice & teaching \u{203a} Seminar speech model";
+        let said = format!("To listen to a course's videos, download the voice model first ({place}).");
+        assert_eq!(none.missing(MODEL), Some(said), "where Settings has it");
         assert!(none.hears(FILM, MODEL, 1.0, &Halt::default()).1.is_some());
         let (whole, _) = ears(&root, true, Says::default(), ffmpeg());
         assert_eq!(whole.missing(MODEL), None);

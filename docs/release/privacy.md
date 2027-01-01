@@ -79,7 +79,7 @@ the synced copy or any request. Backups and the diagnostics file name the folder
 
 ## The public page
 
-[site/privacy.html](../../site/privacy.html) is what people read. It is up since 25 December 2026, on kai's word, and is the only text of it. Until then the
+[site/privacy.html](../../site/privacy.html) is what people read. It is up since 25 December 2026, on kai's word, with three corrections of 31 December (what is read aloud on Android; what a guide's page keeps in the browser; the way to sync's settings), and is the only text of it. Until then the
 page of 1 October stood, which was wrong on uninstalling, on Yugipedia and on Google Drive, and left out much of the tables above.
 
 **Whoever changes what the app sends anywhere writes the change to that page in the same work, here below. Only kai puts it up**: whatever is on `main` in
@@ -88,8 +88,7 @@ page of 1 October stood, which was wrong on uninstalling, on Yugipedia and on Go
 Waiting for kai:
 
 1. The only contact is a public issue. A private address is needed (K13).
-2. A word more in the line on the phone's own speech service: "if you speak to the app **or have it read to you** on Android; it may send the sound **or the words** to its maker".
-3. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
+2. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
 
 **Said since the first of these went up** (25 December, on kai's word): what the app asks for by itself "[doesn't] include your name or your deck lists, but YGOPRODeck can tell which
 cards you looked at". It is so in 1.3.6 and in 1.3.7: the card list, small pictures by their card's number and one at a time, two public lists of Yugipedia's and GitHub's

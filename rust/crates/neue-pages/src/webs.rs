@@ -263,7 +263,10 @@ impl Webs {
     /// The webs are `next` from now on, not written yet; not where those kept could not be read.
     fn hold(&mut self, app: &mut App, next: WebLibrary) -> bool {
         if self.unread {
-            app.note("The webs could not be read, so nothing is written over them. Open the app again to go on");
+            app.note_lasting(
+                "The webs could not be read, so nothing is written over them. Open the app again to go on",
+                30_000,
+            );
             return false;
         }
         self.library = next;
@@ -291,7 +294,7 @@ impl Webs {
         if let Err(why) = came {
             // As Prep's: said once, and still owed where only the disk refused it.
             if !std::mem::replace(&mut self.failed, true) {
-                app.note(format!("The webs were not saved: {why}"));
+                app.note_lasting(format!("The webs were not saved: {why}"), 20_000);
             }
             (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
         } else {

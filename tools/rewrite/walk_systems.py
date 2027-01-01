@@ -25,7 +25,11 @@ ARCH = "arm64" if platform.machine() == "arm64" else "x64"
 
 
 def run(*words, fails=False):
-    came = subprocess.run(words, capture_output=True, text=True, errors="replace")
+    try:
+        came = subprocess.run(words, capture_output=True, text=True, errors="replace", timeout=600)
+    except subprocess.TimeoutExpired as why:
+        # An installer with a box that nobody answers never ends.
+        raise SystemExit(f"FAILED: {' '.join(map(str, words))[:300]} is not over after ten minutes: {why.stdout} {why.stderr}") from None
     if came.returncode and not fails:
         raise SystemExit(f"FAILED: {words[0]} ended {came.returncode}: {came.stdout[-1000:]}{came.stderr[-1000:]}")
     return came
@@ -50,6 +54,9 @@ class Linux:
             return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
         except (OSError, IndexError):
             return False
+
+    def let_go(self, program, but=()):
+        """No installer here ends who reads a file it is to change."""
 
     def program(self, pid):
         """What runs under a number, which the system gives to another once it is free; nothing where it is not told."""
@@ -161,6 +168,52 @@ class Windows(Desk):
                 raise FileNotFoundError(path)
             time.sleep(0.05)
         raise PermissionError(path)
+
+    def users(self, folder):
+        """Who has a file of `folder` open, as Windows' Restart Manager has it: number and name, and whether it is a console program."""
+
+        class Since(ctypes.Structure):
+            _fields_ = [("low", ctypes.c_ulong), ("high", ctypes.c_ulong)]
+
+        class Affected(ctypes.Structure):
+            _fields_ = [("pid", ctypes.c_ulong), ("since", Since), ("name", ctypes.c_wchar * 256), ("service", ctypes.c_wchar * 64),
+                        ("kind", ctypes.c_int), ("status", ctypes.c_ulong), ("session", ctypes.c_ulong), ("restarts", ctypes.c_int)]
+
+        files = [str(one) for one in folder.rglob("*") if one.is_file()] if folder.is_dir() else []
+        manager, session, key = ctypes.WinDLL("rstrtmgr"), ctypes.c_ulong(), ctypes.create_unicode_buffer(64)
+        if not files:
+            return []
+        if said := manager.RmStartSession(ctypes.byref(session), 0, key):
+            raise OSError(f"Windows does not say who has the app's files open: {said}")
+        try:
+            manager.RmRegisterResources(session, len(files), (ctypes.c_wchar_p * len(files))(*files), 0, None, 0, None)
+            needed, room, why, found = ctypes.c_uint(), ctypes.c_uint(32), ctypes.c_ulong(), (Affected * 32)()
+            said = manager.RmGetList(session, ctypes.byref(needed), ctypes.byref(room), found, ctypes.byref(why))
+            if said:
+                raise OSError(f"Windows does not say who has the app's files open: {said}")
+            return [(one.pid, one.name, one.kind == 5) for one in found[: room.value]]
+        finally:
+            manager.RmEndSession(session)
+
+    def let_go(self, program, but=()):
+        """Waits until no console program but those of `but` has a file of `program`'s folder open. GitHub's own agent reads a program it
+        sees for the first time, some seconds long, and an installer ends who holds the files it is to change: a console program by a Ctrl C
+        to everything in its console. Begun in those seconds it ended the agent, and the whole machine was lost without a word."""
+        began = time.monotonic()
+
+        def held():
+            try:
+                return [f"{name} ({pid})" for pid, name, console in self.users(program.parent)
+                        if console and pid not in (os.getpid(), *but) and name.lower() != program.name.lower()]
+            except OSError as why:
+                return [str(why)]
+
+        while them := held():
+            if time.monotonic() - began > 120:
+                raise SystemExit(f"FAILED: for two minutes a file of the app's was held: {', '.join(them)}")
+            time.sleep(0.2)
+        if time.monotonic() - began > 0.5:
+            print(f"  an installer waited {time.monotonic() - began:.1f} s until no other program read the app's files", flush=True)
 
     def process(self, pid, asks):
         kernel = ctypes.windll.kernel32

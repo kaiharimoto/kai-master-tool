@@ -179,7 +179,8 @@ pub fn flags(profile: &Path, start: &str, visible: bool) -> Vec<OsString> {
         "--no-default-browser-check".into(),
         "--disable-sync".into(),
         "--disable-features=Translate".into(),
-        // It works behind other windows: a covered one is not slowed, nor what its videos and pages wait for.
+        // It works behind other windows: a covered one is not slowed, nor what its videos and pages wait for. Kotlin's asks for none of
+        // the three (B1583).
         "--disable-background-timer-throttling".into(),
         "--disable-renderer-backgrounding".into(),
         "--disable-backgrounding-occluded-windows".into(),

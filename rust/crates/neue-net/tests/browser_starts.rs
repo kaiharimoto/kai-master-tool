@@ -68,7 +68,7 @@ fn a_browser_that_ends_as_it_starts_is_said_and_its_words_are_kept() {
         flags.contains("--remote-debugging-port=0 --no-first-run --no-default-browser-check --disable-sync"),
         "{flags}"
     );
-    // It works behind other windows, where a browser would slow it.
+    // It works behind other windows, where a browser would slow it. Kotlin's asks for none of these (B1583).
     for one in ["background-timer-throttling", "renderer-backgrounding", "backgrounding-occluded-windows"] {
         assert!(flags.contains(&format!(" --disable-{one} ")), "{flags}");
     }
