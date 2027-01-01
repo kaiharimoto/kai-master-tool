@@ -1,0 +1,217 @@
+//! Two evenings in the Lounge, printed as they go: put this at the end of `neue-pages/tests/lounge_guest.rs` and run `zz_` with `--nocapture`.
+//! The second wants r712's branch (the lobby that scrolls, `duel:over:lobby`).
+
+// ---- an evening, as its person has it ------------------------------------------------------------------------------
+fn zz(b: &Browser, tag: &str) {
+    let seen = |r: &neue_kit::layout::Reading| r.exact[0] < r.exact[2] && r.exact[1] < r.exact[3];
+    let said: Vec<String> = b.hands.page.readings().into_iter().filter(seen).map(|r| r.value).collect();
+    println!("ZZ {tag}\n   SAID {said:?}");
+    let can: Vec<String> = b.hands.page.presses().into_iter().filter(|(p, r)| r[2] > r[0] && r[3] > r[1] && !p.name.is_empty())
+        .map(|(p, _)| format!("{}{}", p.name, if p.off { format!(" OFF {:?}", p.reason) } else { String::new() })).collect();
+    println!("   CAN {can:?}");
+}
+
+fn zz_taps(b: &mut Browser, name: &str) {
+    let r = b.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}: {:?}", b.said()));
+    b.hands.tap((f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3])));
+    b.hands.clock += 1_000;
+}
+
+fn later(t: &mut Table, b: &mut Browser, ms: i64) {
+    pass(ms);
+    t.window.hands.clock += ms;
+    b.hands.clock += ms;
+    b.runs(t);
+}
+
+#[test]
+fn zz_an_evening_on_a_phone() {
+    let (mut t, _door, mut b, ash) = seated((Form::Phone { tall: true }, (1080, 2340), 2.625), 3);
+    zz(&b, "in the room, seated");
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    zz(&b, "the dice");
+    roll(&mut t, &mut b, &ash);
+    zz(&b, "the first turn");
+    let on = |b: &Browser, uid: i32| {
+        let [l, top, r, f] = b.hands.page.whole(&format!("duel:card:{uid}")).unwrap_or_else(|| panic!("no card {uid}"));
+        (l + (r - l) * 0.3, f32::midpoint(top, f))
+    };
+    let uid = b.duels().state().unwrap().seats[1].hand[0];
+    let first = b.duels().state().unwrap().active;
+    println!("ZZ active {first}");
+    if first == 0 {
+        intent(&ash, DuelAction::Phase(Phase { phase: DuelPhase::End }));
+        intent(&ash, DuelAction::EndTurn);
+        later(&mut t, &mut b, 1_500);
+        zz(&b, "my turn now");
+    }
+    let at = on(&b, uid);
+    b.hands.tap(at);
+    later(&mut t, &mut b, 1_500);
+    zz(&b, "a card of the hand tapped");
+    let at = on(&b, uid);
+    b.hands.tap(at);
+    b.hands.tap(at);
+    later(&mut t, &mut b, 1_500);
+    zz(&b, "a card of the hand tapped twice");
+    b.hands.dispatch(Input::Key("Escape", false, false, false));
+    b.hands.dispatch(Input::Key("escape", false, false, false));
+    later(&mut t, &mut b, 500);
+    ash.says(&LoungeWire::Say(neue_core::duel::lounge::lounge_wire::Say { text: "good luck".into() }));
+    later(&mut t, &mut b, 1_500);
+    zz(&b, "she spoke");
+    zz_taps(&mut b, "guest:log");
+    later(&mut t, &mut b, 500);
+    zz(&b, "the log open");
+    zz_taps(&mut b, "guest:log");
+    later(&mut t, &mut b, 500);
+    intent(&ash, DuelAction::Concede(Concede { seat: 0 }));
+    later(&mut t, &mut b, 1_500);
+    zz(&b, "she conceded");
+    for _ in 0..24 { std::thread::sleep(std::time::Duration::from_millis(500)); later(&mut t, &mut b, 500); }
+    zz(&b, "ten seconds after");
+    if b.has("guest:screen:0") { zz_taps(&mut b, "guest:screen:0"); }
+    later(&mut t, &mut b, 500);
+    zz(&b, "the lobby between two games");
+    for name in ["lounge:pile:0:0", "lounge:pile:2:0"] { if b.has(name) { zz_taps(&mut b, name); later(&mut t, &mut b, 300); } else { println!("ZZ no {name} in sight"); } }
+    zz(&b, "sided");
+}
+
+/// Reviewer's: the host in their own window, a friend on a phone, a best of three to its end with the line lost in the middle.
+#[test]
+fn zz_three_games() {
+    let mut t = Table::bare(Form::Desk, (1280, 720), 1.0);
+    let door = Door::default();
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    secrets.put(PASSCODE, "made-up").unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets);
+    let ids: Vec<CardId> = t.window.hands.app.builder.cards.cards().iter().filter(|c| !c.is_extra_deck()).map(|c| c.id).collect();
+    let deck_of = neue_core::model::deck::Deck { main: ids[..40].to_vec(), side: ids[40..43].to_vec(), ..Default::default() };
+    neue_store::decks::save(t.window.hands.app.library.as_deref().unwrap(), "mine", "Mine", &deck_of, None, "", 2).unwrap();
+    t.window.hands.app.with(|webs: &mut neue_pages::webs::Webs, app| webs.reread(app));
+    for p in ["duel:bar:new", "duel:setup:who:3", "duel:setup:where:3", "loungedesk:open"] { if t.window.has(p) { t.click(p); } }
+    hh(&t, "the lounge opened");
+    let phone = (Form::Phone { tall: true }, (1080, 2340), 3.0);
+    let mut b = come_in(&mut t, &door, phone);
+    zz(&b, "the friend is in, no room");
+    t.click("lounge:name");
+    t.window.hands.dispatch(Input::Typed("Locals"));
+    t.click("lounge:make");
+    b.runs(&mut t);
+    hh(&t, "the room made");
+    let bring = |t: &mut Table, name: &str| { for _ in 0..30 { if let Some(r) = t.window.hands.page.press_at(name) && r[3] - r[1] > 20.0 { t.click(name); return; } t.wheel((640.0, 400.0), 1.0); } println!("ZZ HOST cannot reach {name}"); };
+    bring(&mut t, "lounge:sit:0");
+    bring(&mut t, "loungedesk:bring");
+    bring(&mut t, "lounge:best:1");
+    b.runs(&mut t);
+    let text = deck(&b);
+    b.told(Answer::File("Mine.ydk".into(), text));
+    b.runs(&mut t);
+    zz(&b, "a deck uploaded");
+    for n in ["lounge:go:0", "lounge:sit:1"] { b.runs(&mut t); if b.has(n) { zz_taps(&mut b, n); } else { println!("ZZ no {n}"); } }
+    b.runs(&mut t);
+    zz(&b, "seated");
+    bring(&mut t, "lounge:ready:0");
+    b.runs(&mut t);
+    hh(&t, "the host is ready");
+    zz(&b, "the host is ready");
+    zz_taps(&mut b, "lounge:ready:0");
+    for _ in 0..3 { later(&mut t, &mut b, 1_500); }
+    zz(&b, "dice");
+    hh(&t, "dice");
+    let rolls = |t: &mut Table, b: &mut Browser| {
+        for _ in 0..50 {
+            let o = t.state().opening.clone().expect("a roll");
+            if o.first.is_some() { return; }
+            match o.winner {
+                None => { let r = |seat| DuelAction::OpeningRoll(OpeningRoll { seat, values: vec![], toss: None }); t.duels(|d, app| { d.do_one(app, r(0)); }); mine(b, r(1)); }
+                Some(0) => t.duels(|d, app| { d.do_one(app, DuelAction::GoFirst(GoFirst { seat: 0, first: false })); }),
+                Some(_) => mine(b, DuelAction::GoFirst(GoFirst { seat: 1, first: true })),
+            }
+            b.runs(t);
+        }
+        panic!("no roll");
+    };
+    for game in 1..=3 {
+        if game == 1 || t.state().opening.as_ref().is_some_and(|o| o.first.is_none()) { rolls(&mut t, &mut b); }
+        later(&mut t, &mut b, 1_500);
+        zz(&b, &format!("game {game} begins"));
+        hh(&t, &format!("game {game} begins"));
+        if game == 2 {
+            b.cut(true);
+            b.hands.lay_out();
+            for _ in 0..4 { t.window.hands.dispatch(Input::Tick); t.window.settled(); }
+            zz(&b, "the line gone");
+            hh(&t, "the friend's line gone");
+            b.reaches = false;
+            b.runs(&mut t);
+            b.told(Answer::Time);
+            b.runs(&mut t);
+            b.reaches = true;
+            b.told(Answer::Time);
+            b.runs(&mut t);
+            later(&mut t, &mut b, 500);
+            zz(&b, "the line back");
+            hh(&t, "the friend's line back");
+        }
+        let loser = if game == 2 { 0 } else { 1 };
+        if loser == 0 { t.duels(|d, app| assert!(d.do_one(app, DuelAction::Concede(Concede { seat: 0 })))); } else { mine(&mut b, DuelAction::Concede(Concede { seat: 1 })); }
+        b.runs(&mut t);
+        later(&mut t, &mut b, 1_500);
+        zz(&b, &format!("game {game} over"));
+        hh(&t, &format!("game {game} over"));
+        let was = t.state().phase;
+        zz_taps(&mut b, "duel:phase:next");
+        later(&mut t, &mut b, 500);
+        println!("ZZ Next pressed after the end: {was:?} -> {:?}", t.state().phase);
+        zz(&b, "Next pressed after the end");
+        if game == 3 { break; }
+        for _ in 0..40 { if b.client().room().is_some_and(rooms::Room::siding) { break; } std::thread::sleep(std::time::Duration::from_millis(500)); later(&mut t, &mut b, 500); }
+        zz(&b, "time to side");
+        hh(&t, "time to side");
+        if t.window.has("duel:over:lobby") { t.click("duel:over:lobby"); } else { println!("ZZ HOST has no way to the lobby"); }
+        b.runs(&mut t);
+        hh(&t, "the host's lobby between games");
+        bring(&mut t, "lounge:side:done");
+        b.runs(&mut t);
+        hh(&t, "the host has sided");
+        for n in ["duel:over:lobby", "guest:screen:0"] { if b.has(n) { println!("ZZ friend goes by {n}"); zz_taps(&mut b, n); b.runs(&mut t); break; } }
+        zz(&b, "the friend sides");
+        for n in ["lounge:pile:0:0", "lounge:pile:2:0"] { reach(&mut b, n); zz_taps(&mut b, n); later(&mut t, &mut b, 200); }
+        zz(&b, "the friend has sided one card");
+        let firsts: Vec<String> = b.hands.page.presses().into_iter().filter(|(p, _)| p.name.starts_with("lounge:first")).map(|(p, r)| format!("{} {r:?}", p.name)).collect();
+        println!("ZZ who goes first is asked: {firsts:?}");
+        reach(&mut b, "lounge:side:done");
+        zz_taps(&mut b, "lounge:side:done");
+        for _ in 0..3 { later(&mut t, &mut b, 1_000); }
+        println!("ZZ playing {:?}", b.client().room().map(|r| r.playing));
+    }
+    for i in 0..60 { if b.client().room().and_then(|r| r.score.as_ref()).is_some_and(neue_core::duel::lounge::lounge_match::MatchScore::over) { println!("ZZ over after {i} halves"); break; } std::thread::sleep(std::time::Duration::from_millis(500)); later(&mut t, &mut b, 500); }
+    zz(&b, "the friend's page after the match");
+    for r in b.hands.page.readings() { if r.value.contains("End it") || r.value.contains("conceded") { println!("ZZ read {:?} {:?}", r.value, r.exact); } }
+    println!("ZZ score {:?}", b.client().room().and_then(|r| r.score.clone()).map(|s| (s.games, s.over())));
+    hh(&t, "the host's table after the match");
+    if b.has("guest:screen:0") { zz_taps(&mut b, "guest:screen:0"); }
+    b.runs(&mut t);
+    b.hands.app.scrolls.clear();
+    b.hands.lay_out();
+    zz(&b, "the friend's lobby after the match, from its top");
+    if t.window.has("duel:over:lobby") { t.click("duel:over:lobby"); }
+    hh(&t, "the host after the match");
+}
+
+fn reach(b: &mut Browser, name: &str) {
+    for _ in 0..40 {
+        if b.hands.page.press_at(name).is_some_and(|r| r[3] - r[1] > 40.0) { return; }
+        b.hands.drag((540.0, 1_500.0), (540.0, 1_200.0), 12);
+        b.hands.lay_out();
+    }
+    println!("ZZ friend cannot reach {name}");
+}
+
+fn hh(t: &Table, tag: &str) {
+    let seen = |r: &neue_kit::layout::Reading| r.exact[0] < r.exact[2] && r.exact[1] < r.exact[3];
+    let said: Vec<String> = t.window.hands.page.readings().into_iter().filter(seen).map(|r| r.value).collect();
+    println!("ZZ HOST {tag}\n   SAID {said:?}");
+}
