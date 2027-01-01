@@ -1086,5 +1086,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **1 January, 17:20 UTC.** usability/practice at `1eb59c01d2`: **yes** to `330d32210b` (B1822, B1823) but for one sentence in the chat, to `b0f5712b34` (LATER 96) with a title of its own, to `25387cb448` by its message, and to the form `a-word-at-end-turn.md` (B1817). own_server 3, ai_setup 40.
 
+**1 January, 17:50 UTC.** Somebody was sent a guide's link: `critic-a-sent-a-guide.md`, two musts (a footnote brings 1.1 MB of spare fonts before the first word; printed, a guide with a home lays cards over the Side Deck and prints no answers). And `docs/releases/drafts/2.1.0.md` is held against the page for kai, row by row, with its numbers.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
