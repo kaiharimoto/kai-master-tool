@@ -2129,7 +2129,8 @@ fn a_phone_sides_by_its_own_plan() {
     // One from before against the same deck, which no page sides by any more, is not offered under the same name.
     let plan = SidePlan { out: vec![deck.main[2]], into: vec![deck.side[2]], ..SidePlan::default() };
     let before = Matchup { id: "before".into(), second: plan, ..river.clone() };
-    let siding = deck_siding::write(None, &DeckSiding { matchups: vec![before, river] });
+    let linked = Matchup { id: "m".into(), deck_id: Some("river".into()), ..river };
+    let siding = deck_siding::write(None, &DeckSiding { matchups: vec![before, linked] });
     neue_store::decks::save(library, "deck-Lantern Parade", "Lantern Parade", &deck, siding.as_ref(), "", 1)
         .expect("kept");
     phone.window.hands.app.builder.deck_id = Some("another".into());

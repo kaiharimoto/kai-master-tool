@@ -2,6 +2,7 @@
 //! holds for it, and who goes first where they choose. Of the other player it says nothing: they are known by what they played.
 
 use neue_core::duel::log::SeatSetup;
+use neue_core::kotlin;
 use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -35,8 +36,11 @@ pub(super) fn plans(app: &App, id: &str, across: Option<&SeatSetup>) -> Vec<Plan
     let Some(stored) = stored else { return Vec::new() };
     let siding = webs::siding_of(app, &stored);
     // Of several against one deck every page sides by the same one, and so does a table (B1864).
+    let plain = |m: &Matchup| kotlin::lowercase(kotlin::trim(&m.name));
     let counts = |m: &&Matchup| {
-        let used = siding.against(m.deck_id.as_deref(), Some(&m.name));
+        // One by name alone is against the deck another of that name is linked to.
+        let linked = || siding.matchups.iter().filter(|n| plain(n) == plain(m)).find_map(|n| n.deck_id.as_deref());
+        let used = siding.against(m.deck_id.as_deref().or_else(linked), Some(&m.name));
         used.is_some_and(|used| used.id == m.id)
     };
     let of: Vec<&Matchup> = match across {
