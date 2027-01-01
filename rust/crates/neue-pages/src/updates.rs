@@ -644,6 +644,9 @@ mod tests {
             ("/home/someone/.local/share/neue".to_string(), "<data>"),
             ("C:\\Users\\Some One\\".to_string(), "<home>"),
             ("/".to_string(), "<root>"),
+            ("/etc".to_string(), "<one part>"),
+            ("/srv/made up/".to_string(), "<srv>"),
+            ("D:/Made Up/box".to_string(), "<box>"),
         ];
         let said = "at /home/someone/.local/share/neue/a.db, /HOME/Someone/x, C:\\Users\\Some One\\y, \
                     \"C:\\\\Users\\\\some one\\\\z\", C:/Users/Some One/w and /etc/hosts \u{b7} \u{130}";
@@ -652,6 +655,8 @@ mod tests {
             told,
             "at <data>/a.db, <home>/x, <home>\\y, \"<home>\\\\z\", <home>/w and /etc/hosts \u{b7} \u{130}"
         );
+        // Named with a stroke after it, or with its strokes the other way.
+        assert_eq!(without_folders("/srv/made up, D:\\Made Up\\box\\q", &folders), "<srv>, <box>\\q");
         // A folder whose name is in what stands for it ends all the same.
         assert_eq!(without_folders("/a/b/a/b", &[("/a/b".to_string(), "</a/b>")]), "</a/b></a/b>");
         let crash = issue("0.4.0", Some(said), &folders).to_lowercase();
