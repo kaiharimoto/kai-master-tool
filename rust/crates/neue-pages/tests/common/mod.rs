@@ -8,6 +8,7 @@ pub mod afloat;
 pub mod ai;
 pub mod answers;
 pub mod bench;
+pub mod browser;
 pub mod compare;
 pub mod crews;
 pub mod decks;
