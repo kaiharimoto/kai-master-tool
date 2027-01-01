@@ -15,14 +15,14 @@ The day itself, step by step, is on [the first page of this folder](README.md).
    `parity --write` writes them. `CLAUDE.md` and `docs/areas/` are the new pages. It leaves `fixtures/SWITCHED`, which tells Kotlin's own tests of
    those files to stand aside.
 3. **While the way back is open, at least 30 days, `app/` stays and is touched by nobody**: a bad 2.0.0 is followed by a Kotlin release, and its
-   two workflows build it from there. What may be stored meanwhile: [storage](areas/storage.md#while-the-way-back-is-open).
+   two workflows build it from there. What may be stored meanwhile: [storage](../../areas/storage.md#while-the-way-back-is-open).
 4. **Closed**, on kai's day: `tools/rewrite/after-the-switch.sh` does everything below that is marked so, once, on a branch of its own. The tag of the last
    Kotlin release keeps it all.
 
 **Files outside `fixtures/` that Kotlin's tests read, and that stay as they are until `app/` goes**, or a Kotlin release made in need is red:
 `docs/neue-ui/material/golden/`, `tools/budgets.json`, `docs/harness/variants/`, `tools/mapper-train/`, `tools/fonts/card_name_chars.txt`. And
 `fixtures/exchange/store.json`, which both apps read whole: a new field stored there turns Kotlin's `RustExchangeTest` red, and
-[the rules](areas/storage.md#while-the-way-back-is-open) say when one may be stored at all.
+[the rules](../../areas/storage.md#while-the-way-back-is-open) say when one may be stored at all.
 
 ## What the Rust app still takes out of `app/`
 

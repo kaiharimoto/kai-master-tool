@@ -11,43 +11,34 @@
 {"bounds":[720.0,232.0,1038.0,358.0],"props":{"ContentDescription":"[Against]"}}
 {"bounds":[720.0,269.0,850.0,322.0],"props":{"Text":"[Marsh…]"}}
 {"bounds":[42.0,427.0,276.0,480.0],"props":{"Text":"[Log the game]"}}
-{"bounds":[42.0,561.0,132.0,614.0],"props":{"Text":"[Pond]"}}
-{"bounds":[42.0,620.0,146.0,662.0],"props":{"Text":"[Games]"}}
-{"bounds":[162.0,614.0,185.0,667.0],"props":{"Text":"[3]"}}
-{"bounds":[227.0,620.0,298.0,662.0],"props":{"Text":"[Won]"}}
-{"bounds":[314.0,614.0,337.0,667.0],"props":{"Text":"[2]"}}
-{"bounds":[379.0,620.0,446.0,662.0],"props":{"Text":"[Rate]"}}
-{"bounds":[462.0,614.0,535.0,667.0],"props":{"Text":"[67%]"}}
-{"bounds":[577.0,620.0,737.0,662.0],"props":{"Text":"[95 % range]"}}
-{"bounds":[753.0,614.0,892.0,667.0],"props":{"Text":"[21–94%]"}}
-{"bounds":[42.0,685.0,191.0,727.0],"props":{"Text":"[Their card]"}}
-{"bounds":[207.0,667.0,260.0,744.0],"props":{"ContentDescription":"[Made-up Lantern]"}}
-{"bounds":[281.0,679.0,576.0,732.0],"props":{"Text":"[Made-up Lantern]"}}
-{"bounds":[42.0,770.0,149.0,823.0],"props":{"Text":"[Marsh]"}}
-{"bounds":[42.0,829.0,146.0,871.0],"props":{"Text":"[Games]"}}
-{"bounds":[162.0,823.0,185.0,876.0],"props":{"Text":"[3]"}}
-{"bounds":[227.0,829.0,298.0,871.0],"props":{"Text":"[Won]"}}
-{"bounds":[314.0,823.0,337.0,876.0],"props":{"Text":"[2]"}}
-{"bounds":[379.0,829.0,446.0,871.0],"props":{"Text":"[Rate]"}}
-{"bounds":[462.0,823.0,535.0,876.0],"props":{"Text":"[67%]"}}
-{"bounds":[577.0,829.0,737.0,871.0],"props":{"Text":"[95 % range]"}}
-{"bounds":[753.0,823.0,892.0,876.0],"props":{"Text":"[21–94%]"}}
-{"bounds":[42.0,894.0,191.0,936.0],"props":{"Text":"[Their card]"}}
-{"bounds":[207.0,876.0,260.0,953.0],"props":{"ContentDescription":"[Made-up Heron]"}}
-{"bounds":[281.0,888.0,550.0,941.0],"props":{"Text":"[Made-up Heron]"}}
-{"bounds":[42.0,979.0,108.0,1032.0],"props":{"Text":"[Kiln]"}}
-{"bounds":[42.0,1038.0,146.0,1080.0],"props":{"Text":"[Games]"}}
-{"bounds":[162.0,1032.0,185.0,1085.0],"props":{"Text":"[2]"}}
-{"bounds":[227.0,1038.0,298.0,1080.0],"props":{"Text":"[Won]"}}
-{"bounds":[314.0,1032.0,337.0,1085.0],"props":{"Text":"[1]"}}
-{"bounds":[379.0,1038.0,446.0,1080.0],"props":{"Text":"[Rate]"}}
-{"bounds":[462.0,1032.0,535.0,1085.0],"props":{"Text":"[50%]"}}
-{"bounds":[577.0,1038.0,737.0,1080.0],"props":{"Text":"[95 % range]"}}
-{"bounds":[753.0,1032.0,870.0,1085.0],"props":{"Text":"[9–91%]"}}
-{"bounds":[42.0,1103.0,191.0,1145.0],"props":{"Text":"[Their card]"}}
-{"bounds":[207.0,1085.0,260.0,1162.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
-{"bounds":[281.0,1097.0,547.0,1150.0],"props":{"Text":"[Made-up Kettle]"}}
-{"bounds":[116.0,1239.0,212.0,1292.0],"props":{"Text":"[win %]"}}
+{"bounds":[63.0,564.0,187.0,606.0],"props":{"Text":"[Against]"}}
+{"bounds":[229.0,564.0,353.0,606.0],"props":{"Text":"[Games]"}}
+{"bounds":[395.0,564.0,519.0,606.0],"props":{"Text":"[Won]"}}
+{"bounds":[561.0,564.0,685.0,606.0],"props":{"Text":"[Rate]"}}
+{"bounds":[727.0,564.0,851.0,606.0],"props":{"Text":"[95 % range]"}}
+{"bounds":[893.0,564.0,1017.0,606.0],"props":{"Text":"[Their card]"}}
+{"bounds":[63.0,662.0,187.0,715.0],"props":{"Text":"[Pond]"}}
+{"bounds":[229.0,662.0,353.0,715.0],"props":{"Text":"[3]"}}
+{"bounds":[395.0,662.0,519.0,715.0],"props":{"Text":"[2]"}}
+{"bounds":[561.0,662.0,685.0,715.0],"props":{"Text":"[67%]"}}
+{"bounds":[727.0,635.0,851.0,741.0],"props":{"Text":"[21–94%]"}}
+{"bounds":[893.0,650.0,946.0,727.0],"props":{"ContentDescription":"[Made-up Lantern]"}}
+{"bounds":[967.0,635.0,1017.0,741.0],"props":{"Text":"[Made-up Lantern]"}}
+{"bounds":[63.0,794.0,187.0,847.0],"props":{"Text":"[Marsh]"}}
+{"bounds":[229.0,794.0,353.0,847.0],"props":{"Text":"[3]"}}
+{"bounds":[395.0,794.0,519.0,847.0],"props":{"Text":"[2]"}}
+{"bounds":[561.0,794.0,685.0,847.0],"props":{"Text":"[67%]"}}
+{"bounds":[727.0,767.0,851.0,873.0],"props":{"Text":"[21–94%]"}}
+{"bounds":[893.0,782.0,946.0,859.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[967.0,767.0,1017.0,873.0],"props":{"Text":"[Made-up Heron]"}}
+{"bounds":[63.0,926.0,187.0,979.0],"props":{"Text":"[Kiln]"}}
+{"bounds":[229.0,926.0,353.0,979.0],"props":{"Text":"[2]"}}
+{"bounds":[395.0,926.0,519.0,979.0],"props":{"Text":"[1]"}}
+{"bounds":[561.0,926.0,685.0,979.0],"props":{"Text":"[50%]"}}
+{"bounds":[727.0,926.0,851.0,979.0],"props":{"Text":"[9–91%]"}}
+{"bounds":[893.0,914.0,946.0,991.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[967.0,899.0,1017.0,1005.0],"props":{"Text":"[Made-up Kettle]"}}
+{"bounds":[116.0,1082.0,212.0,1135.0],"props":{"Text":"[win %]"}}
 {"bounds":[136.0,2164.0,225.0,2217.0],"props":{"Text":"[Apps]"}}
 {"bounds":[461.0,2164.0,576.0,2217.0],"props":{"Text":"[Switch]"}}
 {"bounds":[597.0,2164.0,620.0,2217.0],"props":{"Text":"[1]"}}

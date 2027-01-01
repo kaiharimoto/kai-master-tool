@@ -175,6 +175,8 @@ kotlinx_class! {
         "swarm" => pub swarm: Option<SwarmFeed> = None,
         /// The tray's questions.
         "asks" => pub asks: Vec<Ask> = Vec::new(),
+        /// How many more wait at the desk than come with this.
+        "asksMore" => pub asks_more: i32 = 0,
     }
 }
 
@@ -281,12 +283,15 @@ impl RemoteFeed {
     /// `clipped(most)`: a glance of each, at most so many.
     #[must_use]
     pub fn clipped(&self, most: usize) -> Self {
+        let asks: Vec<Ask> = self.asks.iter().flat_map(asked).collect();
+        let more = i32::try_from(asks.len().saturating_sub(most)).unwrap_or(i32::MAX);
         Self {
+            asks_more: self.asks_more.saturating_add(more),
             crews: self.crews.iter().take(most).map(crew).collect(),
             questions: self.questions.iter().take(most).map(question).collect(),
             schedules: self.schedules.iter().take(most).map(schedule).collect(),
             reviews: self.reviews.iter().take(most).map(change).collect(),
-            asks: self.asks.iter().flat_map(asked).take(most).collect(),
+            asks: asks.into_iter().take(most).collect(),
             ..self.clone()
         }
     }

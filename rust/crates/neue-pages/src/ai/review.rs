@@ -547,7 +547,7 @@ impl Review {
         }
         match self.undo(app, &one) {
             Ok(stays) => Self::left(app, &stays),
-            Err(why) => return app.note(format!("{} was not put back: {why}", self.called(&one.path))),
+            Err(why) => return app.note_lasting(format!("{} was not put back: {why}", self.called(&one.path)), 10_000),
         }
         let change = &mut self.changes[of];
         let list = if added == 1 { &mut change.added } else { &mut change.removed };
@@ -562,7 +562,7 @@ impl Review {
             match self.undo(app, &change) {
                 Ok(stays) => Self::left(app, &stays),
                 Err(why) => {
-                    app.note(format!("{} was not put back: {why}", self.called(&change.path)));
+                    app.note_lasting(format!("{} was not put back: {why}", self.called(&change.path)), 10_000);
                     left.push(change);
                 }
             }

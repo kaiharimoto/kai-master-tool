@@ -730,5 +730,8 @@ fn a_line_with_no_room_is_followed_once() {
         on_show(room);
         trays(room).open().iter().find(|q| q.claim.contains("The Harbour opens")).map(|q| (*q).clone())
     });
-    assert!(line.con.iter().any(|p| p.text.contains("line-1")), "what the engine found is with it: {line:?}");
+    assert!(
+        line.con.iter().any(|p| p.text.contains("The Harbour opens")),
+        "what the engine found is with it: {line:?}"
+    );
 }

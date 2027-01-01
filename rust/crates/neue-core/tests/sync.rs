@@ -81,7 +81,7 @@ struct Says(&'static str, RefCell<Vec<Request>>);
 impl Http for Says {
     fn send(&self, request: &Request) -> Result<Answer, Unreached> {
         self.1.borrow_mut().push(request.clone());
-        Ok(Answer { status: 200, body: self.0.into(), retry_after: None })
+        Ok(Answer { status: 200, body: self.0.into(), retry_after: None, on: None })
     }
 }
 
@@ -120,13 +120,42 @@ fn a_page_in_drives_place_is_said_in_words() {
     }
 }
 
+/// `aServerThatSendsOnToPlainHttpIsNotFollowed` (B1537): said for what it is, and only of an address on the internet.
+#[test]
+fn a_server_that_sends_on_to_a_plain_address_is_said_to() {
+    struct Sends(&'static str);
+    impl Http for Sends {
+        fn send(&self, _: &Request) -> Result<Answer, Unreached> {
+            Ok(Answer { status: 301, body: Vec::new(), retry_after: None, on: Some(self.0.into()) })
+        }
+    }
+    let said = |to: &'static str| {
+        let http = Sends(to);
+        let store = WebDavStore::new(&http, "https://cloud.example/dav", "rowan", "word", "WebDAV");
+        let said = [
+            store.list("devices").map(drop),
+            store.read("blobs/a").map(drop),
+            store.write("blobs/a", &[1]),
+            store.delete("blobs/a"),
+            store.test(),
+        ];
+        said.map(|said| said.expect_err("not done").to_string())
+    };
+    for to in ["http://cloud.example/dav/", " HTTP://other.example/x "] {
+        assert!(said(to).iter().all(|why| why.contains("not encrypted")), "{to}: {:?}", said(to));
+    }
+    for to in ["https://cloud.example/dav/", "/dav/", "http://192.168.1.20/dav/"] {
+        assert!(said(to).iter().all(|why| why.ends_with("(301).")), "{to}: {:?}", said(to));
+    }
+}
+
 /// B1230: 207 said of what is no whole list was an empty folder too, and the other device's news was missed by a sync that went well.
 #[test]
 fn a_list_that_is_not_whole_is_no_empty_folder() {
     struct Lists(String);
     impl Http for Lists {
         fn send(&self, _: &Request) -> Result<Answer, Unreached> {
-            Ok(Answer { status: 207, body: self.0.clone().into_bytes(), retry_after: None })
+            Ok(Answer { status: 207, body: self.0.clone().into_bytes(), retry_after: None, on: None })
         }
     }
     let list = |said: &str| {

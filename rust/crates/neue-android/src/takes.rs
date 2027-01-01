@@ -57,9 +57,39 @@ mod tests {
             assert!(takes.contains(&format!("case \"{what}\":")), "{what}");
         }
         let (activity, asks) = (read("NeueActivity.java"), include_str!("asks.rs"));
-        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26), ("PLAY", 41)] {
+        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26), ("PLAY", 41), ("DROPPED", 42)] {
             assert!(activity.contains(&format!("static final int {name} = {number};")), "{name}");
             assert!(asks.contains(&format!("pub const {name}: i32 = {number};")), "{name}");
         }
+        // What another app lets go of here is read by the grant of that one drop, which goes back after it (B1555).
+        for line in
+            ["setOnDragListener(", "requestDragAndDropPermissions(event)", "brought(clip, DROPPED)", "grant.release()"]
+        {
+            assert_eq!(activity.matches(line).count(), 1, "{line}");
+        }
+        // What a phone saves and Skia does not read is made a PNG or a JPEG by Android's own decoder, at each door a picture comes in by
+        // and nowhere else, asked for by its bytes and never by what it is called (B1589).
+        let kinds = [
+            (
+                "chosen(Uri uri, int what) {",
+                "if (what == PICTURE && bytes != null) {\n                PictureRead read = readable(name, bytes);",
+            ),
+            ("brought(ClipData clip, int what) {", "Rust.picked(what, read.name, read.bytes);"),
+        ];
+        for (door, line) in kinds {
+            let door = activity
+                .split(&format!("    private void {door}"))
+                .nth(1)
+                .and_then(|rest| rest.split("\n    }\n").next());
+            assert!(door.is_some_and(|door| door.contains(line) && door.contains("= readable(")), "{line}");
+        }
+        let read = read("PictureRead.java");
+        let (first, after) = read.split_once("PictureKind.known(bytes)").expect("its bytes say what it is");
+        assert!(!first.contains("decodeByteArray"), "what the app reads itself stays as it came");
+        let size = after.find("inSampleSize = PictureKind.sample(").expect("made smaller as it is read");
+        assert!(
+            after.find("inJustDecodeBounds = true").is_some_and(|at| at < size),
+            "its size is read before any pixel"
+        );
     }
 }

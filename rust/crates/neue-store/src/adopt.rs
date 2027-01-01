@@ -370,9 +370,17 @@ fn written_together(within: &Path, until: Instant, watch: &Watch) {
     let begun = Instant::now();
     let until = begun + until.saturating_duration_since(begun) / 2;
     let Ok(folder) = fs::File::open(within) else { return };
+    asked_by(until, watch, move || {
+        let _ = rustix::fs::syncfs(&folder);
+    });
+}
+
+/// The system asked by `ask`, in a thread of its own: its answer is waited for no longer than `until`, nor once `watch` is told to stop.
+#[cfg(any(target_os = "linux", test))]
+fn asked_by(until: Instant, watch: &Watch, ask: impl FnOnce() + Send + 'static) {
     let (tell, done) = std::sync::mpsc::channel();
     let run = move || {
-        let _ = rustix::fs::syncfs(&folder);
+        ask();
         let _ = tell.send(());
     };
     if std::thread::Builder::new().name("written together".into()).spawn(run).is_err() {
@@ -393,9 +401,9 @@ fn files_settled(files: &[&Path], late: impl Fn() -> bool + Sync) -> io::Result<
     std::thread::scope(|scope| {
         let some = files.chunks(files.len().div_ceil(AT_ONCE).max(1)).map(|some| {
             scope.spawn(|| {
-                some.iter()
-                    .take_while(|_| !late())
-                    .try_for_each(|file| fs::File::options().write(true).open(file).and_then(|file| file.sync_all()))
+                some.iter().take_while(|_| !late()).try_for_each(|file| {
+                    fs::File::options().write(true).open(file).and_then(|file| neue_profile::settled(&file))
+                })
             })
         });
         let all: Vec<_> = some.collect();
@@ -722,11 +730,13 @@ fn unsettled(folder: &Path) -> Vec<(String, usize)> {
         .collect()
 }
 
-/// [`UNSETTLED`] with the copy at `place` in it, `done` files of it done with, or without it. One after another: a thread takes a line out
-/// ([`settled_later`]) while the app may be keeping another copy.
+/// Held by whoever writes [`UNSETTLED`], or a file of a copy again, both by way of [`MENDING`]: a thread takes a line out
+/// ([`settled_later`]) while the app may be keeping another copy, or a start is tried again in the same process.
+static MENDS: Mutex<()> = Mutex::new(());
+
+/// [`UNSETTLED`] with the copy at `place` in it, `done` files of it done with, or without it.
 fn relist(folder: &Path, place: &str, done: Option<usize>) -> Result<(), Stops> {
-    static ONE: Mutex<()> = Mutex::new(());
-    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = MENDS.lock().unwrap_or_else(PoisonError::into_inner);
     let mut places = unsettled(folder);
     places.retain(|(one, _)| one != place);
     places.extend(done.map(|done| (place.to_string(), done)));
@@ -772,7 +782,7 @@ fn rest_settled(folder: &Path, place: &str) -> Result<(), Stops> {
     for file in files_in(&files)? {
         let path = files.join(file);
         let open = fs::File::options().write(true).open(&path);
-        open.and_then(|file| file.sync_all()).map_err(|error| refused(folder, &path, &error))?;
+        open.and_then(|file| neue_profile::settled(&file)).map_err(|error| refused(folder, &path, &error))?;
     }
     relist(folder, place, None)
 }
@@ -789,6 +799,7 @@ fn rest_settled(folder: &Path, place: &str) -> Result<(), Stops> {
 ///
 /// [`Stops::Asked`] alone.
 pub(crate) fn mend(root: &DataRoot, folder: &Path, asked: bool, watch: &Watch) -> Result<(), Stops> {
+    let _one = MENDS.lock().unwrap_or_else(PoisonError::into_inner);
     let places = unsettled(folder);
     if places.is_empty() {
         return Ok(());

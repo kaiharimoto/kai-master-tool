@@ -86,3 +86,26 @@ impl<T: Clone + PartialEq> Slots<T> {
         self.sources.retain(|(x, _)| x != c);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether it ended, was put out by a newcomer or proved itself first, a connection that is gone leaves nothing behind.
+    #[test]
+    fn a_connection_that_is_gone_is_forgotten() {
+        let mut slots: Slots<u64> = Slots::new(2, 2);
+        for c in 0..50 {
+            assert!(matches!(slots.admit(c, "one"), Admit::In(_)));
+            if c % 2 == 0 {
+                slots.prove(&c);
+            }
+            slots.ended(&c);
+        }
+        assert_eq!((slots.size(), slots.sources.len()), (0, 0));
+        for (c, from) in [(1, "one"), (2, "two"), (3, "three")] {
+            assert!(matches!(slots.admit(c, from), Admit::In(_)));
+        }
+        assert_eq!((slots.size(), slots.sources.len()), (2, 2));
+    }
+}

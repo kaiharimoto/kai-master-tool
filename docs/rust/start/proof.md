@@ -64,6 +64,27 @@ kit's page warned of the one fault (a row that fits a desk is cut on a phone: th
 | Kept answers | A state added to a `shots.json` that nobody drew passes without a word where the folder has no test for it (`takes`) | Said. A test for every folder would be better |
 | `switched.sh` | Its head did not say that `fixtures/whole/` comes first, or how to try it without | Said |
 
+## A fourth, on the joined tree
+
+On 31 December 2026: a stranger had met other people's dice that waited for Tab, with nothing saying so (LATER 66). Built by the pages alone in an hour, half of
+it builds: the words and the way there, a test on three forms, two states drawn. Done by the one who had written the pages that afternoon, so it says less
+than a real stranger would. **The way through held**: the duel's page named the file, `every_press`, `screen_reader` and `every_picture` passed at the first try,
+and a picture showed what no test did, an action standing further in than the words over it. What was missing:
+
+| Where | What | Now |
+| --- | --- | --- |
+| The kit | That an action in a column has to be put flush by hand | Said |
+| Duel | What to do where one seat's eyes leave something waiting for the other | Said |
+| The first page | `w.has` finds what can be pressed, and not every name. And that `target` had filled the disk: 21 GB of it was of no use to anybody | Said |
+| Before the switch alone | `NEUE_ANSWERS_WRITE=1` refuses a picture while Kotlin still writes them. An empty `fixtures/SWITCHED`, taken away again after, is what the switch leaves there | Here, since the day after has it |
+| `docs/rust/LATER.md` | Four rows it calls open (30 to 33) were built already: whoever takes one from there looks first with `git log --grep` and at the page itself | Here |
+
+## The day's scripts, from the first to the last
+
+On 31 December 2026 the lead ran them on the line's own tree of that afternoon (`3a02eff797`), one after the other, on Linux with four cores: Kotlin's last whole games kept, `switched.sh`, format, clippy, every test (80 programs' groups, 6,851 tests), every lane, the
+notices, the packages' rules and `true-words.sh --do-it`. **Each ended well at the first time of asking.** Two and a half hours, two of them the tests. `true-words.sh` drew 63 pictures again, and what moved in those that were looked at is what should: the places in Settings are called by their own names ("Settings ›
+Data & offline › Device sync" for "Settings › Sync"), and no grey box stands over a face any more. The commits were thrown away. What the day still has that this had not: GitHub's own runs on the switched tree (they go on the joined tree since 31 December), and kai.
+
 ## What needs no Kotlin and holds the most
 
 - **Whole duels**: `cargo run --release -p xtask -- duel-gate` plays 1,000 duels between the app's own players, each again at a Lounge table, and has to

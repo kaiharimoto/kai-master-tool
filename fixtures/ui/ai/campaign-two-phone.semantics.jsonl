@@ -161,33 +161,33 @@
 {"bounds":[446.0,2269.0,515.0,2322.0],"props":{"Text":"[Talk]"}}
 {"bounds":[624.0,2274.0,875.0,2316.0],"props":{"Text":"[Tap Send to send]"}}
 {"bounds":[928.0,2269.0,1017.0,2322.0],"props":{"Text":"[Send]"}}
-{"bounds":[42.0,42.0,639.0,116.0],"props":{"Text":"[Start a campaign on deck]"}}
-{"bounds":[42.0,137.0,1038.0,296.0],"props":{"Text":"[The advisor keeps or undoes what the swarm writes without asking you. Every decision is saved for you to review and reverse.]"}}
-{"bounds":[42.0,359.0,1038.0,518.0],"props":{"Text":"[Each unit is a swarm of one agent working on this deck's playbook: 60 minutes a unit, writing drafts only, never deleting, never asking you.]"}}
-{"bounds":[42.0,581.0,161.0,623.0],"props":{"Text":"[Decides]"}}
-{"bounds":[42.0,623.0,1038.0,729.0],"props":{"Text":"[The planner and the advisor who keeps or undoes each draft, in this order: the next is asked when one runs out.]"}}
-{"bounds":[42.0,766.0,508.0,819.0],"props":{"Text":"[Paper Lamp · paper-lamp-2]"}}
-{"bounds":[42.0,855.0,461.0,981.0],"props":{"ContentDescription":"[model]"}}
-{"bounds":[42.0,892.0,461.0,945.0],"props":{"Text":"[Its own (paper-lamp-2)…]"}}
-{"bounds":[501.0,892.0,580.0,945.0],"props":{"Text":"[Only]"}}
-{"bounds":[42.0,1018.0,410.0,1071.0],"props":{"Text":"[Tin Lamp · tin-lamp-1]"}}
-{"bounds":[42.0,1107.0,406.0,1233.0],"props":{"ContentDescription":"[model]"}}
-{"bounds":[42.0,1144.0,406.0,1197.0],"props":{"Text":"[Its own (tin-lamp-1)…]"}}
-{"bounds":[446.0,1144.0,525.0,1197.0],"props":{"Text":"[Only]"}}
-{"bounds":[603.0,1144.0,652.0,1197.0],"props":{"Text":"[Up]"}}
-{"bounds":[42.0,1296.0,140.0,1338.0],"props":{"Text":"[Writes]"}}
-{"bounds":[42.0,1338.0,1038.0,1444.0],"props":{"Text":"[The agents that study and draft, in this order: a unit moves to the next when one runs out.]"}}
-{"bounds":[42.0,1481.0,508.0,1534.0],"props":{"Text":"[Paper Lamp · paper-lamp-2]"}}
-{"bounds":[42.0,1570.0,461.0,1696.0],"props":{"ContentDescription":"[model]"}}
-{"bounds":[42.0,1607.0,461.0,1660.0],"props":{"Text":"[Its own (paper-lamp-2)…]"}}
-{"bounds":[501.0,1607.0,580.0,1660.0],"props":{"Text":"[Only]"}}
-{"bounds":[42.0,1733.0,410.0,1786.0],"props":{"Text":"[Tin Lamp · tin-lamp-1]"}}
-{"bounds":[42.0,1822.0,406.0,1948.0],"props":{"ContentDescription":"[model]"}}
-{"bounds":[42.0,1859.0,406.0,1912.0],"props":{"Text":"[Its own (tin-lamp-1)…]"}}
-{"bounds":[446.0,1859.0,525.0,1912.0],"props":{"Text":"[Only]"}}
-{"bounds":[603.0,1859.0,652.0,1912.0],"props":{"Text":"[Up]"}}
-{"bounds":[42.0,2011.0,996.0,2064.0],"props":{"Text":"[Spending: a warning past $150 a day. Nothing stops on it.]"}}
-{"bounds":[42.0,2101.0,544.0,2154.0],"props":{"Text":"[Stop for the day at an amount]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[It runs until you stop it — through restarts, a provider running out, and the night. Undo anything it kept from the advisor's journal.]"}}
-{"bounds":[507.0,2269.0,625.0,2322.0],"props":{"Text":"[Cancel]"}}
-{"bounds":[688.0,2269.0,1017.0,2322.0],"props":{"Text":"[Start the campaign]"}}
+{"bounds":[42.0,204.0,639.0,278.0],"props":{"Text":"[Start a campaign on deck]"}}
+{"bounds":[42.0,299.0,1038.0,458.0],"props":{"Text":"[The advisor keeps or undoes what the swarm writes without asking you. Every decision is saved for you to review and reverse.]"}}
+{"bounds":[42.0,521.0,1038.0,680.0],"props":{"Text":"[Each unit is a swarm of one agent working on this deck's playbook: 60 minutes a unit, writing drafts only, never deleting, never asking you.]"}}
+{"bounds":[42.0,743.0,161.0,785.0],"props":{"Text":"[Decides]"}}
+{"bounds":[42.0,785.0,1038.0,891.0],"props":{"Text":"[The planner and the advisor who keeps or undoes each draft, in this order: the next is asked when one runs out.]"}}
+{"bounds":[42.0,928.0,508.0,981.0],"props":{"Text":"[Paper Lamp · paper-lamp-2]"}}
+{"bounds":[545.0,891.0,964.0,1017.0],"props":{"ContentDescription":"[model]"}}
+{"bounds":[545.0,928.0,964.0,981.0],"props":{"Text":"[Its own (paper-lamp-2)…]"}}
+{"bounds":[1001.0,928.0,1017.0,981.0],"props":{"Text":"[Only]"}}
+{"bounds":[42.0,1054.0,410.0,1107.0],"props":{"Text":"[Tin Lamp · tin-lamp-1]"}}
+{"bounds":[447.0,1017.0,811.0,1143.0],"props":{"ContentDescription":"[model]"}}
+{"bounds":[447.0,1054.0,811.0,1107.0],"props":{"Text":"[Its own (tin-lamp-1)…]"}}
+{"bounds":[851.0,1054.0,930.0,1107.0],"props":{"Text":"[Only]"}}
+{"bounds":[990.0,1054.0,1017.0,1107.0],"props":{"Text":"[Up]"}}
+{"bounds":[42.0,1206.0,140.0,1248.0],"props":{"Text":"[Writes]"}}
+{"bounds":[42.0,1248.0,1038.0,1354.0],"props":{"Text":"[The agents that study and draft, in this order: a unit moves to the next when one runs out.]"}}
+{"bounds":[42.0,1391.0,508.0,1444.0],"props":{"Text":"[Paper Lamp · paper-lamp-2]"}}
+{"bounds":[545.0,1354.0,964.0,1480.0],"props":{"ContentDescription":"[model]"}}
+{"bounds":[545.0,1391.0,964.0,1444.0],"props":{"Text":"[Its own (paper-lamp-2)…]"}}
+{"bounds":[1001.0,1391.0,1017.0,1444.0],"props":{"Text":"[Only]"}}
+{"bounds":[42.0,1517.0,410.0,1570.0],"props":{"Text":"[Tin Lamp · tin-lamp-1]"}}
+{"bounds":[447.0,1480.0,811.0,1606.0],"props":{"ContentDescription":"[model]"}}
+{"bounds":[447.0,1517.0,811.0,1570.0],"props":{"Text":"[Its own (tin-lamp-1)…]"}}
+{"bounds":[851.0,1517.0,930.0,1570.0],"props":{"Text":"[Only]"}}
+{"bounds":[990.0,1517.0,1017.0,1570.0],"props":{"Text":"[Up]"}}
+{"bounds":[42.0,1669.0,996.0,1722.0],"props":{"Text":"[Spending: a warning past $150 a day. Nothing stops on it.]"}}
+{"bounds":[42.0,1759.0,544.0,1812.0],"props":{"Text":"[Stop for the day at an amount]"}}
+{"bounds":[42.0,1848.0,1038.0,2007.0],"props":{"Text":"[It runs until you stop it — through restarts, a provider running out, and the night. Undo anything it kept from the advisor's journal.]"}}
+{"bounds":[507.0,2107.0,625.0,2160.0],"props":{"Text":"[Cancel]"}}
+{"bounds":[688.0,2107.0,1017.0,2160.0],"props":{"Text":"[Start the campaign]"}}
