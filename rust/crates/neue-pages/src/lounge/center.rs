@@ -241,6 +241,8 @@ struct Open {
     /// That by the person's press in the Lounge's window: it answers at one address, which is asked after as the computer goes from one network
     /// to another.
     follows: bool,
+    /// The address it is known by there, as it was last looked at.
+    at: Option<String>,
     says: HashMap<u64, Says>,
     /// The cards the door was given, and how many times it was.
     pool: Option<Arc<CardIndex>>,
@@ -419,11 +421,12 @@ impl Center {
 
     /// Local network turned on by the person, for the door that is open too: whoever is there stays.
     pub(crate) fn lets_the_network_in(&mut self, app: &mut App) {
+        let at = self.lan();
         app.update_settings(|s| s.lounge.lan = true);
         let Some(open) = self.open.as_mut().filter(|open| !open.wide) else { return };
         match open.opened.holds.network() {
             Ok(()) => {
-                (open.wide, open.follows, self.problem) = (true, true, None);
+                (open.wide, open.follows, open.at, self.problem) = (true, true, at, None);
                 if !self.has_token {
                     self.tunnel = Some(self.no_token());
                 }
@@ -435,9 +438,15 @@ impl Center {
     /// The door opened to the network by a press goes with the computer to another one: with no network, or where another program answers, it is
     /// this computer's alone until it can be more again. Whether that is another thing than before.
     fn follows_the_network(&mut self) -> bool {
-        let Some(open) = self.open.as_mut().filter(|open| open.follows) else { return false };
+        if self.open.as_ref().is_none_or(|open| !open.follows) {
+            return false;
+        }
+        let lan = self.lan();
+        let Some(open) = self.open.as_mut() else { return false };
         let wide = open.opened.holds.network().is_ok();
         let another = std::mem::replace(&mut open.wide, wide) != wide;
+        // Another network may give it another address at which the door answers as well as before.
+        let another = (std::mem::replace(&mut open.at, lan.clone()) != lan) | another;
         if another && !self.has_token {
             self.tunnel = Some(self.no_token());
         }
@@ -602,6 +611,7 @@ impl Center {
             house,
             opened,
             wide: prefs.lan,
+            at: None,
             follows: false,
             says: HashMap::new(),
             pool: None,

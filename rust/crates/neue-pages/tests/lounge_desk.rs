@@ -827,6 +827,22 @@ fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
     assert!(t.window.has("loungedesk:network") && t.window.hands.app.settings().lounge.lan);
     door.0.lock().unwrap().taken = false;
     until(&mut t, true);
+    // On a network that gives it another address, where the door answers as well, the window is drawn again with that one.
+    let drawn_again = |t: &mut Table, seconds: u64| {
+        let end = Instant::now() + Duration::from_secs(seconds);
+        while Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(50));
+            if t.window.hands.dispatch(Input::Tick).redraw {
+                return true;
+            }
+        }
+        false
+    };
+    while drawn_again(&mut t, 6) {}
+    door.0.lock().unwrap().studio = true;
+    assert!(drawn_again(&mut t, 20) && t.window.says("http://192.0.2.2:47380"), "{:?}", t.window.said());
+    door.0.lock().unwrap().studio = false;
+    until(&mut t, true);
     t.click("loungedesk:copy");
     assert!(
         matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "http://192.168.0.7:47380")
