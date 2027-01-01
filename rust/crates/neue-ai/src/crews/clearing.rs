@@ -20,6 +20,7 @@ use neue_core::ai::crew::crew_clearing::{
 use neue_core::ai::crew::{crew_history, crew_log, crew_review};
 use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::swarm::swarm_paths;
+use neue_core::kotlin;
 use neue_net::live::Stop;
 
 use super::agent::TRANSCRIPT;
@@ -169,6 +170,13 @@ impl Crews {
             }
         }
         done
+    }
+
+    /// Whether a crew of `conversation` that ran under a profile was cleared, by any device's line of it. A list that does not read may hold one.
+    pub(super) fn has_cleared_a_run(&self, conversation: &str) -> bool {
+        let of = core::folder_of(conversation);
+        lines(&*self.0.files, core::is_file)
+            .map_or(true, |all| all.iter().any(|crew| crew.conversation == of && !kotlin::is_blank(&crew.profile)))
     }
 
     /// The crews of `conversation` that were cleared, by the lines kept of them, the earliest first.
