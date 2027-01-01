@@ -2332,3 +2332,6 @@ many a frame was: 0 to 19 as it is, 200 of 200 with the fault, 50 the bound. A m
 
 **1 January 2027, 15:41 UTC. A key in the computer's own environment** (B1834) is not taken out before a plan's program is started: somebody may run it by a key on purpose, and would be told "not logged in" with no reason. The app finds it and says it: the program's own word where it gives one, the environment as a hint; such a
 run is counted in money by the program's stated cost, a dollar budget holds it, and the connection's row says "Paid by the API key on this computer, not by your plan." The key's value is never read, logged or shown. Found by hunt/ai, who does this and the money; the row is usability's, the words critic A's.
+
+**1 January 2027, 15:43 UTC. What a phone loses without a word** (B1869, critic A): the copy of what a full library refuses is made as the app is put down, not as it is closed, for on a phone that is the last moment there is. It goes into the round of B1747 if it has been read by then; B1747 does not wait for it. Critic A's yes, by words and pictures: r67c's B1683 and B1778
+(the page's number 23 has its picture), r62-book's *Earlier versions* (one sentence to mend), hunt/platform's B1760, r67b-apps' B1751 and B1856.
