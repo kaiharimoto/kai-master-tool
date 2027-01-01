@@ -7,17 +7,17 @@ What each would be, what I advise, and what kai has to say. Read on the second j
 **Now.** After the fifth answer she breaks in a second and a half later, whoever is there (`Takeovers::answered` and `tick`, `chessy/takeover.rs`). It happens once
 in the life of an installation, so whoever was in the kitchen has missed it: they come back to her question with no idea what it is about.
 
-**Advice: it waits, and somebody is there when the window is looked at and was touched in the last ten minutes** (`Ambient::within` with `AWAY_AFTER_MS`). Not the
-one minute after which her face rests: who reads a long answer without moving the mouse is there, and she should come as she does today. Otherwise what is due stays due, and
-she comes a second and a half after the first touch of whoever is back, not at the touch itself, so that their press is theirs.
+**Advice: it waits, and somebody is there when the window is looked at and was touched in the last minute** (`Ambient::awake`, the minute after which her face rests). I had written ten, for
+whoever reads without a touch; critic A showed that whoever asks and goes away is then still counted as there, which is the fault itself. Otherwise what is due stays due, and she comes a second
+and a half after the first touch of whoever is back, not at the touch itself, so that their press is theirs.
 
 - **What ends the wait** is what ends it today: something asked of Ai (`asked`), and she is counted again at the next answer. Closing the app loses nothing either:
   the count is stored, so the next answer brings her.
 - **While it waits nothing wakes the app.** `wakes` gives the due time only while somebody is there; the next input asks again. That is the one thing easy to get wrong.
 - `/takeover`, typed by a person, plays at once as it does.
 
-**Proof.** With a hand clock: nobody there, an hour passes, nothing is drawn and nothing is due; a touch, and she begins 1.5 s later; a window minimised; a question asked first;
-somebody who reads for five minutes. **Size** S: one file and its tests, no kept picture, nothing stored. **kai says** only yes or no: it changes when she comes.
+**Proof.** With a hand clock: nobody there, an hour passes, nothing is drawn and nothing is due; a touch, and she begins 1.5 s later; a window minimised; a question asked first; an answer of four minutes
+to somebody who left. **Size** S: one file and its tests, no kept picture, nothing stored. **kai says** only yes or no: it changes when she comes.
 
 ## 57. A tablet held upright takes the phone's pool dock
 
@@ -59,7 +59,7 @@ table nothing says that cards are moved by hand. Those are the places where the 
 
 **What I do not advise: decks of our own to start from.** For somebody with nothing *Start from a deck…* has nothing to offer, and that is who the entry is about. A list shipped with
 the app names real cards, grows old with every banlist, and is a choice of somebody's taste. Tournament lists are fetched by Ai's tools alone, and a stranger has no model on the first day.
-So the empty library gets *Import…* and, if kai wants it, a third word that opens the help's page "From nothing".
+So the empty library gets *Import…* and beside it *From nothing…*, which opens the help's page of that name: whoever has no deck at all is helped by that one, and not by *Import…*.
 
 **Proof.** The words at 360 dp and at 200 %; *Test hand* at 39, 40 and 61 cards; the sentence gone after one move, and back after undo to the start; then the walk again with somebody who has not
 seen the app, which is the only proof that counts. **Size** S, S and S to M. **kai says**: whether the sentence may stand at every table for one, and whether a beginner is ever offered a deck that we chose.
