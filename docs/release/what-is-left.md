@@ -1,6 +1,6 @@
 # What is left: the faults a person will meet
 
-For somebody who opens the new Neue every evening. Made on 26 December 2026 and read again on 31 December: the 68 rows under "Open today" in [BUGS](../rust/BUGS.md) that are the new Neue's too, and the open lines of [LATER](../rust/LATER.md).
+For somebody who opens the new Neue every evening. Made on 26 December 2026 and read again on 1 January 2027: the 68 rows under "Open today" in [BUGS](../rust/BUGS.md) that are the new Neue's too, and the open lines of [LATER](../rust/LATER.md).
 **How far it was checked:** each row below was looked up in the Rust source, or is told by its row. Nothing was run for this page. "Read" means that the lines are there; "by its row" means that I take the row's word for how it shows. That 1.3.6 has the
 same is the rows' word too.
 
@@ -48,6 +48,11 @@ A number that is missing here was mended; the others keep theirs, since other pa
 | 43 | "On my ChatGPT plan Ai says what it would change, and changes nothing." With the newest Codex alone; another connection does it | B1624 | Tried with the real program, 31 December | The same |
 | 44 | "My swarm cost a little more than its budget." The fact-checks of its answers are not in it, with an API key. Turn them off under *Chat settings* in Settings, or leave some room | B1631, B1632 | Counted by reviewer B, 31 December | The same |
 | 45 | "I wrote on in a swarm's conversation after it was over, and it began new agents without a budget." Start a new swarm for it | B1628 | Counted by reviewer B, 31 December | The same |
+| 46 | "Ai changed the wrong deck." I opened another one while it was still answering. Undo while that deck is open | B1649 | Tried by reviewer B, 1 January | The same |
+| 47 | "I press *Update* under Published guide, and it says GitHub answered 307." The repository was renamed on GitHub. Type its new name there, and publish the guide again | B1658 | Read: `places.rs`, a write is not sent on | The same |
+| 48 | "I changed the repository's name, and Neue says nothing of mine is up." Put the name right and publish the same guide again: it says that it did not write what stands there, and goes on | B1651 | Tried by critic A, 1 January | The same, by reading |
+| 49 | "I typed an attack at a zone that had just become empty, and my monster went over to them." The line says so before Enter. Undo | B1653 | Played by reviewer C, 1 January | The same |
+| 50 | "On my phone the keyboard lies over the last decks I searched for." Put the keyboard away | B1648 | By its row | Not there |
 
 If you can only mend one more: **30**, which needs no choice. 4, 8, 9, 20 and 26 each wait for one.
 
@@ -72,3 +77,5 @@ What somebody would take for a fault of the new Neue, and can do something about
 
 - A picture dragged straight from a browser is not taken. Copy it and paste it. (13)
 - A match between two devices is one game. In the Lounge it goes on to the next. (7)
+- While Ai answers, leave the deck open that it was asked about: what it changes goes to the deck that is open. (46)
+- A guide's repository that was renamed on GitHub wants its new name in Settings, and the guide published there once more. (47)
