@@ -106,7 +106,7 @@ are. *May we rename them?*
 **23. A goal only you can judge.** The morning report asks: *Reached*, or *Not yet*. You can take the answer back.
 *Picture: the two presses.*
 
-**24. A model too small for the job.** If a model of your own can read only part of what Ai is told, Neue says so, and what to do.
+**24. A model too small for the job.** If a model of your own can read only part of what Ai is told, Neue says so as a conversation begins, and what to do. It knows where you have told it how large the model's window is.
 
 **25. Ai on your phone, with the model on another computer.** In place of an address to work out, you get a short message to send to whoever runs that computer.
 
