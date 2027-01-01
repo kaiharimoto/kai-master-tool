@@ -1028,5 +1028,11 @@ have asked somebody, three of them faults.
 B1707's form is read in `critic-a-own-words.md` (`0c4365d2c1`, not yet: four musts). The words of the page for kai are in
 `critic-a-page-for-kai.md`, with what the rows lack under them.
 
+B1708, `4f7b541333` with `4d47ce9245`, only together: **yes**. Every road to another duel asks while a best of three stands, Cancel leaves it, Undo brings it
+back, its game is counted once. Tried beside its tests: in the second game, under a table opened for another device and under a match of Ai's; the match
+waits. *Undo*'s bound planted wrong is caught. `follow_the_match`'s new first lines are not: taken out, all 81 pass, since the two tests stop after the first
+game, where the match makes itself again. One press on *Next game* in each closes that. Shoulds: after *Deal*, *New hand* loses the way back that the note
+promises "until a move is made"; and after a first game alone nothing is asked, only noted, since the page itself says "New duel starts another" there.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
