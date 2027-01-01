@@ -574,6 +574,17 @@ impl Errand {
         }
     }
 
+    /// The same, an empty one where there is no such file, and none where it is not known what lies there: a page of the line's own may have
+    /// come in the answer's place.
+    fn lies(&self, path: &str) -> Option<String> {
+        let answer = self.ask("GET", path, None).ok()?;
+        match answer.status {
+            200 => site_publish::sha_in(&body(&answer)),
+            404 => Some(String::new()),
+            _ => None,
+        }
+    }
+
     /// `learnAddress()`: the site's own address from the repository's `CNAME`, once. A nicety: where it cannot be read the
     /// guide goes up without it.
     fn learn_address(&mut self) {
@@ -603,10 +614,9 @@ impl Errand {
             let why = self.failure(&answer);
             // A write that a line brought twice clashes with itself: the second is refused since the first was taken. What lies there says which
             // it was; where that cannot be read, the guide may be up.
-            let lies = CLASHES.contains(&answer.status).then(|| self.there(path));
-            let taken = matches!(&lies, Some(Ok(Some(there))) if *there == sha);
-            if !taken {
-                let unknown = answer.status >= 500 || matches!(lies, Some(Err(_)));
+            let lies = CLASHES.contains(&answer.status).then(|| self.lies(path));
+            if lies.as_ref().is_none_or(|lies| lies.as_ref().is_none_or(|there| there != &sha)) {
+                let unknown = answer.status >= 500 || lies.is_some_and(|lies| lies.is_none());
                 if guide.is_some() && !unknown {
                     self.keep(|state| (state.deck, state.title, state.page_hash) = was);
                 }
