@@ -359,6 +359,7 @@ impl AiMatch {
             .filter_map(|(i, p)| if let Player::Door(p) = p { Some((i, p.engine())) } else { None })
             .collect();
         let usage = vec![Usage::default(); players.len()];
+        table.kit.clone_from(&kit);
         Self {
             table,
             players,

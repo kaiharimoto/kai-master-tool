@@ -1,6 +1,7 @@
 //! What the app's own players do at a match's table, where they once did it wrong: each test is one bug, by its number in
 //! `docs/rust/BUGS.md`.
 
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
@@ -11,10 +12,12 @@ use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::log::{DuelEntry, DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::matches::ai_match::{AiMatch, Cut, Player};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::net::{duel_host, duel_wire};
+use neue_core::duel::record::duel_results::Engine;
 use neue_core::duel::record::hand_count;
 use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
@@ -434,6 +437,31 @@ fn a_search_leaves_a_monster_alone_whose_loss_costs_it_more() {
         let (fight, rest) = (of(&Root::Battle).expect("weighed"), of(&Root::End(Vec::new())).expect("weighed"));
         assert!(d.choice.as_ref().is_some_and(|c| c.root != Root::Battle), "{strength:?}: {fight} {rest}");
     }
+}
+
+/// B1809: in a match of two Ais the player whose effect an attack sets off is asked, before the turn goes on, and once.
+#[test]
+fn whose_effect_an_attack_sets_off_is_asked_whether_to_use_it() {
+    let (sat, target) = before_an_echo(2);
+    let begun = sat.game.cursor;
+    let players = vec![Player::Door(Box::new(search(false))), Player::Door(Box::new(search(false)))];
+    let engines = vec![Engine::default(), Engine::default()];
+    let quiet = Rc::new(RefCell::new(|_: &str| {}));
+    let mut m = AiMatch::new(sat.table(CueKind::Play), players, engines, quiet, Some(bench::kit()));
+    let (asked, cues) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let counts = cues.clone();
+    m.cut = Box::new(move || {
+        counts.set(counts.get() + 1);
+        (counts.get() > 12).then_some(Cut::Stopped)
+    });
+    let heard = asked.clone();
+    m.table.on_move = Box::new(move |g| {
+        let draws =
+            |e: &DuelEntry| e.seat == Some(0) && matches!(&e.action, DuelAction::ChainAdd(c) if c.uid == Some(target));
+        heard.set(g.played()[begun..].iter().filter(|e| draws(e)).count());
+    });
+    m.run().expect("a table that holds");
+    assert_eq!(asked.get(), 1, "its player drew for it");
 }
 
 /// A game the players and the referee played as they did before is kept, and never counted with one played since.
