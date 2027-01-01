@@ -14,7 +14,7 @@ how soon another would find it. No real Claude was asked: that costs money, and 
 | Start tonight's crew with a budget | 3, and a night of the wrong length began | `"dollars": 5`, dropped in silence | 2: open the deck, start |
 | Why a deck is not legal | never found | `deck_legality`, `check_legality`: "Ai's catalogue", shown nowhere | 2: `list_decks`, `validate_deck` |
 | Put a siding plan right, and take it back | never found | `siding_plan`, `set_siding` | 4. What stands is not written over, its own plan neither: the owner is asked |
-| A lesson's lines | not tried | | 1: no course is studied, and it says so. **Not played with a course** |
+| A lesson's lines | not tried | `course_search` with another deck in view: "No course has been studied for it", and not that another deck has one (B1844) | 2, once the deck is named: `course_search`, `course_open` |
 | A crash's cause | 1, with no crash there | | 2 |
 | A deck from a text | 2 | `import_deck` with nothing: "Missing text", and no word of what text | 1 |
 | The guide ready for the site | 2, and no word of the site | `reader_guide` with nothing | 1 to be told how; 4 wrote a chapter in the second play |
