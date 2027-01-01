@@ -79,7 +79,7 @@ fn a_what_if_is_kept_under_an_id_of_its_own_and_marked() {
     t.duels(|d, app| d.branch(app));
     assert_eq!(files(&t), ["made-up.json"], "the duel branched from stays as it ended");
     concede(&mut t, 1);
-    let id = format!("made-up-wr{MOMENT}-0");
+    let id = format!("made-up-wr{MOMENT}-0-{MOMENT}");
     assert_eq!(files(&t), [format!("{id}.json"), "made-up.json".into()]);
     let r = on_disk(&t, &format!("{id}.json"));
     assert!(r.what_if && r.winner == Some(0) && r.id == id);
@@ -206,6 +206,62 @@ fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_
     t.duels(|d, app| d.undo(app));
     concede(&mut t, 1);
     assert_eq!(games(&mut t).len(), 1);
+}
+
+/// The replay's own first moment played on from, `n` minutes later.
+fn what_if(t: &mut Table, n: i64) {
+    t.pass(n * 60_000);
+    t.duels(|d, app| {
+        assert!(d.open_replay(&format!("r{MOMENT}"), None));
+        d.branch(app);
+    });
+}
+
+/// One moment of a replay played on from twice, as one practises it: each what if that ended is a result and a game of its own.
+#[test]
+fn a_second_what_if_from_the_same_moment_leaves_the_first_ones_result() {
+    let mut t = known();
+    t.duels(|d, app| assert!(d.save_replay(app, "")));
+    for n in 1..=2 {
+        what_if(&mut t, 1);
+        assert_eq!((files(&t).len(), games(&mut t).len()), (n - 1, n - 1), "one begun takes nothing away");
+        concede(&mut t, 1);
+        assert_eq!((files(&t).len(), games(&mut t).len()), (n, n));
+    }
+    // Its own end taken back takes its own result alone.
+    t.duels(|d, app| d.undo(app));
+    assert_eq!((files(&t).len(), games(&mut t).len()), (1, 1));
+    t.duels(|d, app| d.redo(app));
+    // Found again as the app opens, it is the same one.
+    let kept = files(&t);
+    assert!(kept.len() == 2 && t.duels(|d, _| d.close()));
+    t.opened_again();
+    assert_eq!(files(&t), kept);
+}
+
+/// A what if an older version began, still on the table: it is not another for having been opened here.
+#[test]
+fn a_what_if_of_an_older_version_keeps_the_name_it_has() {
+    let mut t = known();
+    t.duels(|d, app| assert!(d.save_replay(app, "")));
+    what_if(&mut t, 1);
+    concede(&mut t, 1);
+    assert!(t.duels(|d, _| d.close()));
+    // As 1.3.9 leaves it: made when its duel was dealt, for all it says, and its result under the moment alone.
+    let duel = folder(&t).parent().expect("the duel's folder").to_path_buf();
+    let [named] = files(&t).try_into().expect("one result");
+    let at = duel.join("current.json");
+    let mut left: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
+    let made = left["header"]["created"].take();
+    left["header"]["created"] = (MOMENT - 1).into();
+    std::fs::write(&at, left.to_string()).expect("written");
+    let old = named.replace(&format!("-{made}.json"), ".json");
+    assert_ne!(old, named);
+    let text = std::fs::read_to_string(folder(&t).join(&named)).expect("read").replace(&format!("-{made}\""), "\"");
+    std::fs::write(folder(&t).join(&old), text.replace(&made.to_string(), &(MOMENT - 1).to_string())).expect("written");
+    std::fs::remove_file(folder(&t).join(&named)).expect("removed");
+    t.opened_again();
+    assert_eq!(files(&t), [old]);
 }
 
 #[test]
