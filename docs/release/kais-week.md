@@ -69,9 +69,9 @@ Keep these three files until you are told that you may delete them. GitHub throw
 Get-Item "$HOME\neue-copy", "$HOME\neue-check.txt", "$HOME\neue-move.txt" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction Stop; robocopy "$env:APPDATA\NeueMasterTool" "$HOME\neue-copy" /E /XD card-art card-art-hd voice browser secrets cli-run /XF neue.open /R:1 /W:1
 ```
 
-You see a table at the end, with *Dirs*, *Files* and *Bytes*. **Under FAILED each must be 0.** If one is not, or a line says that a file is being used by another process, Neue may still be open: close it and paste the box again. If no table came, paste the box again too, and if none comes twice, tell Claude. It begins by deleting its own earlier copy and the two files that were made from it, and nothing else, so **whenever you paste box 10 again, do 13 and 14 again as well.**
+You see a table at the end, with *Dirs*, *Files* and *Bytes*. **Under FAILED each must be 0.** Is it so? Then go on with 11; you can open Neue again now.
 
-You can open Neue again now.
+*Only if not:* where a number under FAILED is not 0, or a line says that a file is being used by another process, Neue may still be open: close it and paste the box again. Where no table came, paste it again too; if none comes twice, tell Claude. The box begins by deleting its own earlier copy and the two files made from it, and nothing else. So after box 10 a second time, do 13 and 14 again as well.
 
 **11.** The new Neue's program, taken out of its installer without installing it. A small window comes and goes:
 
