@@ -40,6 +40,7 @@ use neue_core::kotlin;
 use neue_core::present::present_model::{Element, Fill, Presentation, Slide};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node};
+use neue_kit::text::Caret;
 
 use crate::brought::{self, For};
 use crate::desk::{Input, Outcome};
@@ -409,6 +410,11 @@ impl Page for Present {
         let present = app.held::<Presentations>().filter(|present| present.writing.is_none())?;
         let [one] = &present.selection[..] else { return None };
         (editing(app) && self.writing.is_none()).then(|| format!("{}{one}", canvas::ITEM))
+    }
+
+    fn written(&self, app: &App) -> Option<(String, String, Caret)> {
+        app.held::<Presentations>()?.writing.as_ref().filter(|_| self.writing.is_none() && !self.fills(app))?;
+        self.editor.written()
     }
 
     fn typing(&self) -> Option<&str> {

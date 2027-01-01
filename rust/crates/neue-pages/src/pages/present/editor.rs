@@ -10,7 +10,7 @@ use neue_core::present::{slide_layouts, themes};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
-use neue_kit::text::Raster;
+use neue_kit::text::{Caret, Raster};
 use std::sync::Arc;
 
 use super::canvas::{self, Canvas};
@@ -191,6 +191,11 @@ impl Editor {
     /// What the words on the slide say, while they have the keys.
     pub(super) fn writes(&self) -> Option<&str> {
         self.words.as_ref().map(Words::said)
+    }
+
+    /// The words being written on the slide, for whoever hears the page: what they are known by, what they say and where the caret is.
+    pub(super) fn written(&self) -> Option<(String, String, Caret)> {
+        self.words.as_ref().map(Words::told)
     }
 
     /// The words on the slide followed: begun when an element is to be written, and let go of when it no longer is.

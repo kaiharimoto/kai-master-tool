@@ -11,6 +11,7 @@ use neue_core::present::edit::present_edits;
 use neue_core::present::present_model::{Element, Para, Presentation, RunStyle, Slide};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
+use neue_kit::reader::What;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
@@ -1244,10 +1245,31 @@ fn what_stands_on_a_slide_is_worked_by_the_keys() {
     }
     w.key("enter");
     assert_eq!(present(&w).writing.as_ref(), Some(&met[worded]));
+    w.settled();
+    // A reader has come to a field, another thing than the one that was picked, with its words and the caret in them.
+    let on = |w: &Window| {
+        let on = w.hands.shell.reads_on(&w.hands.app, &w.hands.page).expect("the keys on it");
+        assert_eq!(on, format!("present:item:{}", met[worded]));
+        let page = w.hands.page.said();
+        page.find(page.focused(Some(&on)).expect("told")).expect("it").clone()
+    };
+    let field = on(&w);
+    let words = was.elements[worded].paras.iter().flat_map(|p| &p.runs).map(|r| r.text.as_str()).collect::<String>();
+    assert_eq!((field.what, field.value.as_deref()), (What::Field, Some(words.as_str())));
+    assert_eq!(field.name, format!("Text, {} of {all}", worded + 1));
+    w.hands.dispatch(Input::Typed("Zoë 🂡 b"));
+    w.settled();
+    w.key("left");
+    let (says, caret) = w.hands.shell.written(&mut w.hands.app).expect("its words");
+    assert_eq!((says.as_str(), &says[caret.at..], caret.from), ("Zoë 🂡 b", "b", caret.at));
+    assert_eq!(on(&w).value.as_deref(), Some("Zoë 🂡 b"));
     w.key("bracketright");
     assert_eq!(present(&w).selection, [met[worded].clone()], "a bracket is a letter there");
     w.key("escape");
+    w.settled();
     assert!(present(&w).writing.is_none());
+    let item = on(&w);
+    assert!(item.what == What::Item && item.id != field.id, "{item:?}");
     let moved = heard(&mut w, "right");
     assert!(moved.contains(" from the left, ") && moved.ends_with(" from the top."), "{moved}");
     assert_eq!(heard(&mut w, "delete"), "Deleted.");

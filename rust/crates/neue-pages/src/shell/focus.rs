@@ -6,6 +6,7 @@
 use neue_core::input::back_chain::Unwind;
 use neue_kit::layout::Placed;
 use neue_kit::press::Press;
+use neue_kit::text::Caret;
 
 use super::app::App;
 use super::page::Drawn;
@@ -210,6 +211,9 @@ impl Shell {
     /// What a screen reader is told the keys are on: the control, the builder's search, or what the page's own keys stand on.
     /// Nothing as a dialog opens, though its field has them already: the dialog itself is told of first.
     pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
+        if let Some((own, ..)) = self.written_by_hand(app) {
+            return Some(own);
+        }
         let search = app.builder.search_focused.then_some(SEARCH);
         // A field the keys were walked to and that has let them go has them no more.
         let left = |name: &String| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == *name);
@@ -222,6 +226,12 @@ impl Shell {
         let on = self.focus.stands(placed).filter(|name| !opened && !left(name));
         let on = on.or_else(|| search.map(str::to_string));
         on.or_else(of_the_page)
+    }
+
+    /// What the page's own hands write in while it has the keys: nothing is open over it, and Ai's box has them not.
+    pub(super) fn written_by_hand(&self, app: &App) -> Option<(String, String, Caret)> {
+        let free = !app.overlaid() && crate::ai::hands::field(app).is_none();
+        self.shown().written(app).filter(|_| free)
     }
 
     /// What Enter in the field that has the keys would take, of a list the arrows walk while it is written in: the pool's

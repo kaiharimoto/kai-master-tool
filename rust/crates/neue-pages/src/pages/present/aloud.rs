@@ -23,7 +23,13 @@ pub(super) struct Told {
     selected: (Vec<String>, Option<(i32, i32)>),
 }
 
-/// The thing `at` from 0 on `slide`: what it is, which of how many, and its words or its card.
+/// The thing `at` from 0 on `slide`: what it is, and which of how many.
+pub(super) fn place(slide: &Slide, at: usize) -> String {
+    let kind = slide.elements.get(at).map_or("", |e| type_name(&e.kind));
+    format!("{kind}, {} of {}", at + 1, slide.elements.len())
+}
+
+/// The same with its words or its card.
 pub(super) fn element(app: &App, slide: &Slide, at: usize) -> String {
     let Some(e) = slide.elements.get(at) else { return String::new() };
     let words = words::plain(e).replace('\n', " ");
@@ -37,7 +43,7 @@ pub(super) fn element(app: &App, slide: &Slide, at: usize) -> String {
     };
     let says = if kotlin::is_blank(&says) { String::new() } else { format!(": {says}") };
     let locked = if e.locked { ", locked" } else { "" };
-    format!("{}, {} of {}{locked}{says}", type_name(&e.kind), at + 1, slide.elements.len())
+    format!("{}{locked}{says}", place(slide, at))
 }
 
 /// What a key did to what is selected: another thing selected, several, none, or the same somewhere else.
