@@ -440,7 +440,7 @@ impl Duels {
 
     /// The duel on the table among the replays, where somebody played it. One of two devices that has not ended is over by now, by the
     /// person's own word or because they left that table, and its cards are no secret of a duel in play.
-    fn puts_away(&mut self, app: &App) -> Result<(), String> {
+    pub(super) fn puts_away(&mut self, app: &App) -> Result<(), String> {
         match self.game.clone().filter(|_| self.unfinished_with().is_some()) {
             Some(g) => self.keep_it(app, &g, 0),
             None => self.keep_left(app),
