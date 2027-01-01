@@ -156,12 +156,14 @@ impl Sheet<'_> {
             |node: Node, dp: f32| Node::stack((Bias::END, Bias::CENTER), vec![node]).with(Modifier::Width(self.px(dp)));
         let caption = format!("{} · {}", patterns::lift_words(cell, alone), words::hands(cell.trials));
         let behind = Behind::Pattern(row.pattern.key.clone(), of);
+        let rate = format!("{}%", nought(cell.rate.value));
+        let whose = format!("{}, {}", row.pattern.words, words::stratum(of));
         let bar = Node::space().outside(vec![
             Modifier::Height(self.px(10.0)),
             charts::range_bar(self.kit, cell.rate, cell.rate.value - cell.lift.value),
         ]);
         let line = vec![
-            held(self.number(&format!("{}%", nought(cell.rate.value)), &caption, called, &behind), 40.0),
+            held(self.number_of(&rate, (&caption, Some(&whose)), called, &behind), 40.0),
             bar.weighted(1.0, true),
             held(self.kit.label(&words::percent(cell.share), true), 34.0),
         ];

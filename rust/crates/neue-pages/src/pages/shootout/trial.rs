@@ -14,7 +14,7 @@ use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 
-use super::hands::{CARD, CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
+use super::hands::{CARD, CHOICE, DRAW_MINE, DRAW_THEIRS, FIRST_HAND, How, SECOND_HAND, Tap};
 use super::setup::READ;
 use super::{ASKS, HANDS_UP, OPENS, PLAIN, PRIMARY, Sheet, chord, tall};
 use crate::builder::Form;
@@ -184,8 +184,14 @@ impl Sheet<'_> {
                 below.push(self.why(&s.marks.tags, s.marks.decisive, alone));
             }
         } else {
-            let this =
-                |words, side| self.act_unless(words, PLAIN, &format!("{CHOICE}{side}"), s.thinking, Some("Thinking"));
+            let this = |words: &str, side: char| {
+                let of = if side == 'l' { FIRST_HAND } else { SECOND_HAND };
+                let press = Press::new(format!("{CHOICE}{side}")).unless(s.thinking, Some("Thinking"));
+                // An arrow is no word.
+                let plain = words.trim_matches(['\u{2190}', '\u{2192}', ' ']);
+                let press = if plain == words { press } else { press.told(format!("{plain}, {of}")) };
+                self.kit.action(words, ActionStyle { disabled: s.thinking, ..PLAIN }).pressing(press)
+            };
             let ask = self.words("Which would you rather open with?");
             if self.lying() {
                 below.push(ask);

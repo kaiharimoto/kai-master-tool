@@ -39,6 +39,10 @@ const LEAST: f32 = 24.0;
 /// Under this a card wears the short form of its marks.
 const SMALL: f32 = 72.0;
 
+/// What each of two hands is called beside a word both have, whether they stand side by side or one over the other.
+pub(super) const FIRST_HAND: &str = "the first hand";
+pub(super) const SECOND_HAND: &str = "the second hand";
+
 /// What a press on a card of a hand does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tap {
@@ -51,6 +55,15 @@ pub(super) enum Tap {
 }
 
 impl Tap {
+    /// Which of two hands a card of it is in, to whoever hears them one after the other.
+    fn hand(self) -> Option<&'static str> {
+        match self {
+            Tap::Reads | Tap::Marks => None,
+            Tap::Chooses(true) => Some(FIRST_HAND),
+            Tap::Chooses(false) => Some(SECOND_HAND),
+        }
+    }
+
     fn word(self) -> char {
         match self {
             Tap::Reads => 'n',
@@ -388,12 +401,13 @@ impl Sheet<'_> {
     }
 
     /// A card in words: its name, its group and its text.
-    fn card_aloud(&self, id: i32, roles: bool) -> String {
+    fn card_aloud(&self, id: i32, how: How) -> String {
         let card = self.app.builder.cards.by_id(CardId(id));
         let (name, text) =
             card.map_or_else(Default::default, |card| (&*card.name, card.description.replace('\n', " ")));
-        let role = self.s.role_of(id).filter(|_| roles).map(|role| format!(", {role}")).unwrap_or_default();
-        format!("{name}{role}. {text}")
+        let role = self.s.role_of(id).filter(|_| how.roles).map(|role| format!(", {role}")).unwrap_or_default();
+        let hand = how.tap.hand().map(|hand| format!(", {hand}")).unwrap_or_default();
+        format!("{name}{hand}{role}. {text}")
     }
 
     fn hand_face(&self, id: i32, width: f32, mark: Option<&str>, how: How, place: usize) -> Node {
@@ -418,7 +432,13 @@ impl Sheet<'_> {
                 _ => Press { emphasis: true, ..Press::new(name).caption("Read") },
             };
             // Whoever listens has no pointer to rest on it: what it is and does is said as the keys come to it.
-            let press = if self.app.listened { press.told(self.card_aloud(id, how.roles)) } else { press };
+            let press = if self.app.listened {
+                press.told(self.card_aloud(id, how))
+            } else if let Some(hand) = how.tap.hand() {
+                press.told(format!("{}, {hand}", card.name))
+            } else {
+                press
+            };
             // A finger held on it reads it; a hover does at a desk.
             on.push(face.pressing(Press { menu: self.touch, ..press }));
         } else {

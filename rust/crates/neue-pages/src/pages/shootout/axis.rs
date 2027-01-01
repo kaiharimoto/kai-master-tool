@@ -132,7 +132,10 @@ impl Sheet<'_> {
         (draw, draws): (Option<Estimate>, Option<Opens>),
     ) -> Node {
         let half = |opens: Option<Opens>| {
-            let press = opens.map(|(of, caption)| Modifier::Press(Press::new(behind(&of)).caption(caption)));
+            let press = opens.map(|(of, caption)| {
+                let called = self.whose(&of).map(|whose| format!("{caption}, {whose}"));
+                Modifier::Press(Press { called, ..Press::new(behind(&of)).caption(caption) })
+            });
             Node::space().outside(std::iter::once(Modifier::FillMaxWidth).chain(press).collect()).weighted(1.0, true)
         };
         let mut halves = vec![half(opens)];

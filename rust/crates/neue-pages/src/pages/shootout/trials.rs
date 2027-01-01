@@ -206,7 +206,8 @@ impl Line<'_> {
     fn edits(&self, at: usize, t: &StoredTrial, doing: Option<&Doing>) -> Node {
         let kit = self.kit;
         let act = |words: &str, style: ActionStyle, prefix: &str| {
-            kit.action(words, style).pressing(Press::new(format!("{prefix}{at}")))
+            let press = Press::new(format!("{prefix}{at}"));
+            kit.action(words, style).pressing(press.told(format!("{words}, hand {}", at + 1)))
         };
         let mine = t.judge == PERSON;
         let row = match doing {

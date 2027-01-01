@@ -20,6 +20,7 @@ const MAY: &[&str] = &[
     "siding:out:",
     "lounge:pile:",
     "decks:card:",
+    "shootout:card:",
     // A line of the log is what was done, and the same can be done twice.
     "duel:line:",
     // An app of the World's by its icon, its window and its place in the bar.

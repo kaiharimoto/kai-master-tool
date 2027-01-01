@@ -240,8 +240,26 @@ impl Sheet<'_> {
 
     /// `Number`: words that open the hands they stand on.
     pub fn number(&self, said: &str, caption: &str, medium: bool, of: &Behind) -> Node {
+        self.number_of(said, (caption, self.whose(of).as_deref()), medium, of)
+    }
+
+    /// Whose the number of `of` is, in a table that has the same number many times.
+    pub fn whose(&self, of: &Behind) -> Option<String> {
+        match of {
+            Behind::Card(id, at) => Some(format!("{}, {}", self.card(*id), words::stratum(*at))),
+            Behind::Drawn(id, at) => Some(format!("{}, drawn, {}", self.card(*id), words::stratum(*at))),
+            Behind::Pair(a, b, at) => {
+                Some(format!("{} with {}, {}", self.card(*a), self.card(*b), words::stratum(*at)))
+            }
+            _ => None,
+        }
+    }
+
+    /// The same, told with `whose` it is, where a table has the same number many times.
+    pub fn number_of(&self, said: &str, (caption, whose): (&str, Option<&str>), medium: bool, of: &Behind) -> Node {
         let words = if medium { self.medium(said, Some(1)) } else { self.lines(said, false, 1) };
-        words.pressing(Press::new(behind(of)).caption(caption))
+        let called = whose.map(|whose| format!("{said}, {whose}"));
+        words.pressing(Press { called, ..Press::new(behind(of)).caption(caption) })
     }
 
     /// `SoFar`: up to three cards the hands have called, each with what to do next, and the way into the guide.
