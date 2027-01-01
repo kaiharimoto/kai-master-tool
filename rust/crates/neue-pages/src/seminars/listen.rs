@@ -157,6 +157,10 @@ impl Listener<'_> {
                 self.unsaved = 0;
             }
             tell.say(Told::At(at, total));
+            // At its end whoever asks it to stop comes too late: that it is whole is said, and its sound goes where none is kept.
+            if state == DONE {
+                return Ended::Whole;
+            }
         }
     }
 

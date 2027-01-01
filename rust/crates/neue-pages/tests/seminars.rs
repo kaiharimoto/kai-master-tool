@@ -36,6 +36,9 @@ use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use serde_json::{Value, json};
 
+#[path = "seminars/ended.rs"]
+mod ended;
+
 const DECK: &str = "lantern-deck";
 const BEGAN: i64 = 1_800_000_000_000;
 
@@ -57,6 +60,8 @@ struct Desk {
     asked: Mutex<Vec<(usize, String, String)>>,
     /// Whether the model breaks.
     breaks: AtomicBool,
+    /// Whether the model is still at the sound's last window.
+    holds: AtomicBool,
     events: Mutex<Vec<String>>,
     opened: AtomicUsize,
 }
@@ -73,6 +78,7 @@ impl Desk {
             ear: Mutex::new(Ear::None),
             asked: Mutex::default(),
             breaks: AtomicBool::new(false),
+            holds: AtomicBool::new(false),
             events: Mutex::default(),
             opened: AtomicUsize::new(0),
         })
@@ -134,7 +140,12 @@ impl Ways for Desk {
             self.taken.store(true, Ordering::SeqCst);
         }
         self.pass(7);
-        Ok(vec![Raw { t0: 0, t1: 100, text: format!("Window {}.", asked.len()) }])
+        let nth = asked.len();
+        drop(asked);
+        while nth > 1 && self.holds.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(vec![Raw { t0: 0, t1: 100, text: format!("Window {nth}.") }])
     }
 
     fn event(&self, words: &str) {

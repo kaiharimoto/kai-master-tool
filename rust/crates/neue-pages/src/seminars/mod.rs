@@ -178,7 +178,7 @@ pub(crate) fn hear(app: &mut App) -> bool {
 ///
 /// Whether the disk took it.
 pub fn shut(app: &mut App) -> bool {
-    app.held::<Seminars>().is_none() || app.with(|s: &mut Seminars, _| s.shuts())
+    app.held::<Seminars>().is_none() || app.with(|s: &mut Seminars, app| s.shuts(app))
 }
 
 /// Whether one is being recorded, which is to be kept as the app closes.
@@ -381,10 +381,16 @@ impl Seminars {
         }
     }
 
-    fn shuts(&mut self) -> bool {
-        if let Some((work, _)) = self.reading.take() {
-            ends(&work);
+    fn shuts(&mut self, app: &mut App) -> bool {
+        self.stop_transcribing();
+        let begun = Instant::now();
+        // What it says last is heard too: of one read to its end the sound may have to go.
+        while self.reading.is_some() && begun.elapsed() < CLOSING {
+            if !self.hears_reading(app) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
         }
+        self.reading = None;
         let (Some(live), Some(files)) = (self.live.take(), &self.files) else { return true };
         live.line.fate.store(record::LEFT, Ordering::SeqCst);
         let seminar = live.recorder.finish(Vec::new());
