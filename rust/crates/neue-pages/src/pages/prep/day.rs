@@ -12,9 +12,8 @@ use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
-use super::{Foe, GOES, OPENS, PLAIN, Prep, Sheet, foes, game, played, practice, side, stands, typed_as};
+use super::{Foe, GOES, PLAIN, Prep, Sheet, foes, game, played, practice, side, stands, typed_as};
 use crate::library::fixed;
-use crate::menus::Ask;
 use crate::prep::{Prep as Kept, called};
 use crate::shell::{App, Note};
 use crate::webs::{Webs, Whom};
@@ -23,9 +22,8 @@ pub(super) const AGAINST: &str = "prep:in:round";
 /// A deck of the field the round is against, and how it ended, by their places.
 const FOE: &str = "prep:round-foe:";
 const ENDED: &str = "prep:round:";
-/// On a phone: the plan against that deck, and the round's clock, which the Duel Companion keeps.
+/// On a phone: the plan against that deck. No clock and no Life Points are offered here: during a match a phone is for NEURON alone (B1887).
 const SIDING: &str = "prep:round-siding";
-const CLOCK: &str = "prep:round-clock";
 /// A round logged, by its game's id: pressed, it is mended below, and pressed again it is left as it was.
 const ROUND: &str = "prep:mend:";
 /// A thing to bring done (`on:`) or not (`off:`), by its id.
@@ -109,8 +107,6 @@ pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
         let typed = app.held::<Kept>().map(|prep| kotlin::trim(prep.against()).to_string()).unwrap_or_default();
         let (foe, named) = (foe(app), Some(typed.as_str()).filter(|name| !name.is_empty()));
         side(app, foe.as_ref().map(|foe| Whom::Deck(&foe.key)).or(named.map(Whom::Called)));
-    } else if name == CLOCK {
-        app.asked.push(Ask::Companion);
     } else {
         return false;
     }
@@ -316,10 +312,10 @@ fn log(sheet: &Sheet<'_>) -> Node {
         lines.push(sheet.act(&keep, super::PRIMARY, KEEP));
     }
     if sheet.phone {
-        let mut ways = Vec::new();
-        ways.extend(sheet.mine.map(|_| sheet.act("Siding plan", GOES, SIDING)));
-        ways.push(sheet.act("Round clock", OPENS, CLOCK));
-        lines.push(sheet.flow((0.0, 0.0), ways));
+        if sheet.mine.is_some() {
+            let plan = sheet.act("Siding plan", GOES, SIDING);
+            lines.push(sheet.column(0.0, vec![plan, sheet.quiet(policy::NO_NOTES)]));
+        }
         lines.append(&mut written);
     }
     let words = "After each round, take the side cards back out: the deck must match its registered list at the start of \

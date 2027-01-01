@@ -38,6 +38,8 @@ For the desktop, and [on a phone](#on-a-phone).
 
 - **Decklist** has your deck as a sheet. Type your name as on your ID, your CARD GAME ID (the number Konami gave you as a player) and your country, and press **Decklist · PDF** to print it.
 - **The day** has a list of what to bring, and a place for each round.
+- **During a match, put this app away.** A phone may be used for Konami's own app NEURON and for nothing else, Life Points are kept on paper, and no notes may be read, a siding plan neither, not even between
+  two games. Look at your plan and write down your rounds before and after a match.
 
 ![The sheet, with every card's name](pictures/today-decklist.png)
 

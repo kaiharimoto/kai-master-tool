@@ -358,11 +358,12 @@ fn a_round_is_written_from_the_first_screen_of_the_day() {
         w.app.scrolls.insert("scroll:prep".into(), 0.0);
         settle(w);
         assert_eq!(at(w, "prep:round:0").map(f32::to_bits), stood.map(f32::to_bits), "{size:?}: it is where it was");
-        // Its clock is the Duel Companion's.
+        // During a match a phone is for NEURON alone: no clock is offered, and the plan says when it may be read (B1887).
         w.app.scrolls.insert("scroll:prep".into(), 400.0);
         w.press("prep:round-foe:1");
-        w.press("prep:round-clock");
-        assert!(w.app.asked.contains(&neue_pages::menus::Ask::Companion), "{size:?}");
+        let read = w.lay_out().readings();
+        assert!(!read.iter().any(|r| r.value.contains("clock")) && w.app.asked.is_empty(), "{size:?}");
+        assert!(read.iter().any(|r| r.value == neue_core::prep::policy::NO_NOTES), "{size:?}");
         w.press("prep:round-siding");
         settle(w);
         assert_eq!(w.shell.page(), PageId::Siding, "{size:?}");

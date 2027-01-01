@@ -2,6 +2,7 @@
 //! changed last, and the ways on. A tap's name is what it does: `c:start`, `c:me:-500`, `c:cards`.
 
 use neue_core::companion::session::{CompanionSession, Player, round_time};
+use neue_core::prep::policy::ON_PAPER;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, Modifier, Node};
 use neue_kit::text::Caret;
@@ -82,12 +83,20 @@ fn middle(kit: &Kit, companion: &Companion, session: &CompanionSession, split: b
         let gap = px(if room.max_height as f32 / kit.density >= 520.0 { 48.0 } else { 24.0 });
         let clock = clock(&kit, &session, session.timer.seconds_at(now));
         let recent = recent(&kit, &session);
+        // It keeps what a player at an event keeps on paper, and says so (B1887).
+        let paper = kit.words(ON_PAPER, false, true);
         let parts = if split {
             let beside = Node::column(gap, Bias::START, vec![clock, recent]).weighted(3.0, true);
-            Node::row(px(32.0), Bias::CENTER, vec![beside, life(&kit, &session).weighted(4.0, true)])
+            let both = Node::row(px(32.0), Bias::CENTER, vec![beside, life(&kit, &session).weighted(4.0, true)]);
+            Node::column(px(8.0), Bias::START, vec![both, paper])
         } else {
             let life = life(&kit, &session).outside(vec![Modifier::FillMaxWidth]);
-            Node::column_along(gap, Along::At(Bias::CENTER), Bias::START, vec![clock, life, recent])
+            Node::column_along(
+                gap,
+                Along::At(Bias::CENTER),
+                Bias::START,
+                vec![clock, life, Node::column(px(16.0), Bias::START, vec![recent, paper])],
+            )
         };
         parts.outside(vec![
             Modifier::Named("s:board".to_string()),

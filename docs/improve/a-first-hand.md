@@ -80,3 +80,9 @@ for *More…* landed on *Update*. Now it comes between the deck's name and the f
 ![New duel, with each of the four chosen](pictures/who-you-play.png)
 
 - **B1876. Which deck the app can play.** In the list under *Its deck* each deck says "plays 31 of 40". For one it can play no card of, the line names the deck it plays best, and where there is none it says so.
+
+**On an event's day** (B1887, B1901; Konami's Tournament Policy v2.5, §II.H, §IV.H and §IV.J, read on 1 January). *The day* offered a round clock on a phone, which opened a board of life points, in the middle of a match where a phone may be
+used for Konami's own app alone. It is gone from there. The Companion says what it is not for, the siding plan says when it may be read, and Prep's list of the policy has both rules. Prep opens on *The day* each time it is opened on that day, until the last
+Swiss round is written; past midnight and on a second day too. 1.90.3 never offered the clock there.
+
+![The Companion and The day on a phone](pictures/on-the-day.png)

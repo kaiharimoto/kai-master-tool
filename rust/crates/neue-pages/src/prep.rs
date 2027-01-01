@@ -26,8 +26,8 @@ use neue_core::prep::ledger_record::Record;
 use neue_core::prep::matchup_ledger;
 use neue_core::prep::next_round::{self, NextRound};
 use neue_core::prep::opponent_match::{self, Folded, Opponent};
-use neue_core::prep::prep_plan;
 use neue_core::prep::test_stats::{Prior, Rate, match_against};
+use neue_core::prep::{policy, prep_plan};
 use neue_core::siding::deck_siding;
 use neue_core::stored::generated::{DeckWeb, DrillStat, PrepDoc, PrepEvent, PrepProfile, TestGame};
 use neue_core::world::match_math::{self, FieldDraws};
@@ -264,10 +264,7 @@ impl Held for Prep {
             scored: Memo::default(),
             mistakes: Memo::default(),
         };
-        // Opened again in the middle of an event, it is on the event's day.
-        if prep.active().is_some_and(|event| event.date == prep.today()) {
-            prep.tab = Tab::Day;
-        }
+        prep.comes_to_its_day();
         prep.next_round_read(app);
         prep
     }
@@ -282,6 +279,24 @@ impl Prep {
     /// `active`: the event being prepared for, else the first.
     pub fn active(&self) -> Option<&PrepEvent> {
         self.doc.active_event().or_else(|| self.doc.events.first())
+    }
+
+    /// Opened on the day of the event, and until its last round is written down, it is on that day (B1901): the app may have been open
+    /// since the day before. So it is the day after, where the event has a second day or goes on past midnight. Whoever goes to another
+    /// tab stays there until the page is opened again.
+    pub fn comes_to_its_day(&mut self) {
+        let Some(event) = self.active() else { return };
+        let day = |date: &str| prep_plan::epoch_day(Some(date));
+        let Some(gone) = day(&self.today()).zip(day(&event.date)).map(|(today, its)| today - its) else { return };
+        let written = |g: &&TestGame| g.event_id.as_ref() == Some(&event.id) && g.round.is_some();
+        // How many rounds there are nobody knows before the players are.
+        let swiss = (event.attendance > 0).then(|| policy::swiss(event.tier, event.attendance));
+        let round = |n| self.doc.games.iter().filter(written).any(|g| g.round == Some(n));
+        let over = swiss.is_some_and(|swiss| (1..=swiss.rounds).all(round));
+        let goes_on = || swiss.is_some_and(policy::Swiss::two_days) || self.doc.games.iter().any(|g| written(&g));
+        if !over && (gone == 0 || gone == 1 && goes_on()) {
+            self.tab = Tab::Day;
+        }
     }
 
     /// `today()`: by the app's clock, where the person is (B142).

@@ -10,6 +10,12 @@ pub const SIDING_MINUTES: i32 = 3;
 /// `REPORT_MINUTES`, §V.A.
 pub const REPORT_MINUTES: i32 = 5;
 
+/// What the Duel Companion says of itself, which keeps Life Points on a phone: §II.H and §IV.H. NEURON may keep them too, beside the paper.
+pub const ON_PAPER: &str =
+    "At a tournament keep life points on paper: the only app allowed during a match is Konami's own, NEURON.";
+/// What stands beside a siding plan on the day itself: §IV.J.
+pub const NO_NOTES: &str = "Before or after a match: no notes may be read during it (\u{a7}IV.J).";
+
 /// `decklistRequired`, §IV.D: Tier 2 to 4.
 #[must_use]
 pub fn decklist_required(tier: i32) -> bool {
@@ -166,7 +172,7 @@ fn pow(x: f64, n: i32) -> f64 {
 }
 
 /// `rules`: what a player most often gets wrong on the day.
-pub const RULES: [&str; 9] = [
+pub const RULES: [&str; 11] = [
     "Matches are best of three: the first to win two duels wins the match.",
     "The loser of a duel decides who goes first in the next one.",
     "At 50 minutes the match is over: if no one has won two duels, both players take a loss.",
@@ -176,4 +182,6 @@ pub const RULES: [&str; 9] = [
     "The winner reports the result, within 5 minutes of the end of the round.",
     "From Tier 2, sleeves are required, identical across Main and Side Deck.",
     "From Tier 2, a decklist is required; once it is handed in it cannot be changed.",
+    "During a match a phone may be used for NEURON, Konami's own app, and for nothing else (\u{a7}II.H).",
+    "Life Points are kept on paper, with a pencil or a pen (\u{a7}IV.H).",
 ];

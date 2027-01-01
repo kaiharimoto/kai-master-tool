@@ -92,7 +92,10 @@ impl Page for Prep {
     fn open(&mut self, app: &mut App, _about: Option<&str>) {
         *self = Prep::default();
         app.with(|webs: &mut Webs, app| webs.reread(app));
-        app.with(|prep: &mut Kept, _| prep.look_again());
+        app.with(|prep: &mut Kept, _| {
+            prep.look_again();
+            prep.comes_to_its_day();
+        });
         self.follow(app);
     }
 
