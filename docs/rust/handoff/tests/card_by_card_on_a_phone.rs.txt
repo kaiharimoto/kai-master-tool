@@ -1,0 +1,91 @@
+//! A duel card by card on a phone, and its watcher on another: put this at the end of `neue-pages/tests/lounge_guest.rs` and run `zz_` with `--nocapture`.
+
+fn zz(b: &Browser, tag: &str) {
+    let seen = |r: &neue_kit::layout::Reading| r.exact[0] < r.exact[2] && r.exact[1] < r.exact[3];
+    let said: Vec<String> = b.hands.page.readings().into_iter().filter(seen).map(|r| r.value).filter(|v| !["GY", "Ban", "Extra", "35", "Chain", "Lobby", "Decks", "Table", "Log", "Concede"].contains(&v.as_str())).collect();
+    println!("ZZ {tag}\n   SAID {said:?}");
+    let can: Vec<String> = b.hands.page.presses().into_iter().filter(|(p, r)| r[2] > r[0] && r[3] > r[1] && !p.name.is_empty() && !p.name.starts_with("guest:"))
+        .map(|(p, r)| format!("{}{}{}", p.name, p.caption.as_ref().map(|c| format!("={c}")).unwrap_or_default(), if r[3] - r[1] < 120.0 { format!(" ({}x{}dp)", ((r[2] - r[0]) / 3.0) as i32, ((r[3] - r[1]) / 3.0) as i32) } else { String::new() })).collect();
+    println!("   CAN {can:?}");
+}
+
+fn zz_word(b: &mut Browser, word: &str) -> bool {
+    let at = b.hands.page.readings().into_iter().find(|r| r.value == word && r.exact[0] < r.exact[2] && r.exact[1] < r.exact[3]).map(|r| (f32::midpoint(r.exact[0], r.exact[2]), f32::midpoint(r.exact[1], r.exact[3])));
+    let Some(at) = at else { println!("ZZ !! no word {word:?}: {:?}", b.said()); return false };
+    b.hands.tap(at);
+    b.hands.clock += 1_000;
+    true
+}
+
+#[test]
+fn zz_card_by_card() {
+    let phone = (Form::Phone { tall: true }, (1080, 2340), 3.0);
+    let (mut t, door, mut b, ash) = dealt(phone);
+    let mut w = come_in_on(&mut t, &door, "Kim", phone);
+    zz(&w, "WATCHER in the lobby");
+    w.click("lounge:go:0");
+    w.runs(&mut t);
+    zz(&w, "WATCHER in the room");
+    roll(&mut t, &mut b, &ash);
+    let on = |b: &Browser, uid: i32| {
+        let [l, top, r, f] = b.hands.page.whole(&format!("duel:card:{uid}")).unwrap_or_else(|| panic!("no card {uid}"));
+        (l + (r - l) * 0.3, f32::midpoint(top, f))
+    };
+    let st = |b: &Browser| { let s = b.duels().state().unwrap().clone(); (s.turn, s.phase, s.active, s.seats[1].hand.len(), s.seats[0].lp, s.seats[1].lp) };
+    if b.duels().state().unwrap().active == 0 { intent(&ash, DuelAction::EndTurn); b.runs(&mut t); }
+    println!("ZZ state {:?}", st(&b));
+    for _ in 0..3 { zz_word(&mut b, "Next"); b.runs(&mut t); println!("ZZ Next: {:?}", st(&b)); if b.duels().state().unwrap().phase == DuelPhase::Main1 { break; } }
+    zz(&b, "Main Phase 1");
+    let uid = b.duels().state().unwrap().seats[1].hand[0];
+    let at = on(&b, uid);
+    b.hands.tap(at);
+    b.hands.clock += 1_000;
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+    zz(&b, "a card of the hand tapped");
+    zz_word(&mut b, "Summon");
+    b.runs(&mut t);
+    zz(&b, "Summon pressed");
+    println!("ZZ it is at {:?}", b.duels().state().unwrap().place_of(uid));
+    w.runs(&mut t);
+    zz(&w, "WATCHER after the summon");
+    let second = b.duels().state().unwrap().seats[1].hand[0];
+    let at = on(&b, second);
+    b.hands.tap(at);
+    b.hands.clock += 1_000;
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+    zz_word(&mut b, "Set");
+    b.runs(&mut t);
+    println!("ZZ set at {:?}", b.duels().state().unwrap().place_of(second));
+    zz(&b, "one Set");
+    for _ in 0..3 { if b.duels().state().unwrap().phase == DuelPhase::Battle { break; } zz_word(&mut b, "Next"); b.runs(&mut t); println!("ZZ Next: {:?}", st(&b)); }
+    let at = on(&b, uid);
+    b.hands.tap(at);
+    b.hands.clock += 1_000;
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+    zz(&b, "the monster tapped in the Battle Phase");
+    for word in ["Attack", "Attack directly", "Direct attack"] { if b.says(word) { zz_word(&mut b, word); b.runs(&mut t); zz(&b, "Attack pressed"); break; } }
+    println!("ZZ after the attack {:?}", st(&b));
+    for i in 0..3 { let ash_sees = ash.told().0.len(); let _ = (i, ash_sees); b.runs(&mut t); }
+    zz(&b, "after the attack");
+    zz_word(&mut b, "End turn");
+    b.runs(&mut t);
+    println!("ZZ End turn: {:?}", st(&b));
+    zz(&b, "the turn ended");
+    let theirs = ash.update().view.seats[0].hand[0].reference;
+    intent(&ash, DuelAction::Phase(Phase { phase: DuelPhase::Main1 }));
+    intent(&ash, DuelAction::Move(Move { uid: theirs, to: Place::zone(0, ZoneKind::Monster, 2), pos: Some(CardPosition::FaceUpAtk), how: None, over: false }));
+    b.runs(&mut t);
+    zz(&b, "their monster comes");
+    let uid0 = b.duels().state().unwrap().seats[0].monsters.iter().flatten().next().copied();
+    println!("ZZ their monster {uid0:?}");
+    if let Some(uid0) = uid0 { let at = on(&b, uid0); b.hands.tap(at); b.hands.clock += 1_000; b.hands.dispatch(Input::Tick); b.runs(&mut t); zz(&b, "I tap it to read it, in their turn"); println!("ZZ battle {:?} phase {:?} active {}", b.duels().state().unwrap().attacks, b.duels().state().unwrap().phase, b.duels().state().unwrap().active); }
+    w.click("guest:log");
+    w.runs(&mut t);
+    zz(&w, "WATCHER's log");
+    b.click("guest:concede");
+    b.runs(&mut t);
+    zz(&b, "Concede pressed");
+}
