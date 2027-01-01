@@ -48,6 +48,26 @@ impl Window {
         Self::on(dir, form, size, density)
     }
 
+    /// Another start of the app on what is on the disk this moment, as where the process was ended now: this one goes on and keeps nothing there.
+    #[must_use]
+    pub fn cut_off_now(&self) -> Self {
+        fn copied(from: &std::path::Path, to: &std::path::Path) {
+            std::fs::create_dir_all(to).expect("made");
+            for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
+                let (from, to) = (entry.path(), to.join(entry.file_name()));
+                if from.is_dir() {
+                    copied(&from, &to);
+                } else if let Err(why) = std::fs::copy(&from, &to) {
+                    // One that is written beside its place goes as it comes to it.
+                    assert_eq!(why.kind(), std::io::ErrorKind::NotFound, "{}", from.display());
+                }
+            }
+        }
+        let dir = tempfile::tempdir().expect("a folder");
+        copied(&self.dir.path().join("data"), &dir.path().join("data"));
+        Self::on(dir, self.hands.app.builder.form, self.hands.size, self.hands.kit.density)
+    }
+
     fn on(dir: TempDir, form: Form, (width, height): (i32, i32), density: f32) -> Self {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let db = neue_store::open(&root).expect("the database");
