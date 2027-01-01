@@ -1,6 +1,6 @@
 //! A lesson still open as the app closes, or is ended: what Ai's files said as it began and as it left them, and what it wrote in a
 //! playbook, in one file of this device alone ([`LESSON_PATH`]). The next app puts what it learned before the person, and it stays here
-//! until they have answered: the lesson under way is the last of them. An older app passes the file over.
+//! until they have answered, also where it was over and its review stood open: the lesson under way is the last of them. An older app passes the file over.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -54,6 +54,7 @@ fn one(e: &Element) -> Option<Lesson> {
         after,
         undone: usize::try_from(number("undone")).unwrap_or_default(),
         asked: false,
+        over: number("over") > 0,
     })
 }
 
@@ -79,6 +80,7 @@ fn written(lesson: &Lesson) -> Result<Element, String> {
     of.push("wrote", json::parse(&wrote).map_err(|why| format!("{why}"))?);
     of.push("sided", list(&mut lesson.sided.iter()));
     of.push("undone", Element::literal(lesson.undone.to_string()));
+    of.push("over", Element::literal(i32::from(lesson.over).to_string()));
     Ok(Element::Object(of))
 }
 
@@ -124,6 +126,7 @@ mod tests {
             sided: vec!["Lanterns against Ember".into()],
             after: files(after).into(),
             undone: 2,
+            over: true,
             ..Lesson::default()
         }
     }

@@ -323,6 +323,56 @@ fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
     }
 }
 
+/// A lesson that was over, its review still open as the app ended: what was not answered is asked again, and what was is not.
+#[test]
+fn a_review_that_stood_open_as_the_app_ended_is_asked_again() {
+    let asks = |room: &mut Room| {
+        let drawn = room.host.lay_out()?;
+        drawn.placed.press_at("ai:review:keep")?;
+        Some(drawn.placed.readings().into_iter().map(|r| r.value).collect::<Vec<_>>().join("\n"))
+    };
+    for esc in [false, true] {
+        let (mut room, _) = Room::new(|body| match heard(body) {
+            0 => Says::Calls("memory", r#"{"action":"add","scope":"guide","text":"Three lanterns: two burn out."}"#),
+            1 => Says::Calls("memory", r#"{"action":"add","scope":"guide","text":"Never hang four."}"#),
+            _ => Says::Words("That is what you taught me."),
+        });
+        taught(&mut room);
+        // Else the app writes its own voice down as the first conversation begins.
+        room.root.write("ai/SOUL.md", b"# Voice\n\n- Plain.\n").expect("kept");
+        hands::teach(&mut room.host.app, Some(MODE_SEMINAR));
+        room.press("ai:tune:start");
+        room.answered();
+        hands::new_chat(&mut room.host.app);
+        let said = room.until("its review", asks);
+        assert!(!said.contains("From your seminar lesson"), "it comes as it always did: {said}");
+        if esc {
+            // Put away as it comes, it is kept, as ever.
+            room.click([2.0, 2.0, 4.0, 4.0]);
+        } else {
+            room.press("ai:review:undo:0:1:0");
+        }
+        ticks(&mut room, 50);
+        let mut after = room.cut();
+        taught(&mut after);
+        if esc {
+            ticks(&mut after, 100);
+            assert!(asks(&mut after).is_none());
+            continue;
+        }
+        let said = after.until("it is asked again", asks);
+        let line = said.lines().find(|line| line.starts_with("From your seminar lesson of ")).expect("which it was");
+        assert!(line.ends_with('.') && !line.contains("closed in"), "{line}");
+        assert!(said.contains("1 change to its memory. Keep them, or put its memory back as it was."), "{said}");
+        assert!(!said.contains("Three lanterns") && said.contains("Never hang four."), "{said}");
+        after.press("ai:review:keep");
+        let mut again = after.cut();
+        taught(&mut again);
+        ticks(&mut again, 100);
+        assert!(asks(&mut again).is_none());
+    }
+}
+
 /// Ended while an agent waited for the person's yes: nothing is asked of a model until they have it go on, and then it asks again.
 #[test]
 fn an_agent_that_waited_for_a_yes_goes_on_by_the_persons_press() {
