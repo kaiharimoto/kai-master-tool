@@ -594,6 +594,7 @@ impl OpenAiStream {
                 output: read(u.get("completion_tokens"))?.max(thought_too),
                 cache_read,
                 cache_write,
+                cost_usd: (self.dialect == wire_dialect::XAI).then(|| ticks(u)).flatten(),
                 ..Usage::default()
             });
         }
@@ -784,6 +785,13 @@ fn settled(e: &Element) -> Element {
         }
         other => other.clone(),
     }
+}
+
+/// What Grok says itself that a request cost, its searches and all: in parts of a dollar, ten thousand million to one. Nothing where it says
+/// none, for some of its models do not.
+fn ticks(usage: &Object) -> Option<f64> {
+    let ticks = usage.get("cost_in_usd_ticks").and_then(long_or_null).filter(|ticks| *ticks > 0)?;
+    Some(super::super::long_to_double(ticks) / 1e10)
 }
 
 /// An object's keys but `standard`, in their order.

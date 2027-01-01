@@ -13,7 +13,7 @@ use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse,
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::open_ai_chat::{self, BROKEN_ARGS, OpenAiEndpoint, OpenAiStream};
 use neue_core::ai::wire::provider_trouble::{self, PATIENCE, REFUSED, REFUSED_MIDWAY};
-use neue_core::ai::wire::wire_dialect::{DEEPSEEK, GEMINI};
+use neue_core::ai::wire::wire_dialect::{DEEPSEEK, GEMINI, XAI};
 use neue_core::json::{self, Element};
 
 /// A model that answers with `rounds`, one after another, and what it was sent.
@@ -256,7 +256,11 @@ fn a_name_said_again_with_every_piece_is_one_name() {
 
 /// What a stream that ends in `usage` is counted as.
 fn counted(usage: &str) -> Usage {
-    let mut stream = OpenAiStream::new(Box::new(String::new), "");
+    counted_of("", usage)
+}
+
+fn counted_of(dialect: &str, usage: &str) -> Usage {
+    let mut stream = OpenAiStream::new(Box::new(String::new), dialect);
     stream.line(r#"data: {"choices":[{"delta":{"content":"So."},"finish_reason":"stop"}]}"#).expect("read");
     stream.line(&format!(r#"data: {{"choices":[],"usage":{usage}}}"#)).expect("read");
     let BackendEvent::Finished { usage: Some(usage), .. } = stream.finish(1) else { panic!("no use") };
@@ -273,7 +277,7 @@ fn what_was_thought_is_counted_however_its_maker_says_it() {
             119,
         ),
         (r#"{"prompt_tokens":32,"completion_tokens":18,"total_tokens":192}"#, 160),
-        // As OpenAI and DeepSeek do: it is in what was written already.
+        // As the others do: it is in what was written already.
         (
             r#"{"prompt_tokens":7,"completion_tokens":11,"total_tokens":18,"prompt_tokens_details":{"cached_tokens":0},"prompt_cache_hit_tokens":0,"prompt_cache_miss_tokens":7}"#,
             11,
@@ -290,13 +294,25 @@ fn what_was_thought_is_counted_however_its_maker_says_it() {
     }
 }
 
-/// What OpenAI wrote to its cache is a part of what it read, at a price of its own.
+/// What `OpenAI` wrote to its cache is a part of what it read, at a price of its own.
 #[test]
 fn what_was_written_to_the_cache_is_counted_apart() {
     let usage = r#"{"prompt_tokens":12000,"completion_tokens":5,"total_tokens":12005,
         "prompt_tokens_details":{"cached_tokens":4000,"cache_write_tokens":7000}}"#;
     let is = Usage { input: 1_000, output: 5, cache_read: 4_000, cache_write: 7_000, ..Usage::default() };
     assert_eq!(counted(&usage.replace('\n', " ")), is);
+}
+
+/// Grok says what a request cost: its own word, and nobody else's under that name.
+#[test]
+fn what_grok_says_it_cost_is_taken_from_it_alone() {
+    let usage = |ticks: &str| format!(r#"{{"prompt_tokens":32,"completion_tokens":9,"total_tokens":151{ticks}}}"#);
+    let said = r#","cost_in_usd_ticks":28896000"#;
+    assert_eq!(counted_of(XAI, &usage(said)).cost_usd, Some(0.002_889_6));
+    assert_eq!(counted_of("", &usage(said)).cost_usd, None);
+    for none in ["", r#","cost_in_usd_ticks":0"#, r#","cost_in_usd_ticks":null"#] {
+        assert_eq!(counted_of(XAI, &usage(none)).cost_usd, None, "{none}");
+    }
 }
 
 /// Words that were shown count as said, whatever the answer ends in.
