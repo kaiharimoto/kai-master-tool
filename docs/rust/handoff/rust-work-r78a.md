@@ -112,3 +112,16 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
 6. **B1665** (d847bde970): who the round is against is in `prep/next-round.json`. Its event counts as over from the second day after its date, for events of two days.
 7. `crash_again`'s test that fell now and then (6666ad1a64): two entries of one millisecond; seen by printing them.
 8. **B1674:** what a phone loses when it ends the app, and what became of it: [the table](r78a/KILLED.md).
+
+## One whole event day, on a phone (1 January 2027)
+
+`neue-host/tests/event_day.rs` is a day at an event through the real host: rounds and a cut, by a finger on what is named, the app ended between any two
+taps, put away, turned, its zone changed, midnight passed, rounds mended, taken out and put back. After each step the kept rounds, who is next, the
+day's record and rows, the ledger and what `prep_state` tells Ai are asked and have to agree. `NEUE_DAYS` and `NEUE_DAYS_FROM` ask for more days; one
+that fails is made as short as it still fails. 300 agree. `sync/tests/evening.rs` is that evening's sync with the desk, 60 days.
+
+- **B1734** (1.90.3 and 1.3.9 too, by reading): a deck of the field typed with a keyboard's space after it, or without its capitals, was kept as a name.
+- **B1735** (the second tree alone): the app ended while a round was being mended came back with that round's opponent as the next one's.
+- Three planted faults fall: an exact name, the mended round kept as the next, Prep's document the newer's whole.
+- **Not asked here:** no network and the battery saver (this page reaches no network), a real call over the app, one round chosen on two devices.
+- **The walks:** a word is pressed where it stands on the screen, and a process begun anew is waited for until Android gives its window presses.
