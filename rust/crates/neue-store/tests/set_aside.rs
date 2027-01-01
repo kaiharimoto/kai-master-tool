@@ -25,6 +25,32 @@ fn a_journal_goes_with_its_library_and_is_never_read_into_the_new_one() {
     assert_eq!((held(&root, FILE), held(&root, &format!("{FILE}-journal"))), (None, None));
 }
 
+/// The names of a day are a hundred less one. The last of them is still taken, by whatever holds any of its files; after it the library stays
+/// where it is with its journal, and none of those set aside before is written over.
+#[test]
+fn where_every_name_of_the_day_is_taken_the_library_stays() {
+    let (_dir, root) = root();
+    let name = |n: u32| match n {
+        1 => format!("{FILE}.damaged-2026-12-23"),
+        _ => format!("{FILE}.damaged-2026-12-23-{n}"),
+    };
+    for n in 1..99 {
+        // Every second one by its journal alone.
+        let end = if n % 2 == 0 { "-journal" } else { "" };
+        root.write(&format!("{}{end}", name(n)), n.to_string().as_bytes()).expect("written");
+    }
+    assert_eq!(set_aside(&root, "2026-12-23").expect("the last"), name(99));
+    root.write(FILE, b"another").expect("written");
+    root.write(&format!("{FILE}-journal"), b"its own").expect("written");
+    set_aside(&root, "2026-12-23").expect_err("no name");
+    assert_eq!(held(&root, FILE).as_deref(), Some("another"));
+    assert_eq!(held(&root, &format!("{FILE}-journal")).as_deref(), Some("its own"));
+    assert_eq!(held(&root, &name(99)).as_deref(), Some("the file"));
+    assert!((1..99).step_by(2).all(|n| held(&root, &name(n)) == Some(n.to_string())));
+    // Another day has its own.
+    assert_eq!(set_aside(&root, "2026-12-24").expect("moved"), format!("{FILE}.damaged-2026-12-24"));
+}
+
 /// A name that is taken by what cannot be seen through: a link to nothing.
 #[cfg(unix)]
 #[test]
