@@ -212,7 +212,9 @@ fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
         let read = room.root.read("ai/playbooks/lanterns.json").expect("the playbook");
         String::from_utf8(read).expect("text").contains("Hang the third one last")
     };
-    for (chosen, stays) in [("ai:review:keep", true), ("ai:review:undo-all", false)] {
+    for (chosen, stays, changes) in
+        [("ai:review:keep", true, false), ("ai:review:undo-all", false, false), ("ai:review:undo-all", false, true)]
+    {
         let (_shut, waits) = door();
         let (mut room, asked) = Room::new(move |body| match heard(body) {
             0 => Says::Calls(
@@ -220,6 +222,10 @@ fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
                 r#"{"action":"add","scope":"guide","text":"Three lanterns: two burn out (per seminar:s1800000000000@00:01)."}"#,
             ),
             1 => Says::Calls(
+                "memory",
+                r#"{"action":"add","scope":"guide","text":"Never hang four (per seminar:s1800000000000@00:20)."}"#,
+            ),
+            2 => Says::Calls(
                 "playbook_write",
                 r#"{"op":"add","entries":[{"kind":"principle","title":"Hang the third one last","body":"It burns the longest.","sources":[{"ref":"seminar:s1800000000000@00:30"}]}]}"#,
             ),
@@ -233,7 +239,7 @@ fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
         room.root.write("ai/guides/lanterns.md", b"# Guide\n\n- Plan: Light the red lamp first\n").expect("kept");
         hands::teach(&mut room.host.app, Some(MODE_SEMINAR));
         room.press("ai:tune:start");
-        room.until("both written", |_| (count(&asked) == 2).then_some(()));
+        room.until("both written", |_| (count(&asked) == 3).then_some(()));
         ticks(&mut room, 200);
         assert!(guide(&room).contains("Three lanterns") && played(&room));
         room.host.app.update_settings(|s| s.ai.enabled = false);
@@ -246,9 +252,16 @@ fn what_a_lesson_wrote_before_the_app_ended_is_reviewed_by_the_next() {
         ticks(&mut after, 100);
         assert!(!asks(&mut after) && !after.root.is_none("ai/run/lesson.json"));
         after.host.app.update_settings(|s| s.ai.enabled = true);
+        if changes {
+            // The person's own since, by whatever way: a line of the lesson's in their words, and one more.
+            let theirs = guide(&after).replace("Never hang four (per", "Hang four in June (per") + "- Mine alone\n";
+            after.root.write("ai/guides/lanterns.md", theirs.as_bytes()).expect("kept");
+        }
         after.press(chosen);
         ticks(&mut after, 50);
         let now = guide(&after);
+        assert_eq!((now.contains("Never hang four"), now.contains("Hang four in June")), (stays, changes), "{now}");
+        assert_eq!(now.contains("Mine alone"), changes, "{now}");
         assert!(now.contains("Light the red lamp first"), "{now}");
         assert_eq!((now.contains("Three lanterns"), played(&after)), (stays, stays), "{chosen}: {now}");
         // It is asked about once.

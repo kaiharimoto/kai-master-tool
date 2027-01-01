@@ -1109,6 +1109,7 @@ impl Host {
                 },
                 Step::Over(answer) => {
                     let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
+                    crate::ai::review::worked(app, &judged.caller);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
                     (result.summary, result.is_error, result.pictures) = (summary, is_error, pictures);
                     let _ = to.0.send(Some(result));

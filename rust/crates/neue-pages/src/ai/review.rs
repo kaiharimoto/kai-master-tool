@@ -72,6 +72,11 @@ pub(crate) struct Lesson {
     pub(super) sided: Vec<String>,
     /// What the person is told as it ends, once it used all of its room in the guide (`guideFilled`).
     pub(super) filled: Option<String>,
+    /// What the files it changed said after it last did anything, for the next app, which takes what they say otherwise for
+    /// somebody's own.
+    pub(super) after: BTreeMap<String, Option<String>>,
+    /// The app it was begun in is no more: what was written since is not its own.
+    pub(super) left: bool,
     /// Whether the disk has it otherwise, for an app that is ended in it.
     pub(super) unkept: bool,
 }
@@ -96,6 +101,14 @@ pub(crate) fn taught(app: &mut App, by: &Caller, tells: impl FnOnce(&mut Lesson)
             lesson.unkept = true;
         }
     });
+}
+
+/// A tool was answered: what a lesson that asked for it had it write is on the disk as its own, before anything else is done.
+pub(crate) fn worked(app: &mut App, by: &Caller) {
+    if app.held::<AiState>().is_some_and(|ai| ai.lesson.is_some()) {
+        taught(app, by, |_| ());
+        keeps(app);
+    }
 }
 
 /// `sidedWords(sided)`: what a run did to siding, for its review: a plan is kept with its deck, not in Ai's memory.
@@ -158,6 +171,8 @@ pub(super) fn lesson(app: &mut App, begins: impl FnOnce(&mut AiState, &mut App) 
             wrote: Vec::new(),
             sided: Vec::new(),
             filled: None,
+            after: BTreeMap::new(),
+            left: false,
             unkept: true,
         });
     });
@@ -182,12 +197,18 @@ fn keeps(app: &mut App) {
         return;
     }
     let Some(root) = app.folder.clone() else { return };
+    let begun = app.held::<AiState>().and_then(|ai| ai.lesson.as_ref()).is_some_and(|lesson| !lesson.left);
+    let now = begun.then(|| stands(app));
     let why = app.with(|ai: &mut AiState, _| {
         ai.lesson_kept = ai.lesson.is_some();
         let Some(lesson) = &mut ai.lesson else {
             left::lets_go(&root);
             return None;
         };
+        if let Some(now) = now {
+            let another = |(path, said): &(String, Option<String>)| lesson.before.said.get(path) != Some(said);
+            lesson.after = now.said.into_iter().filter(another).collect();
+        }
         // Asked once for each thing it does: a disk that refuses is not asked at every look.
         std::mem::take(&mut lesson.unkept).then(|| left::keep(&root, lesson).err()).flatten()
     });
@@ -206,12 +227,18 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     let filled = lessons::let_go(app);
     let lesson = app.with(|ai: &mut AiState, _| ai.lesson.take());
     let begun = lesson.is_some();
-    let Lesson { before, wrote, sided, filled: told, .. } = lesson.unwrap_or_default();
+    let Lesson { before, wrote, sided, filled: told, after, left, .. } = lesson.unwrap_or_default();
     // The lesson was full, never the guide.
     if let Some(words) = filled.or(told) {
         app.note(words);
     }
-    let mut changes = if begun { changed(&before, &stands(app)) } else { Vec::new() };
+    let now = if begun { stands(app) } else { Stood::default() };
+    let mut changes = changed(&before, &now);
+    let mut shown = Shown::new();
+    if left {
+        changes = its_own(&before, &after, &now, changes);
+        shown.extend(after.into_iter().filter(|(path, _)| is_book(path)));
+    }
     match played(app, &wrote) {
         Ok(played) => changes.extend(played),
         Err(why) => app.note(why),
@@ -229,9 +256,33 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     app.shut::<Review>();
     app.with(|ai: &mut AiState, _| ai.under.extend(under));
     let ended = report.map(|of| Filed::of(app, of));
-    let next = Under { before, changes, filed: ended, shown: HashMap::new(), sided };
+    let next = Under { before, changes, filed: ended, shown, sided };
     puts(app, slot, next);
     true
+}
+
+/// Of `all` that is another thing now than `before` a lesson, what it was itself that did it: it left its files as `after`, and
+/// whatever is otherwise since is somebody's own.
+fn its_own(
+    before: &Stood,
+    after: &BTreeMap<String, Option<String>>,
+    now: &Stood,
+    all: Vec<MemoryChange>,
+) -> Vec<MemoryChange> {
+    let mut left = before.clone();
+    left.said.extend(after.clone());
+    let own = changed(before, &left);
+    let of = |mut change: MemoryChange| {
+        let its = own.iter().find(|its| its.path == change.path)?;
+        // A skill is put back whole.
+        if skills::is_path(&change.path) && now.of(&change.path) != left.of(&change.path) {
+            return None;
+        }
+        change.added.retain(|entry| its.added.contains(entry));
+        change.removed.retain(|entry| its.removed.contains(entry));
+        (!change.is_empty()).then_some(change)
+    };
+    all.into_iter().filter_map(of).collect()
 }
 
 /// The playbook's part of a lesson's review: what it wrote in each, and still stands there.

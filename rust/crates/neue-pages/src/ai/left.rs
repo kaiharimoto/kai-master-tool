@@ -1,6 +1,6 @@
 //! A lesson still open as the app closes, or is ended: what Ai's files said as it began, and what it wrote that they do not say by
 //! themselves, in one file of this device alone ([`LESSON_PATH`]). The next app takes the lesson for left, as any is whose
-//! conversation is no longer on screen, and puts what it learned before the person. An older app passes the file over.
+//! conversation is no longer on screen, and puts what it learned before the person: what it wrote itself, and nobody has changed since. An older app passes the file over.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -27,9 +27,10 @@ pub(super) fn read(root: &DataRoot) -> Option<Lesson> {
         Some(Element::Array(all)) => all.iter().filter_map(text).collect(),
         _ => Vec::new(),
     };
-    let before = of.get("before")?.as_object()?;
-    let said: BTreeMap<String, Option<String>> =
-        before.entries().map(|(path, said)| (path.into(), text(said))).collect();
+    let files = |key: &str| -> Option<BTreeMap<String, Option<String>>> {
+        Some(of.get(key)?.as_object()?.entries().map(|(path, said)| (path.into(), text(said))).collect())
+    };
+    let (said, after) = (files("before")?, files("after")?);
     let unread: HashSet<String> = list("unread").into_iter().collect();
     Some(Lesson {
         conversation: text(of.get("conversation")?)?,
@@ -37,6 +38,8 @@ pub(super) fn read(root: &DataRoot) -> Option<Lesson> {
         wrote: wrote::read(of.get("wrote").map(json::to_text).as_deref()),
         sided: list("sided"),
         filled: of.get("filled").and_then(text),
+        after,
+        left: true,
         unkept: false,
     })
 }
@@ -44,14 +47,18 @@ pub(super) fn read(root: &DataRoot) -> Option<Lesson> {
 fn written(lesson: &Lesson) -> Result<String, String> {
     let list = |all: &mut dyn Iterator<Item = &String>| Element::Array(all.map(Element::string).collect());
     let said = |said: &Option<String>| said.as_ref().map_or(Element::Null, Element::string);
-    let mut before = Object::default();
-    for (path, was) in &lesson.before.said {
-        before.push(path.clone(), said(was));
-    }
+    let files = |all: &BTreeMap<String, Option<String>>| {
+        let mut of = Object::default();
+        for (path, was) in all {
+            of.push(path.clone(), said(was));
+        }
+        Element::Object(of)
+    };
     let wrote = wrote::write(&lesson.wrote).map_err(|why| why.what)?;
     let mut of = Object::default();
     of.push("conversation", Element::string(&lesson.conversation));
-    of.push("before", Element::Object(before));
+    of.push("before", files(&lesson.before.said));
+    of.push("after", files(&lesson.after));
     of.push("unread", list(&mut lesson.before.unread.iter()));
     of.push("wrote", json::parse(&wrote).map_err(|why| format!("{why}"))?);
     of.push("sided", list(&mut lesson.sided.iter()));
@@ -98,6 +105,8 @@ mod tests {
             }],
             sided: vec!["Lanterns against Ember".into()],
             filled: Some("It is full".into()),
+            after: [("guides/b.md".to_string(), Some("- New".to_string())), ("webs/w.md".to_string(), None)].into(),
+            left: true,
             unkept: false,
         }
     }
