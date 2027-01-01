@@ -198,13 +198,18 @@ impl Center {
         let reach = operator_lock::reach_of(name, input);
         if operator_lock::acts(reach) {
             // The lock, with whatever holds it handed over: a client that has no desk_inbox is never held without end.
-            if let Some(why) = self.lock_handing_over(reach) {
+            let keeps = name == names::CREW && trimmed(input, "op") == Some("keep");
+            let read_first = || self.keep_needs_read(&self.targets(input)).filter(|_| keeps);
+            if let Some(mut why) = self.lock_handing_over(reach) {
+                // A Keep made again at once would be refused for this, after it was told that nothing holds it (B1770). Said before the message, which is
+                // Ai's words.
+                if let Some(first) = read_first() {
+                    let at = why.words.find("\n\n").unwrap_or(why.words.len());
+                    why.words.insert_str(at, &format!(" But before a Keep: {}", first.words));
+                }
                 return Err(why.said());
             }
-            if name == names::CREW
-                && trimmed(input, "op") == Some("keep")
-                && let Some(why) = self.keep_needs_read(&self.targets(input))
-            {
+            if let Some(why) = read_first() {
                 return Err(why.said());
             }
         }

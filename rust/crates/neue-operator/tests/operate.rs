@@ -1392,6 +1392,10 @@ fn nothing_acts_while_a_word_of_ais_is_unread_and_the_refusal_hands_it_over() {
         assert!(before == stored(&h), "{tool} was done");
         // It was read with the refusal, and holds nothing after it.
         assert!(h.read("operator/delivered.json").is_some_and(|text| text.contains(&format!("\"{}@", n + 1))));
+        // What it says of itself stands before Ai's words, and only a Keep is told of more.
+        let (ours, _) = why.split_once("\n\n").expect("the message apart");
+        let more = ours.contains("But before a Keep: ") && ours.contains("desk_runs");
+        assert_eq!(more, tool == names::CREW, "{tool}: {ours}");
         if tool == names::CREW {
             // A Keep wants Claude's own read of it as well.
             let why = h.no(tool, input);
