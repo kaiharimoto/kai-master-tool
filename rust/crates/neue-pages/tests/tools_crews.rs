@@ -16,6 +16,7 @@ use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::{PARTS_MAX, RunProfile};
 use neue_core::ai::lint::claim;
 use neue_core::ai::lint::rule::{self, Mistake, Rule, Rules, Says as Ruled};
+use neue_core::duel::action::{Concede, DuelAction};
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Card, CardId, Format};
@@ -1336,6 +1337,28 @@ fn a_hand_is_counted_from_a_deck_with_a_top() {
         let said = asks(size);
         assert_eq!((said.is_error, said.content.as_str()), (true, "deck_size goes to 1,000 cards."));
     }
+}
+
+/// A best of three ends by the person's word alone (B1708): Ai deals no duel over it, and is told whom to ask.
+#[test]
+fn ai_deals_nothing_over_a_match_of_the_person_s() {
+    let mut u = real(Double::default()).free();
+    let deck = Deck { main: vec![CardId(1); 12], ..Deck::default() };
+    let library = u.w.hands.app.library.as_deref().expect("a library");
+    neue_store::decks::save(library, "deck-open", "One", &deck, None, "", 1).expect("saved");
+    u.w.hands.app.builder.cards = Arc::new(cards());
+    let deals = |u: &mut Under| u.panel("duel_setup", r#"{"deck_id":"deck-open","opponent_deck_id":"deck-open"}"#);
+    assert!(!deals(&mut u).is_error);
+    let table = |u: &Under| u.w.hands.app.held::<Duels>().expect("it").game.as_ref().expect("a duel").clone();
+    let concedes = DuelAction::Concede(Concede { seat: 1 });
+    u.w.hands.app.with(|d: &mut Duels, app| assert!(d.act(app, &[concedes], Some(1))));
+    u.w.go(PageId::Duel);
+    u.w.settled();
+    let was = table(&u);
+    let said = deals(&mut u);
+    assert!(said.is_error && said.content.contains("Only they end it"), "{}", said.content);
+    assert_eq!((table(&u).header.id, table(&u).cursor), (was.header.id, was.cursor));
+    assert!(!u.w.says("End the match?"), "and nobody is asked in its name");
 }
 
 /// A line let go of between two of its steps is no longer being played: Esc on Duel is the table's again.

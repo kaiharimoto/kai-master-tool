@@ -57,6 +57,7 @@ mod marks;
 pub(crate) use marks::set_tag;
 mod match_bar;
 mod match_dialog;
+mod match_stays;
 pub mod matches;
 pub mod net;
 mod net_again;
@@ -367,6 +368,7 @@ impl Duel {
 
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
+        match_stays::asks(app, duels);
         duels.keep_look(app);
         duels.looks_in_the_deck(app);
         duels.look_at_the_end(app);

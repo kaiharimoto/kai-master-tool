@@ -100,6 +100,13 @@ fn brought(app: &App, seat: &SeatSetup) -> Deck {
     kept.filter(same).unwrap_or(dealt)
 }
 
+impl OwnMatch {
+    /// Whether `game` is one of it.
+    pub(super) fn is_of(&self, game: &DuelGame) -> bool {
+        self.id == game.header.id
+    }
+}
+
 impl Duels {
     /// The duel on the table, where a match may be played of it: two decks on this screen, dealt from their start.
     fn matchable(&self) -> Option<&DuelGame> {
@@ -112,6 +119,11 @@ impl Duels {
 
     /// The table looked at after anything was done to it: a game that ended is counted, and one taken back is not.
     pub(super) fn follow_the_match(&mut self, app: &App) {
+        // Under others' table, a room's or a match of Ai's that is watched, it waits as it is.
+        let under = self.networked() || self.spectating();
+        if under && self.own_match.as_ref().zip(self.game.as_ref()).is_some_and(|(own, game)| own.is_of(game)) {
+            return;
+        }
         let Some(g) = self.matchable() else {
             self.own_match = None;
             return;
@@ -205,7 +217,7 @@ impl Duels {
         }
     }
 
-    fn own_score(&self) -> Option<MatchScore> {
+    pub(super) fn own_score(&self) -> Option<MatchScore> {
         self.own_match.as_ref()?.rules.score()
     }
 
@@ -215,13 +227,14 @@ impl Duels {
         own.and_then(|own| own.rules.score()).map_or(1, |s| s.games.max(1))
     }
 
-    fn name_at(&self, seat: i32) -> String {
+    pub(super) fn name_at(&self, seat: i32) -> String {
         let at = usize::try_from(seat).unwrap_or(0);
         self.game.as_ref().and_then(|g| g.header.seats.get(at)).map(|s| s.name.clone()).unwrap_or_default()
     }
 
     /// How the match stands: "1–0 to Player 1, game 2 of 3"; none before its first game has ended.
     pub(super) fn own_match_words(&self) -> Option<String> {
+        self.matchable()?;
         let score = self.own_score()?;
         let name = |seat: i32| (self.name_at(seat), self.name_at(seat));
         stands(&score, score.games + 1, &name)
@@ -303,7 +316,8 @@ impl Duels {
 
 /// What stands under who won: how the match is, who goes first, and the next game.
 pub(super) fn offers(kit: &Kit, duels: &Duels) -> Vec<Node> {
-    let Some(game) = duels.own_match.as_ref().and_then(|own| own.rules.waits_for()) else { return Vec::new() };
+    let own = duels.own_match.as_ref().filter(|_| duels.matchable().is_some());
+    let Some(game) = own.and_then(|own| own.rules.waits_for()) else { return Vec::new() };
     let quiet = |words: &str| kit.words(words, false, true);
     let mut said: Vec<Node> =
         duels.own_match_words().into_iter().map(|words| kit.words(&words, false, false)).collect();

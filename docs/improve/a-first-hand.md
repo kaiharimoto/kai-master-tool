@@ -34,6 +34,22 @@ On a phone, and where a desk's bar is narrow, it is the first row of *More…*:
 It deals the deck as it stands, saved or not, and the builder keeps it with its changes. **New with it:** a test hand is refused, in words, while a duel with somebody on another device is on
 the table or Ai plays a match there. The palette's *Test hand* dealt over both, and a word beside the deck would have made that likelier.
 
+Where a duel of one's own in the middle gives way to it, the note says "The duel before it is kept under Replays."
+
+**B1708. Another duel no longer ends one's own best of three without a word.** It was on the tree before *Test hand* stood beside the deck: the score lives on the table alone, so whatever dealt
+another duel took the match with it. Now it asks first, and a table with no match is as quick as ever. A match that is over is none.
+
+![The question at a desk, on a phone, and at 200 %](pictures/end-the-match.png)
+
+- **All roads go by one place** (`match_waits`, `pages/duel/match_stays.rs`): *Test hand* from the builder, the palette and the Duel page; *New duel*, for one and for two; a replay's *What if*, by its button and
+  its key; a table opened for another device, whose guest is dealt a duel as they sit down. Ai's own tool deals nothing over a match and is told to ask the person. A combo, a typed line and *Solve* play on the
+  table there is, and a puzzle is solved on the Mapper: none of them deals. A test counts the places in the code where the table's duel becomes another, so a new road is seen.
+- **Undo brings the match back**, with its duel, its score and how its decks were sided, for as long as no move stands on the new duel; a note says so. Redo does not go forward again to the other duel.
+- **Two more ways it was lost**, found on the way and mended: a match of Ai's watched, and a table of somebody else's joined, lie over one's own duel, and the match under them was forgotten. So was it where a table
+  was opened and nobody came.
+- **For kai to know:** any duel for two that has ended counts as the first game of a match, as the page says then ("game 2 of 3"). So whoever plays single duels for two is asked before each next one.
+- **Not mended:** the score is in no file. An app that starts again counts the ended duel on its table as the first game, as before.
+
 **106, the rest** (`338644ebc4`). Present's tip on *Record* and the window of the takes say "every tap" on a touch screen, by the same rule as the setup.
 
 **Decided on the way.** On a phone usability's strangers looked for it in *View…* first and in *More…* second, both over the deck. It stands in *More…* alone: *View…* is how the deck

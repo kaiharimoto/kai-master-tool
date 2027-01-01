@@ -844,7 +844,7 @@ fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     }
     // Under a bar that has More it is the first row there.
     if full && menus::plays(app) {
-        let tip = "Shuffle this deck and draw a hand, at a table for one";
+        let tip = "Shuffle this deck and draw a hand, to try it out";
         let word = action(kit, "Test hand", ActionStyle::default(), Press::new(TEST_HAND).tip(tip, None));
         let most = Constraints::up_to(INFINITY, INFINITY);
         let wide = |node: &Node| measure(node, most).bounds.width + px(grid.gutter);

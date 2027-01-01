@@ -213,6 +213,8 @@ fn no_next_game_where_there_is_none() {
     t.duels(|d, app| assert!(d.save_replay(app, "")));
     t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
     t.duels(|d, app| d.branch(app));
+    t.still();
+    t.click("confirm:do");
     loses(&mut t, 0);
     assert!(!t.window.has("duel:match:next"), "what might have been");
     let mut header = t.duel().game.as_ref().expect("a game").header.clone();
@@ -381,4 +383,153 @@ fn a_duel_of_one_seat_ends_quietly() {
     t.window.hands.dispatch(neue_pages::desk::Input::Tick);
     t.still();
     assert!(t.window.mentions("conceded") && !t.window.has("duel:match:next"), "{:?}", t.window.said());
+}
+
+// ---- another duel in its place (B1708)
+
+const STANDS: &str = "Player 1 leads the match 1 to 0. Deal another duel and the match ends.";
+
+/// The match after its first game, won by the first deck.
+fn led() -> Table {
+    let (mut t, ..) = seated(table());
+    loses(&mut t, 1);
+    t
+}
+
+fn on_the_table(t: &Table) -> String {
+    t.duel().game.as_ref().expect("a duel").header.id.clone()
+}
+
+/// How the match stands, as the page says it while its table lies there.
+fn goes_on(t: &Table) -> bool {
+    t.window.says("1\u{2013}0 to Player 1, game 2 of 3") && t.window.has("duel:match:next")
+}
+
+/// Every road that puts another duel on the table, by its name; what else there is lies over it (`what_only_lies_over_it_asks_nothing`).
+const ROADS: [&str; 6] =
+    ["the builder's Test hand", "the palette's", "New duel", "New duel, for one", "What if", "What if, by its key"];
+
+fn takes(t: &mut Table, road: &str) {
+    match road {
+        "the builder's Test hand" => {
+            t.window.go(PageId::Builder);
+            t.window.click("action:test-hand");
+            t.window.settled();
+        }
+        "the palette's" => {
+            t.window.hands.app.go(PageId::Duel, Some("test".into()));
+        }
+        "New duel" | "New duel, for one" => {
+            t.click("duel:bar:new");
+            t.click(if road == "New duel" { "duel:setup:who:1" } else { "duel:setup:who:0" });
+            t.click("duel:setup:deal");
+        }
+        _ => {
+            t.duels(|d, app| assert!(d.save_replay(app, "")));
+            t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
+            t.still();
+            if road == "What if" { t.click("duel:replay:branch") } else { t.key("enter") }
+        }
+    }
+    t.window.settled();
+}
+
+#[test]
+fn no_road_to_another_duel_ends_it_without_a_word_and_undo_brings_it_back() {
+    for road in ROADS {
+        let mut t = led();
+        let (was, log, games) = (on_the_table(&t), t.log(), practised(&mut t).len());
+        takes(&mut t, road);
+        assert!(t.window.says(STANDS), "{road}: {:?}", t.window.said());
+        assert_eq!(on_the_table(&t), was, "{road}: nothing is dealt yet");
+        t.window.click("confirm:cancel");
+        t.duels(|d, _| d.close_replay());
+        t.still();
+        assert!(goes_on(&t) && t.log() == log, "{road}: {:?}", t.window.said());
+
+        let mut t = led();
+        let (was, log) = (on_the_table(&t), t.log());
+        takes(&mut t, road);
+        t.window.click("confirm:do");
+        t.still();
+        assert!(!goes_on(&t) && t.duel().replay.is_none(), "{road}: {:?}", t.window.said());
+        assert!(t.note().contains("Undo brings the match back"), "{road}: {}", t.note());
+        // A move made on the new one is taken back first, and then the match is there as it was left.
+        t.duels(|d, app| assert!(d.do_one(app, DuelAction::Lp(action::Lp { seat: 0, delta: -500, set: None }))));
+        t.click("duel:bar:undo");
+        t.still();
+        assert!(!goes_on(&t), "{road}: one press takes back one thing");
+        t.click("duel:bar:undo");
+        t.still();
+        assert!(goes_on(&t) && on_the_table(&t) == was, "{road}: {:?}", t.window.said());
+        assert_eq!(t.log(), log, "{road}");
+        assert_eq!(practised(&mut t).len(), games, "{road}: and its game is counted once");
+        t.click("duel:match:next");
+        t.still();
+        assert!(t.window.says("1\u{2013}0 to Player 1, game 2 of 3") && on_the_table(&t) != was, "{road}");
+    }
+}
+
+/// The places in the code where the table's duel becomes another: a new one is a new road, and asks first.
+#[test]
+fn every_road_goes_by_one_place() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = Vec::new();
+    let mut folders = vec![folder.clone()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(at).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if let Some(n) = std::fs::read_to_string(&path).ok().map(|s| s.matches(".other_duel(").count())
+                && n > 0
+            {
+                let name = path.strip_prefix(&folder).expect("under it").to_string_lossy().replace('\\', "/");
+                found.push((name, n));
+            }
+        }
+    }
+    found.sort();
+    let known = [
+        // A table read back from its file; `deals`, which asks; a hand of several at a table for one.
+        ("pages/duel/duels.rs", 3),
+        // The match itself coming back.
+        ("pages/duel/match_stays.rs", 1),
+        // `branch`, which asks.
+        ("pages/duel/replays.rs", 1),
+    ];
+    assert_eq!(found, known.map(|(name, n)| (name.to_string(), n)), "does the new one ask `match_waits` first?");
+}
+
+#[test]
+fn what_only_lies_over_it_asks_nothing() {
+    let mut t = led();
+    t.duels(|d, app| assert!(d.save_replay(app, "")));
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
+    t.still();
+    assert!(!t.window.says(STANDS));
+    t.duels(|d, _| d.close_replay());
+    t.still();
+    assert!(goes_on(&t), "a replay read");
+    t.click("duel:match:next");
+    t.still();
+    assert!(!t.window.says(STANDS), "its own next game is no other duel");
+    // In the middle of the second game it is asked too.
+    t.window.hands.app.go(PageId::Duel, Some("test".into()));
+    t.window.settled();
+    assert!(t.window.says(STANDS), "{:?}", t.window.said());
+    t.window.click("confirm:cancel");
+    loses(&mut t, 1);
+    assert!(t.window.says("Player 1 won the match 2\u{2013}0"));
+    t.window.hands.app.go(PageId::Duel, Some("test".into()));
+    t.window.settled();
+    assert!(!t.window.says("End the match?") && t.state().solo, "one that is over is as quick to leave as ever");
+
+    // No match: a duel in the middle is kept, and that is said.
+    let (mut t, ..) = seated(table());
+    let card = t.hand(0)[0];
+    t.put(card, common::table::onto(0, neue_core::duel::state::PileKind::Gy));
+    t.window.hands.app.go(PageId::Duel, Some("test".into()));
+    t.window.settled();
+    assert!(t.state().solo && t.note().contains("The duel before it is kept under Replays."), "{}", t.note());
 }

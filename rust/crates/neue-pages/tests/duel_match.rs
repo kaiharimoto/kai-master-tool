@@ -1146,3 +1146,20 @@ fn a_match_that_is_over_leaves_its_table_in_sight_on_a_phone() {
         p.t.window.said()
     );
 }
+
+/// A best of three of the person's own waits under a match of Ai's that is watched, and is there when they go back (B1708).
+#[test]
+fn the_persons_match_waits_under_one_that_is_watched() {
+    let (mut t, choice) = searches(7, MatchRules { turn_cap: 2, ..rules() });
+    let concedes = DuelAction::Concede(action::Concede { seat: 1 });
+    t.duels(|d, app| assert!(d.act(app, &[concedes], Some(1))));
+    t.still();
+    assert!(t.window.has("duel:match:next"), "{:?}", t.window.said());
+    assert_eq!(matches::start(&mut t.window.hands.app, &choice), None);
+    over(&mut t);
+    t.window.settled();
+    assert!(!t.window.has("duel:match:next"), "no next game of theirs is offered over it");
+    t.click("duel:match:back");
+    t.still();
+    assert!(t.window.has("duel:match:next") && !t.window.says("End the match?"), "{:?}", t.window.said());
+}

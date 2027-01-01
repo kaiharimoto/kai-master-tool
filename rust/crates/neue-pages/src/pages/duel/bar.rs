@@ -201,6 +201,7 @@ fn undo_redo(kit: &Kit, duels: &Duels) -> [Node; 2] {
     let watching = duels.spectating();
     let game = duels.game.as_ref().filter(|_| !watching);
     let (undo, redo) = game.map_or((false, false), |g| (g.can_undo_move(), g.can_redo()));
+    let undo = undo || duels.match_may_come_back();
     let why = |words| if watching { "Ai vs Ai is on the table" } else { words };
     let undoes = (UNDO, "Undo", undo, why("Nothing to take back"));
     [undoes, (REDO, "Redo", redo, why("Nothing to put back"))].map(|(name, words, can, why)| {

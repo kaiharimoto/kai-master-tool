@@ -77,6 +77,9 @@ fn a_what_if_is_kept_under_an_id_of_its_own_and_marked() {
     t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
     assert_eq!(files(&t), ["made-up.json"], "a replay on the table ends nothing");
     t.duels(|d, app| d.branch(app));
+    // It was the first game of a match.
+    t.still();
+    t.window.click("confirm:do");
     assert_eq!(files(&t), ["made-up.json"], "the duel branched from stays as it ended");
     concede(&mut t, 1);
     let id = format!("made-up-wr{MOMENT}-0");

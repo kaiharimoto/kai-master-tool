@@ -33,6 +33,7 @@ use neue_core::kotlin;
 
 use super::duels::Duels;
 use super::look;
+use super::match_stays::Road;
 use super::net_again::Again;
 use super::net_games::{self, Games};
 use super::open_deck::OpenDeck;
@@ -556,6 +557,9 @@ impl Duels {
     pub(super) fn host(&mut self, app: &App, mine: SeatSetup, side: Vec<i32>) {
         if self.in_room() {
             self.problem = Some(ROOMS_OWN.into());
+            return;
+        }
+        if self.match_waits(Road::Hosts(mine.clone(), side.clone())) {
             return;
         }
         self.leave_table();

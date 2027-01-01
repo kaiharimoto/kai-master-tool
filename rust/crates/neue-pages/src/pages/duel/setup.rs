@@ -23,6 +23,7 @@ use neue_kit::tokens::tokens;
 
 use super::bar::{KNOW_ALL, KNOW_SEAT};
 use super::duels::Duels;
+use super::match_stays;
 use super::net::{OTHERS, Role};
 use super::online;
 use super::search_seat::SEARCH;
@@ -131,6 +132,10 @@ pub(super) fn test_hand(app: &mut App, duels: &mut Duels) {
         app.note("The builder's deck is empty. Build one, or set up a duel with a deck from the library.");
         return;
     }
+    // It is asked of first where it is a game of a match.
+    if duels.match_at_stake().is_none() && !duels.net.guest() && duels.keep_left(app) {
+        duels.unsaid.push("The duel before it is kept under Replays.".into());
+    }
     let [me, them] = seat_names(app);
     let b = &app.builder;
     let mine = seat(&me, &b.deck, b.deck_id.clone(), &b.name);
@@ -199,9 +204,10 @@ fn played(app: &App, deck: &Deck) -> (usize, usize) {
 }
 
 /// Something done to the table from the dialog, and what it has to say said over it.
-fn said(app: &mut App, does: impl FnOnce(&mut Duels, &App)) {
+pub(super) fn told(app: &mut App, does: impl FnOnce(&mut Duels, &App)) {
     app.with(|duels: &mut Duels, app| {
         does(duels, app);
+        match_stays::asks(app, duels);
         for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
             app.note(words);
         }
@@ -372,8 +378,9 @@ impl Setup {
             |t| seat(&them, &t.deck, t.id.clone().filter(|id| id != PLAIN), &t.name),
         );
         let near = seat(&me, &mine.deck, mine.id.clone(), &mine.name);
-        app.with(|duels: &mut Duels, app| duels.start(app, &header(vec![near, across], solo, opening_roll)));
-        if !its {
+        let asked = app.dialogs().count();
+        told(app, |duels, app| duels.start(app, &header(vec![near, across], solo, opening_roll)));
+        if !its && app.dialogs().count() == asked {
             say_seated(app);
         }
         After::Closes
@@ -419,7 +426,7 @@ impl Setup {
     /// The table a code names, joined; what stops it is said over the dialog.
     fn join(&self, app: &mut App) {
         let (code, (mine, side)) = (self.code.clone(), self.mine());
-        said(app, |duels, app| duels.join(app, &code, mine, side));
+        told(app, |duels, app| duels.join(app, &code, mine, side));
     }
 
     /// A seat's deck, under what it is called.
@@ -563,7 +570,7 @@ impl Dialog for Setup {
             self.writing = Some(Writing::new(online::CODE, &self.code, false));
         } else if name == online::OPEN {
             let (mine, side) = self.mine();
-            said(app, |duels, app| duels.host(app, mine, side));
+            told(app, |duels, app| duels.host(app, mine, side));
         } else if name == online::JOIN {
             self.join(app);
         } else if name == DEAL {

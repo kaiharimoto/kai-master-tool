@@ -1345,3 +1345,41 @@ fn a_test_hand_asked_for_on_the_builder_ends_nobody_s_duel() {
     assert!(t.note().starts_with("You are at a table with other people."), "{}", t.note());
     assert!(updates(&said()).is_empty(), "and the other device hears nothing of it");
 }
+
+/// The person's own best of three (B1708): a table opened for somebody else asks first, is the match's end only once they sit down, and one
+/// that is joined lies over it.
+#[test]
+fn a_table_for_two_devices_asks_before_it_ends_a_match_of_one_s_own() {
+    let led = || {
+        let mut t = app();
+        let header = common::table::header(&t.window);
+        t.duels(|d, app| d.start(app, &header));
+        t.duels(|d, app| assert!(d.act(app, &[DuelAction::Concede(action::Concede { seat: 1 })], Some(1))));
+        heard(&mut t);
+        assert!(t.window.has("duel:match:next"), "{:?}", t.window.said());
+        t
+    };
+    let mut t = led();
+    hosts(&mut t);
+    assert!(t.window.says("End the match?") && !t.duel().networked());
+    t.window.click("confirm:cancel");
+    assert!(!t.duel().networked());
+    t.window.key("escape");
+    hosts(&mut t);
+    t.window.click("confirm:do");
+    assert!(t.duel().networked() && t.duel().net.code.is_some(), "{}", t.note());
+    // Nobody came.
+    t.duels(|d, _| d.leave_table());
+    t.window.key("escape");
+    heard(&mut t);
+    assert!(t.window.has("duel:match:next"), "{:?}", t.window.said());
+    hosts(&mut t);
+    t.window.click("confirm:do");
+    arrives(&mut t);
+    let hello = hello(&t);
+    say(&mut t, &Wire::Hello(hello));
+    assert_eq!(t.duel().net.peer.as_deref(), Some("Sam"));
+    t.duels(|d, _| d.leave_table());
+    heard(&mut t);
+    assert!(!t.window.has("duel:match:next"));
+}

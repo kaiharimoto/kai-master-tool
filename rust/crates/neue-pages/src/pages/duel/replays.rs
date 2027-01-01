@@ -19,6 +19,7 @@ use neue_core::duel::rules::{self, DuelRandom};
 use neue_core::kotlin;
 
 use super::duels::Duels;
+use super::match_stays::Road;
 use super::net::OTHERS;
 use super::store::{Found, Kept, Store};
 use super::{records, reviews};
@@ -338,22 +339,20 @@ impl Duels {
     }
 
     /// `keepLeft()`: the duel in play kept as a replay as another takes its place. One nobody played, and one that is a replay
-    /// already, is left.
-    pub(super) fn keep_left(&mut self, app: &App) {
+    /// already, is left. Whether it was kept now.
+    pub(super) fn keep_left(&mut self, app: &App) -> bool {
         // A game of a match that is not over waits for its end, and so does the last of one that is, to be kept with them.
         if self.deals_the_next() {
-            return;
+            return false;
         }
         let from = self.origin.as_ref().map_or(0, |(_, at)| usize::try_from(*at).unwrap_or(0));
-        if let Some(game) = self.game.clone() {
-            self.keep_one_left(app, &game, from);
-        }
+        self.game.clone().is_some_and(|game| self.keep_one_left(app, &game, from))
     }
 
-    /// `game`, played from entry `from` on, kept as a replay, unless nobody played it or it is one already.
-    pub(super) fn keep_one_left(&mut self, app: &App, g: &DuelGame, from: usize) {
+    /// `game`, played from entry `from` on, kept as a replay, unless nobody played it or it is one already. Whether it was.
+    pub(super) fn keep_one_left(&mut self, app: &App, g: &DuelGame, from: usize) -> bool {
         if !net_replay::keeps_left(g, from) {
-            return;
+            return false;
         }
         let origin = self.origin.as_ref().filter(|_| from > 0);
         let now = self.now();
@@ -361,10 +360,12 @@ impl Duels {
         let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
         self.load_replays();
         let print = DuelCodec::print(&record);
-        if !self.library.replays.iter().any(|r| r.print == print) {
-            self.write_replay(&self.free_id(now), &record);
-            self.load_replays();
+        if self.library.replays.iter().any(|r| r.print == print) {
+            return false;
         }
+        let kept = self.write_replay(&self.free_id(now), &record);
+        self.load_replays();
+        kept
     }
 
     /// The id a replay kept now has, which no file there has.
@@ -633,6 +634,7 @@ impl Duels {
         }
         let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
         match replays::branch(&r.record, at) {
+            Ok(_) if self.match_waits(Road::Branches) => {}
             Ok(game) => {
                 self.keep_left(app);
                 self.attacking = None;
