@@ -28,8 +28,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "at: at.max(parent + 1),",
-        to: "at,",
+        from: "let at = at.max(parent + 1);",
+        to: "",
         what: "a clock behind undoes an edit",
     },
     Mutant {
@@ -119,8 +119,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if !self.holds(&hash)? {\n                let bytes = self.current(&path)?;",
-        to: "if false {\n                let bytes = self.current(&path)?;",
+        from: "if !self.holds(&hash)? {\n                let bytes = match self.current(&path) {",
+        to: "if false {\n                let bytes = match self.current(&path) {",
         what: "a guide's content missing from the store never put back",
     },
     Mutant {
@@ -203,8 +203,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(path, rule, b)) {",
-        to: "if false {",
+        from: "let merges = rule == ConflictRule::Merge || sync_merges::reads(path, rule, b);",
+        to: "let merges = true;",
         what: "what does not read is written over what does",
     },
     Mutant {
@@ -259,8 +259,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "let older = rewritten || ",
-        to: "let older = ",
+        from: "let rolled_back = rewritten || ",
+        to: "let rolled_back = ",
         what: "a place not looked at after a list was written anew",
     },
     Mutant {
