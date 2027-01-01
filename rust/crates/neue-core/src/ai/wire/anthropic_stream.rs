@@ -486,7 +486,10 @@ impl AnthropicStream {
             });
         }
         let stop = stop_of(reason);
-        if stop == StopReason::Refusal && !parts.iter().any(|p| matches!(p, Part::Text(_))) {
+        if stop == StopReason::Refusal
+            && !parts.iter().any(|p| matches!(p, Part::Text(t) if !crate::kotlin::is_blank(&t.text)))
+        {
+            parts.retain(|p| !matches!(p, Part::Text(_)));
             parts.insert(0, Part::of_text(provider_trouble::REFUSED));
         }
         Ok(BackendEvent::Finished {
