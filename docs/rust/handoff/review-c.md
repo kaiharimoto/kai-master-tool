@@ -639,3 +639,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     than Kotlin's where it happens, which the lanes will say. `de6a87f15` (an evening's tables solved, for two commits): a test that stands aside by itself, read and not run.
 87. `rust-work/r713` `bc0601b18` (B1697, a question over a siding plan goes with the plan): yes. Every plan that the page saves by hand passes one place now. `siding_questions`, `siding`, `screen_reader`, `tabbing` pass. Left: *Undo* on
     "Removed …" brings the opponent and its plans back and not Ai's question, which would have to be asked again.
+88. `rust-work/r712` `633bb4fb5`, `7c8aacd98` (83's three gaps), `729c4b254`, `f0c6a6d7c`: yes, by reading; the runs are the builder's word. A picture's 503 is no bound of the door's, looked up here: every bound of it is a 429, and a 503 on `/art/`
+    comes of a picture that is not there yet alone.
