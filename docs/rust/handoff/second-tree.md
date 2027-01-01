@@ -48,6 +48,25 @@ four; r712's up to `33a25d8f2d`; hunt/ai's B1687 to B1689; usability's up to `95
 closing script alone: `655020c17b`; and `437e493922`, for three laws of `neue-lanes` that read something new wrongly (a test module inside another, a
 microphone tried again, a wrong port whose line had changed).
 
+## The next round, laid on `781d720f37`
+
+Each with its reader's yes, in this order; its kept answers are not written yet, so lanes and pictures are red until the last commit says otherwise.
+
+| Of | Commits |
+| --- | --- |
+| hunt/duel | `1a3c9c6329`..`d56910f047`, `1605af3f0d` `9499f6ab92` `ea8ecbe3a9` `e9f21d9f98` `73c1305724` |
+| hunt/ai | `b2b8ff8eb3` `e9db677f39` `e8e99f7c20` `a5ef1b960c` `bc0db68fce` `9f26fe8332` `794feef20e` `f2a3b1619e` `0c7dbcc5b6` `e8e949efc7` `a515a57be3` `fa786e7ba3` |
+| r64b | `32a478347a` `24521430a1` `5331c59315` `609b200732` `f38a1fc408` `7912065659` (B1660 to B1662, B1696) |
+| r67b-apps | `78ea9dfd5a` `46bf2b3a20` `4c827c7cd8` `21e0f72bb1` `46df49b1e0` `df4825a6d7` `3d596d813f` |
+| improve/a | `9f665dc66b` `c707bb90f0` `737495025a` `a14c988934` `9bb1e93571` |
+| r76b, r712, r62-book | `c0003f6b8a`; `633bb4fb5e` `7c8aacd981` `f0c6a6d7ce`; `61a19d9b81` `0c4365d2c1` |
+| r72a-decks | `ed703c6b4b` `2bc1c48117` `959c6e9d08` `54beadb37c`, its patches for the cover's switch (B1677) and for the pages |
+| usability | `040b69e97d` `40eb4538bb` |
+| The lead | the tests' folders on Windows' other disk |
+
+Settled by hand: `neue-ai/src/talk.rs` (`is_busy` is this tree's `at_work`), one line of `whole_tests.rs` (`is_none`). `729c4b254a` is left out: the tree's
+`tools/mistakes/pages.py` has the same by the name `--tests`.
+
 ## Still to do
 
 1. What the lead's runs on `7a5a5203c5` and the pages' 250 files say.
