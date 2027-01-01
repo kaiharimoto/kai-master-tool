@@ -2,6 +2,7 @@
 //! each with its question; on the right the one chosen, a field for each argument it declares, Run, its answer and its last
 //! runs. A study runs away from the frame's thread, its lines go to the Terminal too and its boards open as pages.
 
+use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin;
 use neue_core::world::desk::browser_tabs::Opening;
 use neue_core::world::desk::desk_model::DeskOp;
@@ -19,6 +20,7 @@ use super::World;
 use super::view::View;
 use crate::parts::{self, Writing};
 use crate::shell::{App, Drawn, Field, Menu, Row};
+use crate::webs::Webs;
 use crate::world::Worlds;
 
 /// What everything to press in Instruments starts with.
@@ -126,9 +128,14 @@ fn blocked(w: &Worlds) -> Option<&'static str> {
     if w.open.is_none() { Some("Open a world first") } else { w.running().map(|_| "Something is running") }
 }
 
-/// The open deck's groups, by their names in their order.
-fn groups(app: &App) -> Vec<String> {
-    app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect()
+/// The groups of the deck that the form names, by their names in their order: of the one on the builder where it names none (B1779).
+fn groups(app: &App, deck: &str) -> Vec<String> {
+    if deck.is_empty() || app.builder.deck_id.as_deref() == Some(deck) {
+        return app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
+    }
+    let stored = app.held::<Webs>().and_then(|webs| webs.deck(deck));
+    let read = stored.map(|deck| deck_groups_codec::read(deck.extended.as_ref())).unwrap_or_default();
+    read.groups.ordered().iter().map(|g| g.name.clone()).collect()
 }
 
 /// The decks a study may be about: the open one, which is said by nothing, and the library's by their names.
@@ -351,9 +358,9 @@ impl View<'_> {
         ])
     }
 
-    /// `GroupChips`: the open deck's groups, each a word that puts its clause in; nothing while it has none.
+    /// `GroupChips`: the deck's groups, each a word that puts its clause in; nothing while it has none.
     fn group_words(&self, field: &str) -> Option<Node> {
-        let mut names = groups(self.app);
+        let mut names = groups(self.app, self.page.study.value("deck"));
         if names.is_empty() {
             return None;
         }
@@ -475,10 +482,12 @@ impl World {
         }
     }
 
-    /// A group of the open deck's put in a condition as its clause.
+    /// A group of the deck's put in a condition as its clause.
     fn add_group(&mut self, app: &App, field: &str, i: usize) {
         let Some(f) = self.study.field(field) else { return };
-        let clause = groups(app).get(i).map_or("Ungrouped<=1".to_string(), |name| format!("\"{name}\">=1"));
+        let clause = groups(app, self.study.value("deck"))
+            .get(i)
+            .map_or("Ungrouped<=1".to_string(), |name| format!("\"{name}\">=1"));
         let value = self.study.value(field);
         let had = kotlin::trim_end(value);
         let next = match f.kind {

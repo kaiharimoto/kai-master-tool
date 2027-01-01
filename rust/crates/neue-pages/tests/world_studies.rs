@@ -469,3 +469,27 @@ fn an_answer_below_the_window_s_edge_is_brought_into_sight_once() {
     w.settled();
     assert!(!seen(&w) && w.hands.app.scrolled(FORM) == 0, "it stands where the hand put it");
 }
+
+/// The groups a form offers are of the deck that it names, and not of the one on the builder (B1779).
+#[test]
+fn another_deck_s_groups_are_its_own() {
+    let mut w = desk();
+    let builder: Vec<String> = w.hands.app.builder.groups.groups.ordered().iter().map(|g| g.name.clone()).collect();
+    let card = w.hands.app.builder.cards.cards()[2].id.0;
+    let groups =
+        format!(r#"{{"groups":{{"defs":[{{"id":"g","name":"Pond","color":0,"order":0}}],"cards":{{"{card}":"g"}}}}}}"#);
+    w.keep("d-pond", "Reed", &[2, 2, 3], Some(&groups));
+    let choose = |w: &mut Window, deck: &str| {
+        w.click("world:study:choices:deck");
+        let at = w.menu().iter().position(|row| row == deck).unwrap_or_else(|| panic!("no {deck}: {:?}", w.menu()));
+        w.click(&format!("menu:study:{at}"));
+        w.settled();
+    };
+    choose(&mut w, "Reed");
+    assert!(w.says("+ Pond"), "{:?}", w.said());
+    assert!(builder.iter().all(|name| !w.says(&format!("+ {name}"))), "{:?}", w.said());
+    w.click("world:study:group:conditions:0");
+    assert!(w.says("\"Pond\">=1"), "{:?}", w.said());
+    choose(&mut w, "Kiln");
+    assert!(!w.mentions("+ "), "{:?}", w.said());
+}
