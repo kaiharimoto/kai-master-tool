@@ -12,6 +12,7 @@
 //! stands for ten seconds before it is written down, so a slip of the life points can be taken back (B211).
 
 mod ai;
+mod brought;
 pub mod guests;
 pub mod kept;
 
@@ -23,8 +24,8 @@ use neue_core::duel::lounge::lounge_decks::{self, Kept as KeptDeck};
 use neue_core::duel::lounge::lounge_match::{self, MatchScore};
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk, SetRoom};
 use neue_core::duel::lounge::lounge_wire::{
-    self, Chat, Checked, Deck as DeckSent, DeckInfo, DeckList, DeckSave, Hi, LoungeWire, Marked, Refused, Rejected,
-    Said, Seated, Side, Siding, State, Table, Welcome,
+    self, Chat, Checked, Deck as DeckSent, DeckList, DeckSave, Hi, LoungeWire, Marked, Refused, Rejected, Said, Seated,
+    Side, Siding, State, Table, Welcome,
 };
 use neue_core::duel::lounge::lounge_words;
 use neue_core::duel::lounge::room_table::{self, RoomTable, Viewer};
@@ -42,6 +43,7 @@ use neue_core::sync::sha256::hex_text;
 use neue_profile::DataRoot;
 use serde_json::{Value, json};
 
+use self::brought::Listed;
 use super::speaker::Players;
 use crate::free_id;
 use crate::pages::duel::store::{Found, Kept, Store};
@@ -121,13 +123,6 @@ struct Known {
     token: String,
     /// When they were last there; none for one kept by a version that did not write it.
     at: Option<i64>,
-}
-
-/// A kept deck as its member's list says it, for as long as neither its file nor the rules are others.
-struct Listed {
-    file: (u64, i64),
-    mark: (u64, bool),
-    info: Option<DeckInfo>,
 }
 
 /// A match's decks at a room: as they were registered, and as they were last sided.
@@ -480,7 +475,7 @@ impl LoungeHost {
             LoungeWire::Check(w) => self.check(session, &me, &w.text, around),
             LoungeWire::DeckGet(w) => {
                 let sent = match self.read_deck(&me, &w.id) {
-                    Some(kept) => LoungeWire::Deck(DeckSent { id: w.id, name: kept.name, text: kept.text }),
+                    Some(kept) => LoungeWire::Deck(DeckSent { id: w.id, name: kept.name, text: kept.text, said: None }),
                     None => refused("That deck is gone"),
                 };
                 self.send(session, sent);
@@ -1307,25 +1302,7 @@ impl LoungeHost {
     }
 
     fn send_decks(&mut self, session: u64, me: &str, around: &Around<'_>) {
-        // Read and checked once, however often the list is asked for: whoever asks must not cost the window its frames.
-        let mut said = self.infos.remove(me).unwrap_or_default();
-        let info = |id: &str| -> Option<DeckInfo> {
-            let kept = self.read_deck(me, id)?;
-            let deck = lounge_decks::read(&kept.text)?;
-            Some(lounge_decks::info(id, &kept.name, &deck, &around.issues(&deck)))
-        };
-        let mark = (around.mark, around.rules.is_some());
-        let (mut decks, mut now) = (Vec::new(), HashMap::new());
-        for found in self.deck_files(me) {
-            let Some(id) = deck_id(&found) else { continue };
-            let file = (found.length, found.modified);
-            let listed = said.remove(id).filter(|listed| (listed.file, listed.mark) == (file, mark));
-            let listed = listed.unwrap_or_else(|| Listed { file, mark, info: info(id) });
-            decks.extend(listed.info.clone());
-            now.insert(id.to_string(), listed);
-        }
-        self.infos.insert(me.to_string(), now);
-        let marked = self.marks_for(session, around);
+        let (decks, marked) = (self.listed(me, around), self.marks_for(session, around));
         self.send(session, LoungeWire::DeckList(DeckList { decks, rules: around.words(), marked }));
     }
 
@@ -1345,8 +1322,16 @@ impl LoungeHost {
         if let Some(why) = lounge_decks::too_large(&deck) {
             return self.send(session, refused(why));
         }
+        let brought = brought::from(me, w).map(|from| self.settles(me, (&from, &w.name, &deck), around));
+        if let Some(id) = brought.as_ref().and_then(|settled| settled.same.clone()) {
+            let Some(kept) = self.read_deck(me, &id) else { return self.send(session, refused("That deck is gone")) };
+            let said = brought.and_then(|settled| settled.said);
+            self.send_decks(session, me, around);
+            return self.send(session, LoungeWire::Deck(DeckSent { id, name: kept.name, text: kept.text, said }));
+        }
+        let instead = brought.as_ref().and_then(|settled| settled.instead.clone());
         let theirs = self.deck_ids(me);
-        let id = match w.id.clone().filter(|id| theirs.contains(id)) {
+        let id = match w.id.clone().or(instead).filter(|id| theirs.contains(id)) {
             Some(id) => id,
             None if theirs.len() >= lounge_decks::MAX_DECKS => {
                 let most = lounge_decks::MAX_DECKS;
@@ -1359,7 +1344,8 @@ impl LoungeHost {
         let library = library.or_else(|| self.read_deck(me, &id)?.library);
         let written =
             lounge_decks::text(&w.text, &deck).map_err(|_| "it does not write".to_string()).and_then(|text| {
-                let kept = KeptDeck { name: lounge_decks::name(&w.name), text, library };
+                let name = brought.as_ref().map_or_else(|| lounge_decks::name(&w.name), |settled| settled.name.clone());
+                let kept = KeptDeck { name, text, library };
                 let file = deck_file(me, &id).ok_or("it has no name")?;
                 let words = neue_core::kotlinx::encode(&kept, &duel_wire::JSON).map_err(|_| "it does not write")?;
                 self.files.write(&file, &words)?;
@@ -1369,8 +1355,13 @@ impl LoungeHost {
         self.infos.get_mut(me).and_then(|said| said.remove(&id));
         match written {
             Ok(kept) => {
+                let said = brought.as_ref().and_then(|settled| settled.said.clone());
+                if let Some(settled) = brought {
+                    self.was_brought(me, &id, settled);
+                    self.is_called(me, &id, &kept.name);
+                }
                 self.send_decks(session, me, around);
-                self.send(session, LoungeWire::Deck(DeckSent { id, name: kept.name, text: kept.text }));
+                self.send(session, LoungeWire::Deck(DeckSent { id, name: kept.name, text: kept.text, said }));
             }
             Err(why) => self.send(session, refused(format!("The deck could not be kept: {why}"))),
         }
@@ -1383,7 +1374,8 @@ impl LoungeHost {
         }
         let unused = |k: &Known| self.lounge.member(&k.id).is_none() && self.deck_ids(&k.id).is_empty();
         let Some(at) = self.known.iter().position(unused) else { return false };
-        self.known.remove(at);
+        let gone = self.known.remove(at);
+        drop(brought::forget(&self.files, &gone.id));
         true
     }
 

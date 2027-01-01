@@ -153,6 +153,8 @@ kotlinx_class! {
         "text" => pub text: String,
         /// `library`: kai's library deck it was brought from.
         "library" => pub library: Option<String> = None,
+        /// Where a friend's page has it from, `file` or `code`; none for one built here, and from an older page.
+        "from" => pub from: Option<String> = None,
     }
 }
 
@@ -371,6 +373,8 @@ kotlinx_class! {
         "name" => pub name: String,
         /// `text`.
         "text" => pub text: String,
+        /// What became of it where it was brought and something of it was here.
+        "said" => pub said: Option<String> = None,
     }
 }
 
@@ -487,6 +491,10 @@ kotlinx_class! {
         "legal" => pub legal: bool = true,
         /// `issues`.
         "issues" => pub issues: Vec<String> = Vec::new(),
+        /// Beside one of its name that was changed here, when this one was brought.
+        "brought" => pub brought: Option<i64> = None,
+        /// Beside one of its name that is as it was brought, whether this one was changed here.
+        "changed" => pub changed: bool = false,
     }
 }
 

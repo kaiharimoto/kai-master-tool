@@ -128,7 +128,7 @@ impl Desk {
     }
 
     /// `BringDeck`: one of the library's decks, brought in to sit down with.
-    fn bring(&self, kit: &Kit) -> Option<Node> {
+    fn bring(&self, kit: &Kit, client: &Client) -> Option<Node> {
         let pick = self.library.get(self.chosen.get())?;
         let menu = kit.choice_menu(&pick.entry.name).outside(vec![
             Modifier::Describes("Bring a deck".into()),
@@ -137,7 +137,10 @@ impl Desk {
         let row = Node::row(0, Bias::CENTER, vec![menu, act(kit, BRING, "Bring it", ActionStyle::default())]);
         let mut parts = vec![row.outside(vec![kit.flush_start()])];
         let brought = self.brought.as_ref().filter(|(at, _)| *at == self.chosen.get());
-        parts.extend(brought.map(|(_, name)| kit.words(&format!("{name} is in your Lounge decks"), false, true)));
+        let said = |(_, name): &(usize, String)| {
+            client.notice.clone().unwrap_or_else(|| format!("{name} is in your Lounge decks"))
+        };
+        parts.extend(brought.map(|brought| kit.words(&said(brought), false, true)));
         Some(labelled(kit, "Bring a deck", parts))
     }
 
@@ -158,7 +161,7 @@ impl Desk {
         let (name, library) = (pick.entry.name.clone(), Some(pick.entry.id.clone()));
         self.brought = Some((at, name.clone()));
         app.with(|client: &mut Client, _| {
-            client.ask(LoungeWire::DeckSave(DeckSave { id: None, name, text, library }));
+            client.ask(LoungeWire::DeckSave(DeckSave { id: None, name, text, library, from: None }));
         });
     }
 }
@@ -195,7 +198,7 @@ impl Dialog for Desk {
             return Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
         };
         parts.push(Self::address(kit, app, center));
-        parts.extend(self.bring(kit));
+        parts.extend(self.bring(kit, client));
         if !self.results.is_empty() {
             let words = self.results.join(" \u{b7} ");
             parts.push(labelled(kit, "Results here", vec![kit.words(&words, false, false)]));

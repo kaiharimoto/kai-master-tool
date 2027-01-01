@@ -6,6 +6,7 @@
 pub mod ai_spend;
 pub mod hosts_name;
 pub mod lounge_auth;
+pub mod lounge_brought;
 pub mod lounge_decks;
 pub mod lounge_gate;
 pub mod lounge_match;

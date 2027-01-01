@@ -57,6 +57,8 @@ pub struct Client {
     pub ai_streaming: String,
     /// What was refused, until it is put away.
     pub problem: Option<String>,
+    /// What became of a deck that was brought again, until something else is done.
+    pub notice: Option<String>,
     /// Turned away for good, and why.
     pub rejected: Option<String>,
     /// The connection is gone, and being tried again: nothing said now would come to anyone.
@@ -164,7 +166,7 @@ impl Client {
                 duels.hears_room(app, w.wire);
                 self.room_is(duels);
             }
-            LoungeWire::Refused(w) => self.problem = Some(w.reason),
+            LoungeWire::Refused(w) => (self.problem, self.notice) = (Some(w.reason), None),
             LoungeWire::Rejected(w) => self.rejected = Some(w.reason),
             // What is said where this member is: a room's lines, or the lobby's.
             LoungeWire::Said(w) if self.member().is_some_and(|m| m.room == w.room) => {
@@ -183,7 +185,10 @@ impl Client {
                     self.marked = marked.iter().filter_map(|m| Some((m.card, corner(m)?))).collect();
                 }
             }
-            LoungeWire::Deck(w) => self.open_deck = Some(w),
+            LoungeWire::Deck(mut w) => {
+                self.notice = w.said.take();
+                self.open_deck = Some(w);
+            }
             LoungeWire::Talk(w) if self.member().is_some_and(|m| m.room.as_ref() == Some(&w.room)) => {
                 (self.talk, self.ai_thinking) = (w.entries, w.thinking);
                 self.ai_streaming = w.streaming.unwrap_or_default();

@@ -95,6 +95,7 @@ what is a device's own stays there. A key or a token is in neither.
 | `site/site.json` | Where the guide is published | no | no | `neue-pages/src/site.rs` |
 | `lounge/rooms/*.room` | The duels on in the Lounge's rooms, sealed, for the next opening after a crash; gone with the duel | no | no | `neue-pages/src/lounge/host/kept.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | no | no | `neue-pages/src/lounge/host.rs` |
+| `lounge/brought/*.json` | What each of those decks was as it was brought, and when | no | no | `neue-pages/src/lounge/host/brought.rs` |
 | `recovered/*.ydkx` | A deck nobody had saved, as the app closed or started again | no | no | `neue-host/src/guard.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | no | no | `neue-pages/src/banlists.rs` |
 | `field/latest.json, archive/` | Tournament lists last read | no | no | `neue-pages/src/field.rs` |

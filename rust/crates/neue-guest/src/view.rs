@@ -2,6 +2,7 @@
 //! frame drawn when something changed. What is told is read leniently and never trusted to be there.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use neue_core::duel::lounge::lounge_auth::NOT_LET_IN;
 use neue_core::layout::form_factor::FormFactor;
@@ -27,6 +28,8 @@ use crate::{heard, keys};
 
 /// The largest window drawn, in pixels either way: a size past it is a mistake.
 const MOST: i64 = 8_192;
+/// How far this browser's clock is ahead of UTC, in minutes.
+static ZONE: AtomicI64 = AtomicI64::new(0);
 
 /// How long after a picture could not be had it is asked for again, the first time and each after it (LATER 47).
 const AGAIN: [i64; 5] = [3_000, 5_000, 10_000, 20_000, 40_000];
@@ -110,6 +113,9 @@ impl View {
         let fonts = Fonts::new().ok()?;
         let kept = |key: &str| message.get("kept")?.get(key)?.as_str().map(str::to_string);
         let (mut app, shell) = guest::page(kept, word(message, "today"));
+        // A page has no other way to know of it.
+        ZONE.store(message.get("zone").and_then(Value::as_i64).unwrap_or(0), Ordering::Relaxed);
+        app.zone = |_| ZONE.load(Ordering::Relaxed) * 60_000;
         if is(message, "dark") {
             app.update_settings(|settings| settings.theme = NeueTheme::Ink);
         }

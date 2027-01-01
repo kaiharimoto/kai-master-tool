@@ -2484,6 +2484,46 @@ fn every_artwork_of_a_card_is_a_copy_of_it() {
     assert!(b.has("decks:card:0:1") && !b.has("decks:card:0:2"), "and one taken out makes room for one");
 }
 
+/// What becomes of a file brought again is said on the friend's page, and read aloud once; of two that stay the rows say which is
+/// which, by the friend's own clock (B1792).
+#[test]
+fn a_file_brought_again_says_what_became_of_it() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.hands.app.zone = |_| 90 * 60_000;
+    b.click("guest:screen:1");
+    let brings = |b: &mut Browser, t: &mut Table, n: usize| {
+        let some = monsters(b);
+        let main: Vec<String> = some.iter().skip(n).take(8).map(ToString::to_string).collect();
+        b.told(Answer::File("Lanterns.ydk".into(), format!("#main\n{}\n#extra\n!side\n", main.join("\n"))));
+        b.runs(t);
+    };
+    brings(&mut b, &mut t, 0);
+    assert!(b.says("Lanterns") && !b.says("just as you brought it"), "{:?}", b.said());
+    brings(&mut b, &mut t, 0);
+    assert!(b.says("Lanterns is here already, just as you brought it."), "{:?}", b.said());
+    brings(&mut b, &mut t, 1);
+    assert!(b.says("Lanterns is brought again and takes the older one's place."), "{:?}", b.said());
+    b.click("decks:edit:0");
+    assert!(!b.says("takes the older one's place"), "it is said until something else is done");
+    b.runs(&mut t);
+    b.click("decks:card:0:0");
+    b.click("decks:save");
+    b.runs(&mut t);
+    brings(&mut b, &mut t, 1);
+    assert!(b.says("You changed Lanterns here, so both stay."), "{:?}", b.said());
+    let at = b.client().decks.iter().find_map(|d| d.brought).expect("when it was brought");
+    let minutes = (at + 90 * 60_000).rem_euclid(86_400_000) / 60_000;
+    let clock = format!("{:02}:{:02}", minutes / 60, minutes % 60);
+    let said = b.said();
+    let brought = said.iter().find(|words| words.starts_with("as you brought it, ")).expect("the one brought");
+    assert!(brought.ends_with(&format!(", {clock}")) && said.iter().any(|words| words == "changed here"), "{said:?}");
+    // On the day itself the clock says enough.
+    b.hands.app.builder.today = neue_pages::library::day_of(at, b.hands.app.zone);
+    b.hands.lay_out();
+    assert!(b.said().contains(&format!("as you brought it, {clock}")), "{:?}", b.said());
+}
+
 /// The cards a friend builds with wear the marks of what the host plays by, found or in the deck, and the newest of it once it is
 /// another (B1791).
 #[test]
@@ -2628,7 +2668,7 @@ fn the_phones_walk_taps_what_it_means() {
         let main: Vec<i32> = monsters(&b).into_iter().cycle().take(40).collect();
         let text =
             format!("#main\n{}\n#extra\n!side\n", main.iter().map(i32::to_string).collect::<Vec<_>>().join("\n"));
-        let save = lounge_wire::DeckSave { id: None, name: "The host's deck".into(), text, library: None };
+        let save = lounge_wire::DeckSave { id: None, name: "The host's deck".into(), text, library: None, from: None };
         host(&mut t, LoungeWire::DeckSave(save));
         let kept = t.window.hands.app.held::<Client>().unwrap().decks[0].id.clone();
         host(&mut t, LoungeWire::Ready(Ready { deck: kept }));

@@ -75,6 +75,8 @@ pub fn info(id: &str, name: &str, deck: &Deck, issues: &[String]) -> DeckInfo {
         side: size(deck.side.len()),
         legal: issues.is_empty(),
         issues: issues.to_vec(),
+        brought: None,
+        changed: false,
     }
 }
 
