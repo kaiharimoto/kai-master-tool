@@ -1881,6 +1881,43 @@ fn the_page_follows_a_note_that_grows_past_its_foot() {
     }
 }
 
+/// A field scrolled out of sight stays there while it is only looked past, and comes back as it is written in (B1585): the page's own
+/// scroll never moves the caret in the page, so a letter that leaves it on its line was followed by nothing.
+#[test]
+fn a_field_scrolled_out_of_sight_comes_back_as_it_is_written_in() {
+    let mut window = ready(Window::over(Form::Desk, (1280, 760), 1.0, PageId::Builder), Tab::Plan);
+    window.hands.app.scrolls.insert("scroll:prep".into(), 160.0);
+    window.settled();
+    window.click("prep:in:notes");
+    window.typed("Bring dice");
+    window.settled();
+    let sees = |window: &Window| {
+        let held = window.hands.page.caret_in().into_iter().find(|b| b.name == "scroll:prep").expect("the page");
+        let at = window.hands.app.scrolled("scroll:prep");
+        held.top >= at && held.foot <= at + held.room
+    };
+    let away = |window: &mut Window| {
+        let (_, most) = window.hands.page.scroll("scroll:prep").expect("the page");
+        let at = window.hands.app.scrolled("scroll:prep");
+        let to = if at > most / 2 { 0 } else { most };
+        window.hands.app.scrolls.insert("scroll:prep".into(), to as f32);
+        window.settled();
+        window.settled();
+        assert_eq!(window.hands.app.scrolled("scroll:prep"), to, "a scroll alone is left where it was put");
+        assert!(!sees(window), "the note is still on show at {to}");
+    };
+    for key in ["a letter", "backspace", "left", "delete"] {
+        away(&mut window);
+        if key == "a letter" {
+            window.typed("s");
+        } else {
+            window.key(key);
+        }
+        window.settled();
+        assert!(sees(&window), "{key}");
+    }
+}
+
 #[test]
 fn a_field_stays_in_sight_over_a_phones_keyboard() {
     let mut window = ready(Window::over(Form::Phone { tall: true }, (1080, 2400), 2.625, PageId::Builder), Tab::Plan);

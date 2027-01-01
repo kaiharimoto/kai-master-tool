@@ -119,6 +119,9 @@ fn judged(shot: &Shot, scene: &Scene) -> Vec<String> {
     if shot.page == "world" {
         // A name for the ground a menu is asked of: a screen reader needs one, and Kotlin's has none.
         rust.retain(|r| (r.0.as_str(), r.1.as_str()) != ("ContentDescription", "The desktop"));
+        // Kotlin reads out the sign that keeps a card's picture its room among words; here it is heard by nobody.
+        let heard = |r: Read| if r.0 == "Text" { (r.0, r.1.replace(neue_kit::text::HELD, ""), r.2) } else { r };
+        kotlin = kotlin.into_iter().map(heard).collect();
     }
     let had = rust.len();
     rust.retain(|r| !alone.iter().any(|a| holds(milli(*a), r.2)));

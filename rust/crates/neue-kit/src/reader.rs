@@ -383,7 +383,17 @@ impl Placed {
         if self.clip && !way.listed {
             way.clip = Some(clipped(self.reach(own, drawn.size()), way.clip));
         }
+        // A name in words that goes on to another line, or has its picture before it, is one thing to press.
+        let mut links: Vec<&str> = Vec::new();
         for child in self.in_order() {
+            if self.text.is_some()
+                && let Some((press, _)) = child.presses().first()
+            {
+                if links.contains(&press.name.as_str()) {
+                    continue;
+                }
+                links.push(press.name.as_str());
+            }
             child.say(&way, out);
         }
     }

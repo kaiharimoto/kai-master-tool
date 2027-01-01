@@ -781,6 +781,10 @@ impl Duels {
         // The guest's own move, written as the guest's: the log keeps whose seat was whose.
         let by = Provenance { by: Provenance::GUEST.to_string(), ..self.provenance(app) };
         let next = self.host_act_on(app, g, &actions, 1, intent.force, &by)?;
+        let not = duel_host::one_after_the_other(g, &next, 1).map_err(|thrown| thrown.what.to_string())?;
+        if let Some(why) = not {
+            return Err(why.into());
+        }
         self.changed(next);
         self.save();
         self.send_update(app, None);

@@ -139,6 +139,11 @@ pub fn kept_as_it_is(key: &str, text: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether the classic settings read, with every key known; a blank row is none.
+pub(crate) fn classic_is_whole(text: &str) -> bool {
+    neue_core::kotlin::is_blank(text) || whole::<UiPreferences>(text, &PREFERENCES)
+}
+
 /// `PreferencesRepository`'s settings for kotlinx.
 const PREFERENCES: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
 
