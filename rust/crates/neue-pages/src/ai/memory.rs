@@ -861,6 +861,10 @@ impl Dialog for Memory {
         self.save(app);
     }
 
+    fn out_of_sight(&mut self, app: &mut App) {
+        self.save(app);
+    }
+
     fn saves(&mut self, app: &mut App) -> Option<After> {
         self.save(app);
         Some(After::Stays)
