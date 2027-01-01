@@ -388,6 +388,7 @@ fn a_move_of_the_next_game_may_be_asked_back() {
             deck: None,
             score: None,
             game: Some(game),
+            taken: None,
         })
     };
     let mut asks = Asked::default();
