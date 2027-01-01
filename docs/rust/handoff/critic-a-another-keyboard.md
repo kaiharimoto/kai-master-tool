@@ -40,3 +40,13 @@ Tests: one table a keyboard (de, fr, br, ru), key by key, name by name. They nee
 ## Should
 
 - [ and ] are made with AltGr on a German, French or Brazilian keyboard, so *Bring forward* and *Send backward* in Present cannot be pressed as they are written. The menu has both. A second pair, such as Ctrl Page Up and Ctrl Page Down, would be enough, and may wait.
+
+## Does a wrong key close, delete or send something?
+
+Every row of the table was asked what it gets on a German and a French keyboard. Only these get another row's act, all of them taken back by *Undo*:
+
+- German: Ctrl Z redoes and Ctrl Y undoes, in the Builder, in Present and at the table.
+- French, at the table: A resolves the newest link and Shift A the whole chain; Q activates and Shift Q attacks. At a table with somebody else a resolved chain is seen by them before it is taken back.
+- French, in the World: Ctrl Z, pressed to undo, closes the window in front. Its content stays.
+
+Nothing in the table quits the app, and no deletion or sending lies on a key that moves.
