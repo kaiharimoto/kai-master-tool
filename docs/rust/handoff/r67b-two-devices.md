@@ -50,4 +50,4 @@ are by reading alone. The **first** device is the one that syncs first, the **se
    keep what it is about to write over when that is newer than what it last agreed on. This is the largest, and touches every file that syncs.
 5. At the first meeting, a file with other words put aside as any other is.
 
-1, 2 and 5 are a day's work between them, without a new stored field. 3 and 4 a person sees: kai first.
+1, 2 and 5 need no new stored field. 3 and 4 a person sees: kai first.
