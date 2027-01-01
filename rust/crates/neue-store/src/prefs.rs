@@ -70,7 +70,7 @@ impl SaveError {
 impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Sqlite(why) => write!(f, "{why}"),
+            Self::Sqlite(why) => write!(f, "{}", crate::said(why)),
             Self::Encoding(_) => write!(f, "a number in it cannot be written"),
             Self::Unreadable => write!(f, "this version cannot read what is kept here, and leaves it as it is"),
         }

@@ -119,7 +119,7 @@ fn a_write_that_fails_is_said_and_made_good_by_the_next() {
     present.create(talk("p"));
     present.flush();
     let said = settle(&mut present);
-    assert!(said.len() == 1 && said[0].starts_with("Presentation could not be saved. "), "{said:?}");
+    assert!(said.len() == 1 && said[0].starts_with("Presentation could not be saved: "), "{said:?}");
     assert!(present.saving() && present.save_problem.is_some());
     assert_eq!(present.wakes(), None, "it does not ask again by itself");
     assert_eq!(root.read("present/p.json").expect("read"), b"a later build's", "never written over");
@@ -258,7 +258,7 @@ fn one_that_could_not_be_deleted_is_written_as_any_other() {
     present.library = vec![Arc::new(talk("p"))];
     present.delete("p");
     let said = settle(&mut present);
-    assert!(said.len() == 1 && said[0].starts_with("Presentation could not be deleted. "), "{said:?}");
+    assert!(said.len() == 1 && said[0].starts_with("Presentation could not be deleted: "), "{said:?}");
     cleared(&root, "p");
     present.create(talk("p"));
     present.rename("Edited since");
@@ -367,7 +367,7 @@ fn each_talk_s_last_edit_waits_for_its_own_file() {
     // The other is made before the first's answer is heard.
     present.create(talk("b"));
     let said = settle(&mut present);
-    assert!(said.len() == 1 && said[0].starts_with("Presentation could not be saved. "), "{said:?}");
+    assert!(said.len() == 1 && said[0].starts_with("Presentation could not be saved: "), "{said:?}");
     present.flush_now();
     assert!(on_disk(&root, "b").is_some() && present.saving() && present.save_problem.is_some(), "a is still unsaved");
     assert!(present.library.iter().any(|p| p.id == "a"));

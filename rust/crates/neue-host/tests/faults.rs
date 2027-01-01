@@ -16,6 +16,7 @@ use neue_pages::menus::Ask;
 use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
+use neue_pages::world::Worlds;
 use neue_profile::DataRoot;
 use neue_store::{backup, prefs};
 
@@ -661,11 +662,43 @@ fn the_deck_may_be_copied_out_of_the_question_and_what_was_refused_is_said_to_be
     assert!(!host.closes_anyway());
     room_again(&host, &root);
     // Nobody has to guess whether it is saved by now.
-    let until = Instant::now() + Duration::from_mins(1);
-    while !says(&mut host, "Everything is saved now.") {
-        assert!(Instant::now() < until, "never said");
+    until(&mut host, "Everything is saved now.");
+    assert!(!host.app.builder.dirty && host.closes());
+}
+
+/// A world the disk refused is not waited for by its next change: it is written as soon as the disk takes it, which is said, and until then a close
+/// asks about it. Nothing else has to fail with it.
+#[test]
+fn a_world_that_was_refused_is_tried_again_by_itself_and_asked_about() {
+    let (_dir, root) = root();
+    let (mut host, _) = open(&root);
+    let id = host.app.with(|worlds: &mut Worlds, app| {
+        assert!(worlds.create(app, "Kiln", None, "you"));
+        worlds.open.as_ref().expect("a world").id.clone()
+    });
+    let at = format!("world/{id}/world.json");
+    let kept = root.read(&at).expect("its file");
+    root.refuse_place(&at, true);
+    host.app.with(|worlds: &mut Worlds, app| {
+        worlds.write(app, "LANTERN.md", "# Lantern", "you").expect("its own file has room");
+    });
+    host.tick();
+    assert!(!host.closes());
+    assert!(says(&mut host, "The World could not be saved."));
+    press(&mut host, "unkept:keep");
+    root.refuse_place(&at, false);
+    assert_eq!(root.read(&at).expect("its file"), kept, "it was refused");
+    until(&mut host, "Everything is saved now.");
+    assert!(String::from_utf8(root.read(&at).expect("its file")).expect("text").contains("LANTERN.md"));
+    assert!(host.closes());
+}
+
+/// Ticks until the window says `words`.
+fn until(host: &mut Host, words: &str) {
+    let end = Instant::now() + Duration::from_mins(1);
+    while !says(host, words) {
+        assert!(Instant::now() < end, "never said: {words}");
         host.tick();
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(!host.app.builder.dirty && host.closes());
 }

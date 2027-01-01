@@ -309,7 +309,7 @@ impl Webs {
         if let Err(why) = came {
             // As Prep's: said once, and still owed where only the disk refused it.
             if !std::mem::replace(&mut self.failed, true) {
-                app.note_lasting(format!("The webs were not saved: {why}"), 20_000);
+                app.note_lasting(format!("The webs were not saved: {why}.{}", crate::library::again(&why)), 20_000);
             }
             (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
         } else {

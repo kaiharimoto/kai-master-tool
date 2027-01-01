@@ -557,7 +557,7 @@ impl Takes {
         let Some(store) = self.store.clone() else { return };
         self.put(take.clone());
         self.begin(app, "takes: write", move || {
-            store.write(&take).err().map(|why| Done::Failed(format!("{} could not be saved. {why}", take.name)))
+            store.write(&take).err().map(|why| Done::Failed(format!("{} could not be saved: {why}", take.name)))
         });
     }
 
@@ -581,7 +581,7 @@ impl Takes {
                 over();
             }
             let gone = store.delete(&take.presentation_id, &take.id);
-            gone.err().map(|why| Done::Failed(format!("{} could not be deleted. {why}", take.name)))
+            gone.err().map(|why| Done::Failed(format!("{} could not be deleted: {why}", take.name)))
         });
     }
 
@@ -596,7 +596,7 @@ impl Takes {
             if let Some(over) = over {
                 over();
             }
-            store.delete_all(&id).err().map(|why| Done::Failed(format!("Its takes could not be deleted. {why}")))
+            store.delete_all(&id).err().map(|why| Done::Failed(format!("Its takes could not be deleted: {why}")))
         });
     }
 
@@ -707,7 +707,7 @@ impl Takes {
         notes.push(Note::new(words).with("Play", plays).lasting(12_000));
         self.begin(app, "takes: rendered", move || {
             if let Err(why) = store.write(&take) {
-                return Some(Done::Failed(format!("{} could not be saved. {why}", take.name)));
+                return Some(Done::Failed(format!("{} could not be saved: {why}", take.name)));
             }
             if let Some(old) = old.and_then(|old| store.place(&take.presentation_id, &take.id, &old).ok()) {
                 let _ = std::fs::remove_file(old);
@@ -967,7 +967,7 @@ fn begin(app: &mut App) {
         if let Some(why) = why {
             takes.recording = None;
             takes.release_camera(app, "take");
-            app.note(format!("The take could not be begun. {why}"));
+            app.note(format!("The take could not be begun: {why}"));
         }
     });
 }
@@ -1079,7 +1079,7 @@ fn kept(store: &Store, mut own: Recording, camera: Option<&Camera>, now: i64, th
     }
     if counting || length < LEAST_MS {
         let gone = store.delete(&own.of.id, &own.id);
-        let why = gone.err().map(|why| Done::Failed(format!("A take put off could not be taken away. {why}")));
+        let why = gone.err().map(|why| Done::Failed(format!("A take put off could not be taken away: {why}")));
         let short = || Done::Failed("Too short to keep: a take is at least a second".into());
         return why.or_else(|| (!counting).then(short));
     }
@@ -1289,7 +1289,7 @@ impl Takes {
             }
             Done::Kept(Err(why), _) => {
                 self.filled = false;
-                notes.push(Note::new(format!("The take could not be kept. {why}")).lasting(12_000));
+                notes.push(Note::new(format!("The take could not be kept: {why}")).lasting(12_000));
             }
             Done::Failed(why) => notes.push(Note::new(why)),
             Done::Room(room) => {
@@ -1314,7 +1314,7 @@ impl Takes {
                     own.ready = true;
                 }
                 Came::Found(Err(why)) | Came::Died(why) => {
-                    notes.push(Note::new(format!("The take could not be begun. {why}")));
+                    notes.push(Note::new(format!("The take could not be begun: {why}")));
                     self.recording = None;
                     self.release_camera(app, "take");
                     return true;
@@ -1386,7 +1386,7 @@ impl Takes {
         own.saved = at;
         let take = own.take(at, false);
         self.begin(app, "takes: so far", move || match store.write(&take) {
-            Err(why) => Some(Done::Failed(format!("The take so far could not be written down. {why}"))),
+            Err(why) => Some(Done::Failed(format!("The take so far could not be written down: {why}"))),
             Ok(()) => store.room().map(Done::Room),
         });
     }

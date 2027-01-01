@@ -110,6 +110,9 @@ impl Host {
     /// Once the person was told that something of theirs could not be saved, they are told when all of it is: nobody has to guess. What has
     /// no trying again of its own is tried as often as the deck is. When to look again.
     pub(crate) fn kept_after_all(&mut self) -> Option<Instant> {
+        if self.owing.is_none() && self.was_refused() {
+            self.owing = Some(Instant::now() + TRY_AGAIN);
+        }
         let at = self.owing?;
         // A drive that does not answer is waited for by the library's own thread, and by nobody here.
         if !self.app.library.as_ref().is_some_and(Shelf::idle) {
@@ -125,6 +128,7 @@ impl Host {
             if slides(&self.app) {
                 self.app.with(|slides: &mut Presentations, _| slides.flush_now());
             }
+            world::tries_again(&mut self.app);
         }
         let settings = self.owed != (false, false) || webs::owed(&self.app) || prep::owed(&self.app);
         let deck = self.app.builder.prefs.auto_save && owes_deck(&self.app);
@@ -137,6 +141,16 @@ impl Host {
             }
         }
         self.owing
+    }
+
+    /// Whether the disk refused something that has a file of its own, or that is kept with the settings; which was said where it was.
+    fn was_refused(&self) -> bool {
+        let app = &self.app;
+        app.held::<Duels>().is_some_and(Duels::is_owed)
+            || app.held::<Presentations>().is_some_and(|slides| slides.save_problem.is_some() && slides.unsaved())
+            || world::refused(app)
+            || webs::owes(app)
+            || prep::owes(app)
     }
 
     fn keeps_rest(&mut self) -> Vec<String> {
@@ -221,10 +235,11 @@ impl Why {
         if !neue_store::stands(root) {
             return Why::Away;
         }
-        let tried = root.write(TRIED, &[1; 4_096]);
+        // As much as the library may ask for at once: a smaller file may have room where it has none.
+        let tried = root.write(TRIED, &vec![1; 512 * 1_024]);
         let _ = root.remove_file(TRIED);
         // SQLite has its own words, and they are always these.
-        let library = refused.is_some_and(|why| why.contains("database or disk is full"));
+        let library = refused.is_some_and(|why| why.contains(neue_profile::FULL));
         if library || tried.as_ref().is_err_and(neue_profile::Refusal::is_full) {
             Why::Full
         } else {

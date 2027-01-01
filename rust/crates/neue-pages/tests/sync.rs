@@ -1375,8 +1375,8 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
     assert_eq!(said(&mut desk), "Saving here\u{2026}");
     let before = desk.app().held::<Presentations>().map(Presentations::saving);
     sync_now(&mut desk);
-    assert!(before == Some(true) && said(&mut desk).starts_with("Presentation could not be saved."));
-    assert!(desk.status().contains("Presentation could not be saved."), "{}", desk.status());
+    assert!(before == Some(true) && said(&mut desk).starts_with("Presentation could not be saved: "));
+    assert!(desk.status().contains("Presentation could not be saved: "), "{}", desk.status());
     // Out of its way, the last edit goes with the very sync that is asked for, and is on the other's page.
     std::fs::remove_dir(root.file_path("present/p1.json").expect("a path")).expect("gone");
     root.create_dir("present/media").expect("made");
@@ -2133,5 +2133,5 @@ fn a_full_disk_is_said_in_words() {
     let pages: i64 = library.query_row("PRAGMA page_count", [], |row| row.get(0)).expect("counted");
     library.query_row(&format!("PRAGMA max_page_count = {pages}"), [], |_| Ok(())).expect("held");
     desk.folder(folder.path());
-    assert_eq!(desk.status(), "What came could not be saved on this device: database or disk is full");
+    assert_eq!(desk.status(), "What came could not be saved on this device: the disk is full");
 }
