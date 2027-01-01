@@ -149,6 +149,8 @@ are. *May we rename them?*
 
 ## For the lead, not for the page
 
+**9, 10 and 11, 1 January, 17:00 UTC**: their words stand in `critic-a-page-for-kai-out.md` alone now (10 there: the eleven of `docs/release/privacy-next.md` as one question; 11: the friend at the Lounge, with the days as r712 read them). Ours here are of before.
+
 **Rows that cannot be said plainly yet, so the row is at fault:**
 
 - **Yours 5** is 9, 10 and 11 now, from `privacy-next.md`. Read as a stranger, three things in it:

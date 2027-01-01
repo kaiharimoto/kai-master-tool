@@ -1098,5 +1098,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **1 January, 19:50 UTC.** A tablet held upright: `critic-a-a-tablet-on-the-sofa.md`, two musts (*Highlight* and *Note* under every paragraph of a guide on a touch screen; a course's notes that only Ai can read). The words of review/c's `two-at-one-screen.md` have my yes; it is row 39 of the page.
 
+**1 January, 20:10 UTC.** The eleven sentences of `privacy-next.md` are one question of the page, number 10, each beside today's words and some of them shorter.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.

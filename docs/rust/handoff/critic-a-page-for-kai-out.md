@@ -86,13 +86,29 @@ Swarm*, say so and the rest still holds. *Shall we?*
 
 **On the privacy page**
 
-**10. Two sentences for the privacy page.**
-- Card pictures: "If a card's picture was saved before there was an English one, the app asks for it again about once a week, until the English one has come or two months have gone by."
-- Your voice on an Android phone, where the page says already that the sound may go to your phone's maker: "On newer phones it is also given names of cards in your deck or on the table, so that it spells them right, and it may send those too." The app you have today does this already.
+**10. Eleven sentences, so that the privacy page says all of it.** Everything that leaves the app was watched and read beside the page. One sentence there is not so: "What you say is written out on your computer and never leaves it." The recording does stay. But words you say to Ai go on to your AI provider, as what you type does.
+The other ten leave something out. The two that matter most: what sync copies, your name and Card Game ID among it if you typed them for a decklist, and what your friends' questions to Ai at your Lounge send. Nothing in the app changes by it. *May all eleven go in, there and on labrynth.info?*
+<details><summary>The eleven, beside today's words</summary>
 
-*May they go in?*
+Nine are true of the app you have today. Two, 9 and 10 here, go in with the version that brings them.
 
-**11. A friend at your Lounge.** An iPhone forgets a friend after a week, and their decks at your Lounge with them. A cookie in their browser stops that, and the page would say: "A friend's browser keeps a cookie for up to 30 days that says the passcode was given and who they are at your tables." *May it?*
+| | Today | It would say |
+| --- | --- | --- |
+| 1. Speaking, on a computer | "What you say is written out on your computer and never leaves it." | "The recording is written out on your computer and never leaves it. Words you say to the assistant then go to your AI provider, like words you type." |
+| 2. Sync | "it writes copies of your decks, settings and notes" | "Sync copies what you make: decks, siding plans, events, settings, guides, slides, finished duels, pictures you add, the assistant's notes and conversations, and what was written out of your seminars. It copies your name, Card Game ID and country too, if you typed them for a decklist, and this device's name, which you can change in Settings." |
+| 3. Ai in your Lounge | Nothing | "If you let the assistant into a room, your AI provider gets what your friends ask it, their nicknames and the table it is shown. If a friend asks privately, that includes their own hand. Tell them so." |
+| 4. Ai | "Your messages, pictures you attach, and the deck or event context the assistant needs" | "Your messages, pictures you attach, the deck or event you are working on, and whatever the assistant reads to answer you". And: "After a longer conversation the app may send it once more by itself, so that the assistant can note what it learned." |
+| 5. What Ai looks up | "when the assistant looks up rulings, searches the web or opens a page, the search words or the page's address are sent". For a video, "the video's address is sent" | YGOPRODeck is named with the others, and "decks or a player" with the rulings: a player's name is sent when Ai looks one up. For a video: "its address and title, and what you asked about it, are sent" |
+| 6. Speaking, on Android | "it may send the sound or the words to its maker" | "Where your phone can, it listens without sending the sound away, as its maker says. Otherwise it may send the sound or the words to its maker. On newer phones it is also given names of cards in your deck or on the table, so that it spells them right." |
+| 7. A guide taken down | Nothing | "Taking a guide down removes the page. Earlier versions stay in your repository's history, which anyone can read if the repository is public." |
+| 8. A phone you pair, or Claude from outside | "they see what they ask the app for, never your keys" | The same, and "They reach your computer through Cloudflare if you set that up." |
+| 9. Card pictures | "a small picture of each card as it is first shown" | The same, and "If a picture was saved before the card's English one was out, the app asks again about once a week, until the English one has come or two months have gone by." |
+| 10. A friend's browser | Nothing | "For your Lounge alone, a friend's browser remembers for 30 days that the passcode was given, and for 90 days after each visit which of your guests it is. It also keeps the name they typed and how they like the page to look, until they clear it. This goes to your computer and nowhere else, through Cloudflare if you set that up." |
+| 11. Keys on Android | "if you have Android's own backup turned on, the encrypted file may be copied with it" | "On Android they are encrypted, and the app is left out of Android's own backup." |
+
+</details>
+
+**11. A friend at your Lounge is remembered.** An iPhone forgets a friend after a week, and their decks at your Lounge with them. A small mark in their browser stops that: the passcode holds for 30 days, and who they are for 90 days after each visit. It has neither their name nor the passcode in it. *May it?*
 
 **Presenting a deck**
 
