@@ -82,3 +82,8 @@ and every step that was not done already went through. Five steps of thirteen st
 
 **The first version after 2.0.0 has the mend of B1531 and adds no setting.** 2.0.0 keeps nothing of what is changed in a document that holds a key it does not know. So a
 setting, or a field in webs, Prep or decks, is added only once every device of the person's has the version with that mend; the 30 days of the way back are longer than that anyway.
+
+**Two versions on one sync folder (reviewer A, 1 January).** The code of 1.90.3 and that of the joined tree were played on one folder, by steps drawn from a seed: 450 roads with two new devices and one old, 300 with two old and one new, about 165
+with three new, and about 590 in which a device goes back to 1.90.3 and forward on the way. Nothing was lost, no sync failed, and all held the same at the end, but for one thing: a file that only the newer version knows (marks of memory,
+questions, goals, rules), made for the first time on two devices before either has synced, where one of the two then goes back. Of the two the older version keeps one whole. Nothing is mended for it; it goes into the notes of that release.
+The driver is `docs/rust/handoff/review-a-two-versions/` on `review/a`, and serves for any two versions.
