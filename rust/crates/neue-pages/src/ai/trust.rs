@@ -610,7 +610,7 @@ fn cost_words(app: &App, set: &EvalSet, run: &EvalRun, provider: &str) -> String
     let mut parts = vec![format!("{} in, {} out", counted(run.tokens_in), counted(run.tokens_out))];
     if let Some(price) = prices::of(provider, &run.model) {
         let used = Usage { input: run.tokens_in, output: run.tokens_out, ..Usage::default() };
-        parts.push(prices::words(Some(prices::cost(price, &used))));
+        parts.push(prices::words(Some(prices::of_many(price, &used))));
     }
     parts.push(format!("{}, {}", day(app, run.at), app.clock(run.at)));
     parts.extend(Some(run.model.clone()).filter(|model| !kotlin::is_blank(model)));

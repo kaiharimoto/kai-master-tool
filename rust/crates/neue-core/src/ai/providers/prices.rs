@@ -176,8 +176,11 @@ pub fn of(provider: &str, model: &str) -> Option<&'static Price> {
     }
 }
 
-/// `Prices.cost(price, usage)`: what `usage` cost at `price`, in dollars, at the higher tier when its prompt is over the
-/// threshold.
+/// What a search that Anthropic runs itself costs beside its tokens, in dollars.
+pub const SEARCH: f64 = 0.01;
+
+/// `Prices.cost(price, usage)`: what the `usage` of one request cost at `price`, in dollars, at the higher tier when its prompt is over
+/// the threshold. What many requests used together is [`of_many`]'s.
 #[must_use]
 pub fn cost(price: &Price, usage: &Usage) -> f64 {
     let prompt = usage.input.wrapping_add(usage.cache_read).wrapping_add(usage.cache_write);
@@ -185,6 +188,17 @@ pub fn cost(price: &Price, usage: &Usage) -> f64 {
         (Some(above), Some(beyond)) if prompt > above => beyond,
         _ => price,
     };
+    at(p, usage)
+}
+
+/// What many requests used together cost, at the price of an ordinary one: that several are long together makes none of them a long one.
+/// Where a limit is held to it each request is priced by itself ([`cost`]), for one that is long is dearer.
+#[must_use]
+pub fn of_many(price: &Price, usage: &Usage) -> f64 {
+    at(price, usage)
+}
+
+fn at(p: &Price, usage: &Usage) -> f64 {
     (long_to_double(usage.input) * p.input
         + long_to_double(usage.output) * p.output
         + long_to_double(usage.cache_read) * p.cache_read
@@ -260,6 +274,23 @@ pub fn beside(mut spent: Usage, among: &Usage, connection: &AiConnection) -> Usa
     spent
 }
 
+/// `sum` with one more request's `spent`, priced together where either is: one with a cost of its own beside others without would pass for
+/// all that they cost.
+#[must_use]
+pub fn with(sum: &Usage, spent: &Usage, connection: &AiConnection) -> Usage {
+    let priced = |u: &Usage| u.cost_usd.is_some();
+    let none = sum.read() == 0 && sum.output == 0;
+    if priced(sum) == priced(spent) || none {
+        return sum.plus(spent);
+    }
+    if priced(sum) {
+        return sum.plus(&beside(spent.clone(), sum, connection));
+    }
+    let price = of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
+    let before = Usage { cost_usd: price.map(|p| of_many(p, sum)), ..sum.clone() };
+    before.plus(spent)
+}
+
 /// `Prices.of(connection, model)`: the model's list price on a connection, an OpenAI-compatible one priced by its host
 /// alone (`DeepSeek`'s and `Grok`'s own APIs), any other by its provider.
 #[must_use]
@@ -288,7 +319,7 @@ pub fn assumed(tokens: i64) -> Usage {
 /// `Prices.estimate(price, tokens)`: an up-front estimate of `tokens` at `price`.
 #[must_use]
 pub fn estimate(price: &Price, tokens: i64) -> f64 {
-    cost(price, &assumed(tokens))
+    of_many(price, &assumed(tokens))
 }
 
 /// `Prices.words(usd)`: the figure with its date, or [`UNKNOWN`] when there is nothing to price.
@@ -306,5 +337,5 @@ pub fn total(parts: &[(Option<&Price>, Usage)]) -> Option<f64> {
     if parts.is_empty() || parts.iter().any(|(p, _)| p.is_none()) {
         return None;
     }
-    Some(parts.iter().filter_map(|(p, u)| p.map(|p| cost(p, u))).sum())
+    Some(parts.iter().filter_map(|(p, u)| p.map(|p| of_many(p, u))).sum())
 }

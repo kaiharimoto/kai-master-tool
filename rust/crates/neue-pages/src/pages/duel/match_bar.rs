@@ -68,7 +68,7 @@ fn spend_tip(m: &Matches) -> String {
         None => format!("{name} \u{2014} {}", prices::UNKNOWN),
         Some(price) => {
             let spent = m.usage.get(i).cloned().unwrap_or_else(Usage::default);
-            format!("{name} \u{2248} {}", prices::dollars(prices::cost(price, &spent)))
+            format!("{name} \u{2248} {}", prices::dollars(prices::of_many(price, &spent)))
         }
     });
     let seats: Vec<String> = seats.collect();

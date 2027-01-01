@@ -96,7 +96,8 @@ impl Traces {
         let now = self.0.clock.now();
         let mut held = self.held();
         let id = held.id_of(session, now);
-        let tracer = RunTracer::new(&id, session, mode, &connection.provider, &connection.model, now);
+        let tracer = RunTracer::new(&id, session, mode, &connection.provider, &connection.model, now)
+            .at(connection.base_url.as_deref());
         held.begun += 1;
         let id = held.begun;
         held.live.push((id, tracer));
