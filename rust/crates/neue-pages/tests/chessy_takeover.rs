@@ -26,7 +26,7 @@ use neue_pages::chessy::stage;
 use neue_pages::chessy::takeover::Takeovers;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
-use neue_pages::shell::{App, Drawn, PageId};
+use neue_pages::shell::{Ambient, App, Drawn, PageId};
 use neue_specimen::picture::{Picture, distance};
 use skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, surfaces};
 
@@ -447,6 +447,74 @@ fn she_breaks_in_a_moment_after_the_fifth_answer_once_and_never_on_one_being_giv
     answers(&mut without, 9);
     without.hands.wait(5_000);
     assert!(!on(&without));
+}
+
+/// Nothing of the window's is due, and an hour changes nothing.
+fn sleeps(window: &mut Window) {
+    assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
+    window.hands.wait(3_600_000);
+    assert!(!on(window), "nobody would have seen her");
+    assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
+}
+
+/// Somebody touches the window, and she comes once they have had a moment, not at the touch.
+fn back_to_her(window: &mut Window) {
+    window.hands.app.ambient.input(window.hands.clock);
+    assert!(!window.hands.dispatch(Input::Tick).redraw && !on(window), "their press is their own");
+    window.hands.wait(1_000);
+    window.hands.app.ambient.input(window.hands.clock);
+    window.hands.wait(499);
+    assert!(!on(window));
+    window.hands.wait(2);
+    assert!(on(window), "counted from the first touch, whatever they do after it");
+}
+
+#[test]
+fn she_waits_until_somebody_is_there_to_see_her() {
+    // IMPROVEMENTS 56. The window left alone, minimised, and another window looked at, before the answer and after it.
+    for leaves in [Ambient::rest, Ambient::gone] {
+        for late in [false, true] {
+            let mut window = Window::desk(PageId::Builder);
+            if late {
+                answers(&mut window, 5);
+                window.hands.wait(1_000);
+            }
+            leaves(&mut window.hands.app.ambient);
+            if !late {
+                answers(&mut window, 5);
+            }
+            sleeps(&mut window);
+            back_to_her(&mut window);
+        }
+    }
+    let mut window = Window::desk(PageId::Builder);
+    window.hands.app.ambient.input(window.hands.clock);
+    window.hands.clock += 599_000;
+    answers(&mut window, 5);
+    sleeps(&mut window);
+    back_to_her(&mut window);
+}
+
+#[test]
+fn who_reads_a_long_answer_is_there_and_who_comes_back_to_ask_is_not_interrupted() {
+    let mut window = Window::desk(PageId::Builder);
+    window.hands.app.ambient.input(window.hands.clock);
+    window.hands.wait(300_000);
+    answers(&mut window, 5);
+    window.hands.wait(1_501);
+    assert!(on(&window), "five minutes without a touch");
+
+    let mut window = Window::desk(PageId::Builder);
+    window.hands.app.ambient.gone();
+    answers(&mut window, 5);
+    sleeps(&mut window);
+    window.hands.app.ambient.input(window.hands.clock);
+    stage::asked(&mut window.hands.app);
+    window.hands.wait(5_000);
+    assert!(!on(&window), "what they ask comes first");
+    answers(&mut window, 1);
+    window.hands.wait(1_501);
+    assert!(on(&window), "and its answer brings her");
 }
 
 #[test]

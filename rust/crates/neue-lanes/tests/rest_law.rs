@@ -33,7 +33,7 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/chessy/stage.rs", "her copies', her room's and the takeover's, none of them hidden"),
     (
         "neue-pages/src/chessy/takeover.rs",
-        "a film the person started, to its end; then her face while somebody is there",
+        "a film begun while somebody is there, to its end; then her face while somebody is",
     ),
     ("neue-pages/src/desk.rs", "a press until it is a hold"),
     ("neue-pages/src/drafting.rs", "a group's colours, for a moment after the pointer left them"),
