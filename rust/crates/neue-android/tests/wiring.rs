@@ -655,6 +655,8 @@ fn a_recogniser_without_the_language_is_followed_by_the_ordinary_one() {
         part("private void begin() {", "private Intent")
             .contains("SDK_INT >= 31 && !ordinary && SpeechRecognizer.isOnDevice")
     );
+    // And which of the two listens is told, for the page says more of the ordinary one.
+    assert!(part("private void begin() {", "private Intent").contains("tell(number, LISTENS, own ? 1 : 0, \"\");"));
     assert!(part("void stop(String number) {", "void letGo").contains("stopped = true;"));
     assert!(part("void listen(String first, String second) {", "void allowed").contains("stopped = false;"));
 }

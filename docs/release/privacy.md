@@ -60,15 +60,15 @@ A guide saved as HTML or PDF goes where the person puts it. Their own highlights
 
 The first table was watched. The second was read from the code: it needs accounts.
 
-**Which recogniser listens on Android.** From Android 12 on, where the phone has a recogniser that works on the device, that one listens: it is
-made to work without sending the sound away, by its maker's word; we have not watched it. On an older Android, and where there is none on the device, the phone's ordinary speech service listens, and it
-may send the sound to its maker. A spoken command asks that service to work offline where it can; it need not. From Android 13 on whichever listens
-is also given names of cards in the deck, so that it spells them right, and the ordinary one may send those with the sound. Both apps do so, and
-neither says which one listens.
+**Which recogniser listens on Android.** From Android 12 on, where the phone has a recogniser that works on the device and knows the person's
+language, that one listens: it is made to work without sending the sound away, by its maker's word; we have not watched it. Everywhere else the
+phone's ordinary speech service listens, and it may send the sound to its maker. A spoken command asks that service to work offline where it can;
+it need not. From Android 13 on whichever listens is also given names of cards in the deck, so that it spells them right, and the ordinary one may
+send those with the sound.
 
-**Held back until kai has answered (B1647):** where the recogniser on the device lacks the person's language, nothing can be said today. With that
-mend the ordinary one would listen there too, so the sound may go to its maker on phones where it did not before. A line the page could show
-beside the microphone whenever the ordinary one listens: "Your phone's speech service is listening. It may send what you say to its maker."
+The Rust app says so for as long as the ordinary one listens: "Your phone's speech service is listening. It may send what you say to its maker."
+It takes over from the one on the device only where that one lacks the language (B1647, on kai's word of 1 January 2027, with that line). The
+Kotlin app says nothing of it, and where the one on the device lacks the language it hears nobody.
 
 ## What is kept, and who else can read it
 

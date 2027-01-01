@@ -116,7 +116,8 @@ final class Hearing {
                     : SpeechRecognizer.createSpeechRecognizer(activity);
             recognizer.setRecognitionListener(new Heard(number, own));
             recognizer.startListening(intent());
-            tell(number, LISTENS, 0, "");
+            // Whose recogniser it is goes with it: the ordinary one may send what is said to its maker, and the page says so.
+            tell(number, LISTENS, own ? 1 : 0, "");
             Say.line(TAG, "listening " + number + (own ? " on the device" : ""));
         } catch (RuntimeException e) {
             Say.line(TAG, "listening " + number + " failed: " + e);
