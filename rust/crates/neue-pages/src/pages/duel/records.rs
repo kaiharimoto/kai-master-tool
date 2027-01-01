@@ -210,14 +210,15 @@ impl Duels {
             self.logs("");
             return;
         }
-        // The person's seat: the one Ai does not play, else the bottom.
+        // The person's seat: the one Ai does not play, else the one their deck was dealt to. At one shared screen the seats turn, and
+        // whoever sits at the bottom as it ends says nothing of whose game it is (B1895).
         let ai_sat = self.ai_engaged(app);
         // A game kept is its own seat's for good, whoever sits at the bottom when it is looked at again.
         let first = duel_results::first_seat(&g.header, s);
         let whose = kept.as_ref().map(|(_, went_first, deck)| (if *went_first { first } else { 1 - first }, deck));
         let seat = |i: i32| usize::try_from(i).ok().and_then(|i| g.header.seats.get(i));
         let whose = whose.filter(|(at, deck)| seat(*at).is_some_and(|s| s.deck_id == **deck)).map(|(at, _)| at);
-        let me = whose.unwrap_or_else(|| ai_sat.map_or(self.bottom, |seat| 1 - seat));
+        let me = whose.unwrap_or_else(|| ai_sat.map_or_else(|| theirs_at(g), |seat| 1 - seat));
         let (Some(mine), Some(theirs)) = (seat(me), seat(1 - me)) else { return };
         let Some(deck_id) = mine.deck_id.as_deref() else { return };
         // One deck in both the person's hands is nobody's win: it would count as a loss, or a win, of the deck against itself (B705).
@@ -280,4 +281,11 @@ impl Duels {
             self.keep(LOGGED, id, "Which duel was logged");
         }
     }
+}
+
+/// The seat of a game without Ai whose deck is the person's own: the first, which *New duel* calls their deck, and the other where that
+/// one alone is a deck of theirs.
+fn theirs_at(g: &DuelGame) -> i32 {
+    let own = |at: usize| g.header.seats.get(at).is_some_and(|s| s.deck_id.is_some());
+    i32::from(!own(0) && own(1))
 }

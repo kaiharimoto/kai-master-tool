@@ -194,8 +194,8 @@ fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_
     concede(&mut t, 1);
     assert_eq!(
         t.note(),
-        "Logged to Prep: a loss for Tin Harbour against Paper Comet",
-        "from the chair the person sits in"
+        "Logged to Prep: a win for Paper Comet against Tin Harbour",
+        "the deck it was dealt as theirs, whichever chair they sit in by then (B1895)"
     );
     t.click("shell:note");
     assert!(games(&mut t).is_empty());
