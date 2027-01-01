@@ -26,6 +26,7 @@ hold. Its numbers and these:
 | 29 | 29 |
 | 30 and 31 | 30 |
 | 32 | 31 |
+| TO-SHOW 37, 36, 39, 40, 41, in this order | 32 to 36 |
 | 21 | only in the release notes |
 
 - If kai has answered 14 and 15 of the working page by then, 14 and 15 here come out and the rest goes down by two.
@@ -232,5 +233,44 @@ A full phone, a microphone that a call has taken, notifications that are off. To
 <details><summary>More</summary>
 
 Today Decks, Siding, Prep and the duel's table always show the TCG's, so with the OCG or Genesys a card can carry a 0 there that the Builder lets you play three times.
+
+</details>
+
+**32. A chapter back as it was.** When Ai has changed a chapter of your guide, *Earlier versions* puts one back.
+*[`rust-work-r62-book/earlier-phone.png`, drawn anew]*
+<details><summary>More</summary>
+
+It is in the guide's tools, has the last few of each chapter on this device, and says what comes back and what goes. It works without Ai.
+
+</details>
+
+**33. What Claude did, by its name.** *History* says which steps were Claude's.
+*[Picture to come, r68a]*
+<details><summary>More</summary>
+
+And when your *Undo* takes back a step that was not yours, the note says whose it was.
+
+</details>
+
+**34. Update, on a phone.** It says what it would cut short, and waits for a second press.
+*[Picture to come, r78a]*
+<details><summary>More</summary>
+
+An answer of Ai's, a swarm, a recording or a backup. At a desk it does so already.
+
+</details>
+
+**35. A deck as you see it.** Duplicate it, export it or put it into a web, and your last changes go along.
+<details><summary>More</summary>
+
+The note says "with the changes you have not saved yet". And a deck you gave no name is "Untitled deck" everywhere.
+
+</details>
+
+**36. If Neue closed by itself.** It says first that your deck is as you left it, with *Open*.
+*[`hunt-pages-b1851.png`, its lower half]*
+<details><summary>More</summary>
+
+Today it names the error first. And if the cards did not come whole on your first start, the empty page says so and tries again by itself.
 
 </details>

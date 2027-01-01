@@ -1082,5 +1082,7 @@ to hunt/platform's `9718b73834` (B1760) and to r67b-apps' `550af2fd4f` in words 
 
 **1 January, 16:45 UTC.** At an event with one thumb and no network: `critic-a-one-thumb.md`, one must (the siding plan without pictures has no names). **Yes** to r713's `1ac252199e` and `80edaacaea` (B1816: 6 tests, a planted mistake caught; B1750) and to r712's `ac51eda4a5` (the closing question, words and pictures). Kai's page has a sixteenth question.
 
+**1 January, 17:05 UTC.** By words and pictures, their tests not run by me: **yes** to hunt/pages' B1851 and B1853, to improve-a's `adc955f040` (B1874 to B1876), to hunt/duel's four pictures (`0b611c7301`). Kai's page has 36 rows, sixteen of them questions.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
