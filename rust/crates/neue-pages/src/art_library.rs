@@ -668,6 +668,17 @@ pub fn library(app: &App) -> Option<&Arc<Library>> {
     app.held::<Art>()?.library.as_ref()
 }
 
+/// The originals of `cards` are taken next, the first of them first: each by its passcode and the printing it is to be drawn as. What is
+/// drawn large asks for its own; this is for what is about to be.
+pub(crate) fn asks(app: &App, cards: &[(i32, i32)]) {
+    let Some(library) = library(app) else { return };
+    let of = |(id, print): &(i32, i32)| {
+        let worn = CardId(app.faces.worn(*print));
+        app.builder.cards.by_id(CardId(*id)).map(|card| card_art::show(card, Some(worn)))
+    };
+    library.want(&cards.iter().filter_map(of).collect::<Vec<Card>>());
+}
+
 /// How far it is; nothing where there is no library.
 pub fn told(app: &App) -> Option<&Told> {
     app.held::<Art>().filter(|art| art.library.is_some()).map(|art| &art.told)
