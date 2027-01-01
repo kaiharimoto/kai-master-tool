@@ -32,6 +32,9 @@ kai reads only the other page.
 
 ## The two files, before day 1
 
+**`python3 -I tools/release/read-week.py <neue-check.txt> <neue-move.txt>`** puts every line to its row here and ends with *yes*, *no* or *a person has to look*. It takes them as a PC writes them, in either
+order. Two things it cannot know, and says so: whether kai has as many decks as the files say, and which 1.90 wrote them, since neither file names its version. Its own test is `read-week-test.py`.
+
 `neue-check.txt`, by its last lines:
 
 | It says | It means | We |
@@ -40,11 +43,14 @@ kai reads only the other page.
 | `nothing lost, but reading moved N stored values…` | A value was outside what the app allows, and is read as the nearest that it does. The lines `settings X: … m moved:`, and `<a kind>: <key> (in N)` for files, name each place, never the value | Hold each place against the port's own rules (`sanitised()`, lane `stored-docs`; [R2](../rust/R2.md), point 5 of its list). Each one found there: good. **One that is not: day 1 waits.** Half an hour |
 | `lost`, and lines under it | Something would not come back: which deck by its number, and which part; which key of the settings | **Day 1 waits.** Made again with a made-up row of that shape, mended in `neue-core` or `neue-store`, and a new 1.90 as above. kai makes the check again with it, boxes 11 to 15 |
 | under `lost`: `<a kind>: N of M do not read` | Files of Ai's, of a duel, of Present and the like that the new app cannot read. They would be moved byte for byte and never written over, but would not be seen | **Day 1 waits until we know whether the old Neue reads them.** The check names no file. Which one it is, the same program finds on the copy: the folder's files taken out of `neue-copy` one after another, by a box we write for kai. One the old app cannot read either is no fault of the move |
+| `settings neue.ui` (or `neue.webs`, `neue.prep`) `: kept as it is: it does not read`, or `it holds keys this build does not know` | The new Neue could not read the settings, the webs or Prep, or would never save over them: a change would last only while it is open. **It stands further up, and the last line can say `nothing lost` all the same.** For `deckbuilder.ui` the line is always there, and good | **Day 1 waits**: mended as above |
 | under `lost`: `backup …: does not read`, `did not restore`, `N decks said, M back`, or a file `left` | An old backup was cut off long ago, or is no backup | No fault of the move: a folder is moved whole, read or not. kai is told which file. Only where the newest backup is the one, kai makes a new *Export* first |
-| `the check did not run: …` | The copy has no library, or it does not open | Boxes 10 and 13 again, with Neue closed |
+| `the check did not run: …` | The copy has no library, or it does not open; "lies beside the database" is a Neue that was open | Boxes 10 and 13 again, with Neue closed |
 | `… is the Kotlin app's own data folder, or inside or round it` | It was given Neue's own folder, and has read nothing | Boxes 10 and 13 again, as they stand on the page |
 
 **kai's box shows no line at all where something stands under `lost`**, whatever it is: the page says to go on with 14 and 15 then, and that is right.
+**Where anything stands under `lost`, the values that moved in files are not in the file**: the program names them only where nothing is lost. So a fault that is none, such as an old backup, is not yet a yes:
+kai takes that backup out of `neue-copy\backups` (never out of Neue's own folder) and does 13 again.
 `not read as data yet` lists files the check only counts. That is no loss: `neue-move.txt` compares them byte by byte.
 
 `neue-move.txt`, by its last line:
@@ -54,7 +60,9 @@ kai reads only the other page.
 | `each of them is as it was; the folder you gave was only read` | Go on. A line before it, that a write not finished was settled on the copy, is good too |
 | no room | It has made a second copy beside the first. Make room, and box 14 again |
 | `N of M files did not come back as they were`, or `the database did not come back as it was kept` | **Day 1 waits.** First look whether a backup program or a cloud's client was at `neue-copy`: boxes 10 and 14 again. The same twice is a fault in `neue-store/src/adopt.rs`: mend as above, with `power-cut.sh` and `first-start.sh` here (minutes) before the runs |
-| any other `move-check: …`: a file in use, one that cannot be read, `N files to keep, M kept`, a link | The copy was not still, or not whole. Neue closed and box 10 again (its *FAILED* must be 0), then 14. The same words twice: **day 1 waits**, the words name the file or the count, and I make it again here |
+| any other `move-check: …`: a file in use, one that cannot be read, `N files to keep, M kept` | The copy was not still, or not whole. Neue closed and box 10 again (its *FAILED* must be 0), then 14. The same words twice: **day 1 waits**, the words name the file or the count, and I make it again here |
+
+A link in Neue's folder, to another drive or a cloud, is in neither file: `robocopy` copies what it leads to. The new Neue says it at its first start and changes nothing ("… is a link to another place"): back to 1.3.9, and we look at it.
 
 Both good: the lead tells kai so, with the three numbers. That is the yes for day 1.
 
