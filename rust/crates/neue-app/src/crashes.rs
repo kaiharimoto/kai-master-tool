@@ -283,7 +283,7 @@ mod tests {
         quit(&root);
         let said = String::from_utf8(root.read("operator/quit").expect("written")).expect("text");
         assert!(said.parse::<u64>().is_ok_and(|at| at > 1_700_000_000_000) && said != unattended::HOLD, "{said}");
-        begun(root.clone(), "1.2.3", "Neue (Rust preview) 1.2.3");
+        begun(&root, "1.2.3", "Neue (Rust preview) 1.2.3");
         assert!(root.read("operator/quit").is_err());
         quitting();
         assert!(root.read("operator/quit").is_ok(), "and written again by the run that was begun");
@@ -296,7 +296,7 @@ mod tests {
     /// The app's hook in place on this thread, then a break-down inside a tool's work, or outside any.
     fn child(kind: &str) {
         let folder = std::env::var(FOLDER).expect("a folder");
-        super::begun(DataRoot::open_at(folder.as_ref()).expect("the folder"), "0.0.0", "a test");
+        super::begun(&DataRoot::open_at(folder.as_ref()).expect("the folder"), "0.0.0", "a test");
         if kind == "tool" {
             let came = neue_pages::tools::held::held(|| -> i32 { panic!("the tool fell in") });
             assert_eq!(came, Err("the tool fell in".to_string()));

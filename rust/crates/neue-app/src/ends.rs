@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn a_thread_at_its_words_is_no_crash_as_the_program_ends() {
         if let Some(folder) = std::env::var_os(CHILD) {
-            crashes::begun(DataRoot::open_at(folder.as_ref()).expect("the folder"), "0.0.0", "a test");
+            crashes::begun(&DataRoot::open_at(folder.as_ref()).expect("the folder"), "0.0.0", "a test");
             words_for_ever();
             crashes::closed(&Last::default());
             print!("half a line");
