@@ -508,7 +508,7 @@ fn another_provider_s_address_is_judged_before_its_key_is_sent_anywhere() {
     assert_eq!(s.asked(), [format!("models {} {KEY} https://api.deepseek.com/v1", "compatible")]);
     // It is asked whether it can call tools, and says when it cannot.
     s.press("Try tool use");
-    s.until("deepseek-chat did not call the tool");
+    s.until("deepseek-chat answered, and did not use the tool this time.");
     s.fake.has(|m| m.tools = true);
     s.press("Try tool use");
     s.until("deepseek-chat can call tools.");
@@ -549,6 +549,7 @@ fn a_server_of_one_s_own_is_found_and_plain_http_stays_near() {
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp".into()])));
     s.press("Find it");
     s.until_on("Choose a model");
+    assert!(s.w.mentions("the longer your computer takes") && !s.w.mentions("cost"), "{:?}", s.w.said());
     s.press("Back");
     s.w.click("ai:setup:field:4");
     for _ in 0..80 {
