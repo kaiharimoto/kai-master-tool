@@ -81,7 +81,7 @@ pub fn picture(app: &mut App, pasted: bool, name: &str, bytes: &[u8]) {
         None => false,
     };
     if !taken {
-        app.note("The picture was not used: what it was chosen for has changed. Choose it there again.");
+        app.failed("The picture was not used: what it was chosen for has changed. Choose it there again.");
     }
 }
 
@@ -99,7 +99,7 @@ pub fn dropped(app: &mut App, name: &str, bytes: &[u8]) {
 pub fn stands(app: &mut App) -> bool {
     let there = app.waits.chosen.take().is_none_or(|(_, stood)| stood == app.stood());
     if !there {
-        app.note("The file was not used: what it was chosen for is closed. Choose it there again.");
+        app.failed("The file was not used: what it was chosen for is closed. Choose it there again.");
     }
     there
 }
@@ -110,6 +110,6 @@ pub fn talk(app: &mut App, name: &str, bytes: &[u8]) {
     if app.taking.is_some() {
         present::talk(app, bytes);
     } else {
-        app.note(format!("{name} was not opened. Turn to Present and choose it there again."));
+        app.failed(format!("{name} was not opened. Turn to Present and choose it there again."));
     }
 }

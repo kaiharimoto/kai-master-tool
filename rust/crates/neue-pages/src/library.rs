@@ -729,7 +729,7 @@ pub fn keep_standing(app: &mut App) -> bool {
     match save_builder(app) {
         Ok(()) => true,
         Err(why) => {
-            app.note(format!("The deck was not saved: {why}"));
+            app.failed(format!("The deck was not saved: {why}"));
             false
         }
     }
@@ -765,7 +765,7 @@ pub fn duplicates(app: &mut App, id: &str) {
             Answer::Waits => app.every.copies.push(copying),
             came => _ = copy_said(app, &copying, came),
         },
-        Err(why) => app.note(format!("{NOT_DUPLICATED}: {why}")),
+        Err(why) => app.failed(format!("{NOT_DUPLICATED}: {why}")),
     }
     reread(app);
 }
@@ -799,7 +799,7 @@ pub fn copies_wait(app: &App) -> bool {
 fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) -> bool {
     let made = copied(app, copying, came);
     let kept = made.is_ok();
-    app.note(match made {
+    app.failed(match made {
         Ok(_) => format!("Duplicated \u{201c}{}\u{201d}", copying.of),
         Err(why) => format!("{NOT_DUPLICATED}: {why}"),
     });

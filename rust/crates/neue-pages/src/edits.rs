@@ -165,7 +165,7 @@ impl BuilderState {
     /// `showToast`: `words` in a passing note.
     pub fn say(&mut self, words: impl Into<String>) {
         self.told += 1;
-        self.toast = Some(Toast { words: words.into(), id: self.told, undoes: None });
+        self.toast = Some(Toast { words: neue_profile::plain(&words.into()), id: self.told, undoes: None });
     }
 
     /// `showToast` with an Undo, which takes back the edit just made.

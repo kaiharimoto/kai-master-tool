@@ -160,7 +160,7 @@ impl Versions {
         } else {
             return false;
         };
-        app.note(done.unwrap_or_else(|why| format!("{} stays as it is: {why}", self.name)));
+        app.note_ended(done.map_err(|why| format!("{} stays as it is: {why}", self.name)));
         true
     }
 

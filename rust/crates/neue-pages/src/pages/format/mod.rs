@@ -306,7 +306,7 @@ fn create(app: &mut App, name: &str) {
 
 /// What was done, or why it was not: said either way, and the library read again.
 fn said(app: &mut App, done: Result<String, String>) {
-    app.note(done.unwrap_or_else(|why| format!("The library could not be written: {why}")));
+    app.note_ended(done.map_err(|why| format!("The library could not be written: {why}")));
     library::reread(app);
 }
 
@@ -371,7 +371,7 @@ fn export(app: &mut App, web: &str, share: bool) {
     match app.with(|webs: &mut Webs, app| webs.file_text(app, &web)) {
         Ok(text) if share => app.asked.push(Ask::ShareFile { name, text }),
         Ok(text) => app.asked.push(Ask::Keep { name, text }),
-        Err(why) => app.note(format!("{name} could not be written: {why}")),
+        Err(why) => app.failed(format!("{name} could not be written: {why}")),
     }
 }
 

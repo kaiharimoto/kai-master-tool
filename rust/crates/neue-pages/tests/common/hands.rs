@@ -13,7 +13,7 @@ use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, Drawn, SETTLES, Shell};
 
-use super::alike;
+use super::{alike, plainly};
 
 /// The builder in a window, with a clock kept by hand and touched by fingers.
 pub struct Hands {
@@ -84,6 +84,7 @@ impl Hands {
         }
         self.caption_stands_by_what_is_there();
         alike::asks(&self.page);
+        plainly::asks(&self.page);
     }
 
     /// The caption at a target's foot is at the foot of the one under the pointer as the page is now (B186), but for one a press

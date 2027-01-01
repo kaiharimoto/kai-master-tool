@@ -376,11 +376,8 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
         .find_map(|(of, kind, says)| Some((number(of)?, kind, says)))
     {
         let kept = app.folder.as_ref().is_some_and(|root| feedback::tap(root, taps::crew(&conversation, n), kind));
-        app.note(if kept {
-            format!("Marked {says}: the loop is graded by it.")
-        } else {
-            "That could not be marked.".to_string()
-        });
+        let marked = kept.then(|| format!("Marked {says}: the loop is graded by it."));
+        app.note_ended(marked.ok_or_else(|| "That could not be marked.".to_string()));
     }
     true
 }

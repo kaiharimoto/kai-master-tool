@@ -138,9 +138,17 @@ fn handed(program: &str, arguments: &[&str]) -> Command {
     command
 }
 
+/// Why `program` did not start, in words that name none of ours: who has not got it has nothing that opens such a thing (B1750).
+fn unstarted(program: &str, why: &std::io::Error) -> String {
+    match why.kind() {
+        std::io::ErrorKind::NotFound => "this system has nothing to open it with".to_string(),
+        _ => format!("{program}: {why}"),
+    }
+}
+
 /// `program` started with `arguments`, and waited for on a thread of its own so nothing of it is left behind.
 fn start(program: &str, arguments: &[&str]) -> Result<(), String> {
-    let mut started = handed(program, arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
+    let mut started = handed(program, arguments).spawn().map_err(|why| unstarted(program, &why))?;
     let wait = move || {
         let _ = started.wait();
     };
@@ -153,7 +161,7 @@ const JUDGED: Duration = Duration::from_secs(10);
 /// [`start`], for the file or the folder at `path`: `failed` is told where what was started ends within [`JUDGED`] and says that it
 /// failed, as `xdg-open` does with no file manager (B1191). Windows' own ends so whether it opened one or not.
 fn opens(program: &str, arguments: &[&str], failed: impl FnOnce() + Send + 'static) -> Result<(), String> {
-    let mut started = handed(program, arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
+    let mut started = handed(program, arguments).spawn().map_err(|why| unstarted(program, &why))?;
     let began = Instant::now();
     let wait = move || {
         let ended = started.wait();

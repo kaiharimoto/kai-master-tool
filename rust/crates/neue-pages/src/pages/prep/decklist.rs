@@ -79,7 +79,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
                     let name = format!("{} \u{b7} decklist.pdf", content.deck_name);
                     app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 });
                 }
-                None => app.note("The decklist could not be made"),
+                None => app.failed("The decklist could not be made"),
             }
         }
         ALONE => app.open_dialog(Alone),

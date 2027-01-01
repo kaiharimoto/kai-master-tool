@@ -543,7 +543,7 @@ impl GoldfishRuns {
                     app.with(|duels: &mut Duels, _| duels.open_game(title, &game));
                     app.go(PageId::Duel, None);
                     if let Some(why) = problem {
-                        app.note(format!("The line stopped short: {why}"));
+                        app.failed(format!("The line stopped short: {why}"));
                     }
                 }
                 Err(why) => self.said = Some(not_again(*k, &why)),

@@ -55,10 +55,12 @@ pub mod halves;
 pub mod lexical;
 pub mod lock;
 pub mod names;
+mod plain;
 mod settled;
 pub mod together;
 
 use lexical::{Lexical, fold};
+pub use plain::{Cause, plain};
 #[cfg(any(test, feature = "testing"))]
 pub use settled::refusing;
 pub use settled::settled;
@@ -718,10 +720,16 @@ fn is_the_librarys(relative: &str) -> bool {
 }
 
 /// A system's words for a person: without the number Rust's own put after them, nor the full stop Windows ends with, so that they
-/// are the words Java gives the Kotlin app.
+/// are the words Java gives the Kotlin app. Windows' own are in the person's language: of what [`plain`] has words for they are the English ones,
+/// by which it knows them.
 #[must_use]
 pub fn system_words(error: &str) -> &str {
-    let words = error.rsplit_once(" (os error ").filter(|(_, n)| n.ends_with(')')).map_or(error, |(words, _)| words);
+    let numbered = error.rsplit_once(" (os error ").and_then(|(words, n)| Some((words, n.strip_suffix(')')?)));
+    let number = numbered.and_then(|(_, number)| number.parse().ok());
+    if let Some(known) = number.and_then(plain::of_windows).filter(|_| cfg!(windows)) {
+        return known;
+    }
+    let words = numbered.map_or(error, |(words, _)| words);
     words.strip_suffix('.').unwrap_or(words)
 }
 

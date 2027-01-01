@@ -996,7 +996,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
     let Some((id, _)) = ai.directory.preview.take() else { return };
     ai.directory.confirming = false;
     if app.folder.as_ref().is_some_and(|root| !directory::delete(root, &id)) {
-        app.note("The conversation could not be deleted.");
+        app.failed("The conversation could not be deleted.");
         return;
     }
     ai.unsent.forget(&id);
@@ -1076,7 +1076,7 @@ pub fn keep_unsent(app: &mut App) -> bool {
                 true
             }
             Err(why) => {
-                app.note(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
+                app.failed(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
                 false
             }
         }

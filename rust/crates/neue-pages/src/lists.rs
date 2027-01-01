@@ -197,7 +197,7 @@ pub(crate) fn follow(app: &mut App) -> bool {
                 }
                 app.builder.likeness = Some(Likeness { label, ids });
             }
-            Some((_, Came::Died(why))) => app.note(format!("The search for cards like it stopped: {why}")),
+            Some((_, Came::Died(why))) => app.failed(format!("The search for cards like it stopped: {why}")),
             Some((_, Came::Over)) | None => {}
         }
     }

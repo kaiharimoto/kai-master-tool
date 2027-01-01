@@ -414,7 +414,7 @@ impl Memory {
         let Some(root) = app.folder.clone() else { return false };
         let next = file.with_page(self.page, typed);
         if let Err(why) = save_by_hand(&root, &self.path, file.raw.as_deref(), &next) {
-            app.note_lasting(format!("{} was not saved: {why}", self.called(app, &self.path)), 10_000);
+            app.failed(format!("{} was not saved: {why}", self.called(app, &self.path)));
             return false;
         }
         review::by_hand(app, &self.path, file.raw.as_deref(), &next);
@@ -614,7 +614,7 @@ impl Memory {
         }
         let done = if back { marks::undo(app, &mark, &self.path) } else { marks::ends(app, &mark, &self.path) };
         if let Err(why) = done {
-            app.note(format!("{} was left as it is: {why}", self.called(app, &self.path)));
+            app.failed(format!("{} was left as it is: {why}", self.called(app, &self.path)));
         }
         self.look(app);
     }

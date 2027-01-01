@@ -620,7 +620,7 @@ pub(super) fn rename(app: &mut App, to: &str) {
         let soul = root.read(&path).ok().and_then(|bytes| String::from_utf8(bytes).ok());
         let kept = soul.map(|soul| root.write(&path, persona::rename(&soul, &old, &clean).as_bytes()));
         if let Some(Err(why)) = kept {
-            app.note(format!("What {old} knows of itself could not be written again: {why}"));
+            app.failed(format!("What {old} knows of itself could not be written again: {why}"));
         }
     }
     app.update_settings(|s| s.ai.name.clone_from(&clean));
@@ -903,7 +903,7 @@ pub(super) fn forget(app: &mut App, id: &str) {
         secrets.remove(&secret_name(id)).or_else(|why| if secrets.lost() { Ok(()) } else { Err(why) })
     });
     if let Err(why) = gone {
-        app.note(format!("The connection was kept, since its key could not be taken out: {why}"));
+        app.failed(format!("The connection was kept, since its key could not be taken out: {why}"));
         return;
     }
     let used = app.settings().ai.connection().is_some_and(|c| c.id == id);

@@ -322,7 +322,7 @@ impl Seminars {
         live.recorder.pause();
         live.line.writes.store(false, Ordering::SeqCst);
         if !files.keep(&live.recorder.finish(Vec::new()), false) {
-            app.note("The seminar could not be written now; it is kept on this computer");
+            app.failed("The seminar could not be written now; it is kept on this computer");
         }
     }
 
@@ -479,7 +479,7 @@ impl Seminars {
     fn ended(&mut self, app: &mut App, ending: &Ending) {
         let s = &ending.seminar;
         if !ending.written {
-            return app.note(
+            return app.failed(
                 "The seminar could not be written: it is kept on this computer and recovered when the app next opens",
             );
         }
@@ -556,7 +556,7 @@ impl Seminars {
                     app.note(format!("Seminar written out: {lines} lines"));
                 }
                 Came::Found(Told::Not(why)) => app.note(why),
-                Came::Died(why) => app.note(format!("The seminar could not be written out: {why}")),
+                Came::Died(why) => app.failed(format!("The seminar could not be written out: {why}")),
                 Came::Over => {
                     self.reading = None;
                     self.changed += 1;
@@ -597,10 +597,10 @@ impl Seminars {
             ends(&work);
         }
         let gone = files.delete(deck, id, sound_only);
-        app.note(match (gone, sound_only) {
-            (false, _) => "The seminar could not be deleted",
-            (true, true) => "The seminar's sound is deleted; its text is kept",
-            (true, false) => "Seminar deleted",
+        app.note_ended(match (gone, sound_only) {
+            (false, _) => Err("The seminar could not be deleted".into()),
+            (true, true) => Ok("The seminar's sound is deleted; its text is kept".into()),
+            (true, false) => Ok("Seminar deleted".into()),
         });
         self.changed += 1;
     }

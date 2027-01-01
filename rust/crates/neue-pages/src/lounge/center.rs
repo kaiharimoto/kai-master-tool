@@ -565,7 +565,7 @@ impl Center {
         open.house.shut.store(true, Ordering::SeqCst);
         // Nothing is sealed with it any more.
         if let Some(Err(why)) = self.secrets.as_ref().map(|secrets| secrets.remove(ROOMS)) {
-            app.note(format!("The closed Lounge's key could not be taken off this computer: {why}"));
+            app.failed(format!("The closed Lounge's key could not be taken off this computer: {why}"));
         }
         // The tunnel is shared: letting go of it stops it only when no other door wants it.
         if let Some(ways) = &self.ways {

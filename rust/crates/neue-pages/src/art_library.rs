@@ -643,7 +643,7 @@ pub(crate) fn shows_folder(app: &mut App) {
 pub(crate) fn shows(app: &mut App, path: &str) {
     match app.folder.as_ref().map(|root| root.create_dir(path).and_then(|()| root.file_path(path))) {
         Some(Ok(path)) => app.asked.push(Ask::Show(path)),
-        Some(Err(why)) => app.note(format!("The folder could not be opened: {why}")),
+        Some(Err(why)) => app.failed(format!("The folder could not be opened: {why}")),
         None => {}
     }
 }

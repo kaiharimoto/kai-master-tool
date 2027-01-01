@@ -266,7 +266,7 @@ impl Host {
             Ask::Browse(url) => {
                 let opened = if is_page(&url) { system.browse(&url) } else { Err("it is no web page".to_string()) };
                 if let Err(why) = opened {
-                    self.app.note(format!("The page could not be opened: {why}"));
+                    self.app.failed(format!("The page could not be opened: {why}"));
                 }
             }
             Ask::Keep { name, text } => {
@@ -290,7 +290,7 @@ impl Host {
             Ask::Copy { text, said } => match system.copy(&text) {
                 Ok(()) if said.is_empty() => {}
                 Ok(()) => self.app.note(said),
-                Err(why) => self.app.note(format!("That could not be copied: {why}")),
+                Err(why) => self.app.failed(format!("That could not be copied: {why}")),
             },
             Ask::PasteForAi => {
                 if !self.pastes(system, true) {
@@ -302,7 +302,7 @@ impl Host {
             }
             Ask::PasteWords => match system.words() {
                 Ok(words) => self.pasted(&words.unwrap_or_default()),
-                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
+                Err(why) => self.app.failed(format!("The clipboard could not be read: {why}")),
             },
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
@@ -331,7 +331,7 @@ impl Host {
             Ok(Installs::ByHand) => {
                 self.app.note("The installer is open. Close Neue, then go on in it.".to_string());
             }
-            Err(why) => self.app.note(format!("Could not start the installer: {why}")),
+            Err(why) => self.app.failed(format!("Could not start the installer: {why}")),
         }
     }
 
@@ -443,7 +443,7 @@ impl Host {
         }
         let kept = self.keep_guide(html, finish, tuner);
         if let Err(why) = kept.and_then(|(root, page)| system.show(&root, &page)) {
-            self.app.note(format!("The guide could not be opened: {why}"));
+            self.app.failed(format!("The guide could not be opened: {why}"));
         }
     }
 
@@ -495,7 +495,7 @@ impl Host {
                 "This system has nothing to choose a file with. Install zenity, or your desktop's own portal \
                  (xdg-desktop-portal), and try again.",
             ),
-            Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
+            Answer::Opened(_, name, Err(why)) => self.app.failed(format!("{name} could not be read: {why}")),
             Answer::Opened(Opens::Deck, name, Ok(bytes)) => {
                 imports::document(&mut self.app, &name, &deck_file::text(&bytes));
                 self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
@@ -522,12 +522,12 @@ impl Host {
             Answer::Saved(Saves::Picture(missing) | Saves::Document(missing), name, Ok(())) => {
                 self.saved(&format!("Saved {name} \u{b7} {missing} without a picture"), folder);
             }
-            Answer::Saved(Saves::Deck, name, Err(why)) => self.app.note(format!("{name} could not be saved: {why}")),
+            Answer::Saved(Saves::Deck, name, Err(why)) => self.app.failed(format!("{name} could not be saved: {why}")),
             Answer::Saved(Saves::Document(_), name, Err(_)) => {
-                self.app.note(format!("{name} could not be saved there"));
+                self.app.failed(format!("{name} could not be saved there"));
             }
             Answer::Saved(Saves::Picture(_), _, Err(why)) => {
-                self.app.note(format!("The picture could not be saved: {why}"));
+                self.app.failed(format!("The picture could not be saved: {why}"));
             }
         }
         self.invalidate();
@@ -553,7 +553,7 @@ impl Host {
             folder.create_dir(FOLDER).map_err(|why| why.to_string())?;
             folder.write(&format!("{FOLDER}/{name}"), bytes).map_err(|why| why.to_string())
         });
-        self.app.note(match kept {
+        self.app.failed(match kept {
             Ok(()) => format!("Saved {name} in the exports folder"),
             Err(why) => format!("{name} could not be saved: {why}"),
         });

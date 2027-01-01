@@ -312,7 +312,7 @@ impl Shootouts {
                 s.log = Some(log);
                 s.teach.state = state.or(s.teach.state.take());
                 if let Some(why) = failed {
-                    app.note(format!("The answer could not be written: {why}"));
+                    app.failed(format!("The answer could not be written: {why}"));
                 }
                 if there {
                     s.may_ask(&verdict, kept, alone);
@@ -436,7 +436,7 @@ impl Shootouts {
             then(move |s, app| {
                 s.log = Some(log);
                 if let Some(why) = failed {
-                    app.note(format!("The answer could not be written: {why}"));
+                    app.failed(format!("The answer could not be written: {why}"));
                 }
                 let Some(mut routing) = s.judging.routing.take() else { return };
                 match next {

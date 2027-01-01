@@ -330,7 +330,7 @@ impl App {
             Ok(bytes) => self.host.app.given(&name, &bytes),
             Err(why) => {
                 self.host.app.dropping = false;
-                self.host.app.note(format!("{name} could not be read: {why}"));
+                self.host.app.failed(format!("{name} could not be read: {why}"));
             }
         }
         self.host.invalidate();
@@ -514,7 +514,7 @@ impl App {
             // No window to be had: the app is told, and nothing is held for one.
             self.host.app.preview = None;
             self.host.follow_preview();
-            self.host.app.note("The phone preview could not open a window");
+            self.host.app.failed("The phone preview could not open a window");
             return;
         };
         self.beside = Some(Beside {

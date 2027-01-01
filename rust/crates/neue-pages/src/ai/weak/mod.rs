@@ -76,7 +76,7 @@ pub(crate) fn turn(app: &mut App, to: bool) {
     };
     match to_disk(&root, DEVICE, if to { ON } else { OFF }) {
         Ok(()) => app.with(|allowed: &mut Allowed, _| allowed.0 = to),
-        Err(why) => app.note(format!("That could not be kept: {why}")),
+        Err(why) => app.failed(format!("That could not be kept: {why}")),
     }
 }
 

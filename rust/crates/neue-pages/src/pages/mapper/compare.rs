@@ -279,7 +279,7 @@ fn open_hand(app: &mut App, k: i32, changed: bool) -> bool {
             true
         }
         Err(why) => {
-            app.note(format!("The hand could not be dealt: {why}"));
+            app.failed(format!("The hand could not be dealt: {why}"));
             false
         }
     }

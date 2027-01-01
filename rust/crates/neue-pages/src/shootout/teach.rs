@@ -316,7 +316,7 @@ impl Shootouts {
             let read = t.read(shootout_trust::read);
             super::then(move |s, app| match read {
                 Ok(report) => s.teach.trust = Some(report),
-                Err(thrown) => app.note(format!("The trust panel could not be read: {}", super::why(&thrown))),
+                Err(thrown) => app.failed(format!("The trust panel could not be read: {}", super::why(&thrown))),
             })
         }));
     }

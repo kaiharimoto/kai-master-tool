@@ -169,7 +169,7 @@ impl Crews {
                     }
                     Some(Came::Died(why)) => {
                         any = true;
-                        app.note(format!("That could not be done: {why}"));
+                        app.failed(format!("That could not be done: {why}"));
                     }
                     Some(Came::Over) => {
                         // What it did may be in a file that is on show.

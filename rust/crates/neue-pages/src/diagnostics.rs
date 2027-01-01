@@ -65,7 +65,7 @@ pub fn save(app: &mut App) {
     });
     match begun {
         Ok(work) => app.with(|diagnostics: &mut Diagnostics, _| diagnostics.work = Some(work)),
-        Err(why) => app.note(format!("The diagnostics file could not be made: {why}")),
+        Err(why) => app.failed(format!("The diagnostics file could not be made: {why}")),
     }
 }
 
@@ -80,7 +80,7 @@ pub fn follow(app: &mut App) -> bool {
         match came {
             Came::Found((name, Ok(bytes))) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
             Came::Found((_, Err(why))) | Came::Died(why) => {
-                app.note(format!("The diagnostics file could not be made: {why}"));
+                app.failed(format!("The diagnostics file could not be made: {why}"));
             }
             Came::Over => app.with(|diagnostics: &mut Diagnostics, _| diagnostics.work = None),
         }

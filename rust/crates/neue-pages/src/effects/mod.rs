@@ -414,7 +414,7 @@ impl Effects {
     fn save_review(&mut self, app: &mut App, review: FxReview) -> bool {
         let (card, name) = (review.card, fx_library::review(review.card));
         if self.shelf.unread.contains(&name) {
-            app.note(format!("{name} could not be read, so it is left as it is and nothing was changed."));
+            app.failed(format!("{name} could not be read, so it is left as it is and nothing was changed."));
             return false;
         }
         if let Some(root) = &app.folder {
@@ -422,7 +422,7 @@ impl Effects {
                 .create_dir(FOLDER)
                 .and_then(|()| root.write(&format!("{FOLDER}/{name}"), review.encode().as_bytes()));
             if let Err(why) = kept {
-                app.note(format!("It could not be kept: {why}"));
+                app.failed(format!("It could not be kept: {why}"));
                 return false;
             }
         }
@@ -545,7 +545,7 @@ pub(crate) fn combos_came(app: &mut App) {
 /// A deck deleted: its goldfish file goes with it (`forgetDeck`).
 pub(crate) fn forget(app: &mut App, id: &str) {
     if let Err(why) = app.with(|runs: &mut GoldfishRuns, _| runs.forget(id)) {
-        app.note(format!("The deck's goldfish file stayed: {why}"));
+        app.failed(format!("The deck's goldfish file stayed: {why}"));
     }
 }
 
