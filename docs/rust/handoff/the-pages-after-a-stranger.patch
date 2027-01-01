@@ -1,0 +1,206 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index f36aad8b24..375b807e00 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -62,16 +62,19 @@ NEUE_RS_DATA_DIR=/some/empty/folder cargo run -p neue-app
+ cargo run -p neue-app -- --scene ../fixtures/ui/builder  # a made-up pool and deck; nothing is kept, nobody is asked
+ cargo test -p neue-pages --test settings               # one file of tests; most work needs two or three
+ cargo test -p neue-core                                # the rules
+-cargo xtask parity                                     # every kept answer: some twelve minutes; --lane <name> asks one
++cargo xtask parity                                     # every kept answer: three to twelve minutes; --lane <name> asks one
+ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warnings
+ ```
+ 
+ - **Never build with `--features switched` to try something.** That is the app itself: it opens the person's real data folder.
+-- **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo test -p neue-lanes`
++- **Set both for the whole session, before the first build**: `export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. They save the memory and most of
++  the disk: seven test programs took 23 GB without the second. One shell that forgot them builds everything again, large.
++- **Building everything takes memory.** On four cores and 16 GB use `-j 3`. `cargo test -p neue-lanes`
+   takes tens of minutes: name the test files you want of it. `cargo run --release -p xtask -- parity` answers every lane in a few minutes,
+   after a long first build. Ask by lane while you work, and the whole before you push.
+-- **The folder `target` fills a disk**: 40 GB after some days of a few tests. `CARGO_INCREMENTAL=0` saves half of it, and what may always go is
++- **The folder `target` fills a disk** all the same after some days. What may always go is
+   `target/debug/incremental` and the test programs (files without an ending in `target/debug/deps`).
++- **`cargo test` stops at the first program that fails**, and the rest are then not run: with several, or after a red one, add `--no-fail-fast`.
+ - **Every test at once** is `tools/release/every-test.py`. `cargo test --workspace` builds 90 GB of programs before it runs one; this needs 15.
+   An ordinary change does not need it here: `rust.yml` runs them all.
+ - **Look at what you drew.** Every picture test draws without a screen. `NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test zen_shots`
+@@ -85,6 +88,9 @@ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warning
+ 
+ ## The kept answers
+ 
++**Ask them before you change anything**: `cargo xtask parity`, and the picture, tool and `_asked` tests of your area, on the commit you begin from. What is red
++then is not yours: write it down, tell kai, and write none of it with your own. Asked afterwards, nobody can tell the two apart, and `--write` keeps both.
++
+ `fixtures/parity/` holds some four hundred files of questions and answers, a **lane** each, and `rust/crates/neue-lanes` asks them of the
+ code. They were written from the Kotlin app; now they are what the app does today. A lane that differs means one of two things:
+ 
+@@ -93,15 +99,17 @@ code. They were written from the Kotlin app; now they are what the app does toda
+   many answers it moved. Read that, then the diff of `fixtures/parity/`: every changed line is a changed behaviour, and the commit says why.
+   A lane that agrees is left as it is.
+ 
++Unsure whether it was red before? Ask it on the commit before yours, in a worktree with a build folder of its own: a shared one reads the other tree's answers.
++
+ **Run the whole of `cargo xtask parity` once your change is written**: it names the lanes that moved, and they are seldom the ones you would
+-guess. One setting moves five, one key two or three, one tool of Ai's three. Then write those, by name. It reads files of the tree as it goes,
++guess. One setting moves five, one key two or three, one tool of Ai's three or four. Then write those, by name. It reads files of the tree as it goes,
+ so change, stash and switch nothing until it is done. A lane that differs prints its cases first, with the kept answer as "Kotlin": the summary
+ is at the end.
+ 
+ - **Put a new row at the end of its list** (a key, a tool). Some lanes ask by place in the list, so a row in the middle moves every answer
+   after it, and nobody can read what changed.
+ - **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. Keep their words
+-  first, on the commit before your change, which takes some ten minutes: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
++  first, on the commit before your change, which takes three to ten minutes: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
+   difference and `--write` both say what changed in words.
+ - **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write --lane` that one first: until then the file does
+   not fit the manifest, and the whole of parity refuses it.
+@@ -128,6 +136,9 @@ a line in its `shots.json`, most often with a flag of its own that `neue-pages/t
+ answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
+ `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
+ 
++**Whole crews** are kept too: `fixtures/crews/`, asked by `cargo test -p neue-runs crews_played` in some eight minutes and written by nobody, since Kotlin wrote them. A tool that
++a crew is offered and Kotlin never had is a line in `TOOLS` of `neue-ai/tests/common/only_here.rs`, and is then left out of what is compared.
++
+ **A new public function of `neue-core` or `neue-store` is asked by a lane**, or `neue-lanes/tests/coverage.rs` is red. Most often one line more in the
+ lane's runner does it, and `--write`. What an asked function reaches may stand in `THROUGH` there instead, with the reason, but only if `neue-core` or a
+ file listed under `users` calls it. A file that has no Kotlin before it stands in `OWN`, with the test that asks all it offers.
+@@ -138,7 +149,7 @@ file listed under `users` calls it. A file that has no Kotlin before it stands i
+ 
+ [In which order, where each part goes and how long each check takes](docs/areas/new-feature.md), for whoever begins a new feature.
+ 
+-1. Write the rule in `neue-core` with a test, then what draws it or calls it.
++1. [Ask the kept answers](#the-kept-answers) first, and say so if one is red already. Then write the rule in `neue-core` with a test, and what draws it or calls it.
+ 2. Run fmt, clippy over the workspace, the tests your area's page names, the whole of `cargo xtask parity`, and
+    `cargo test -p neue-lanes --test coverage --test stale --test rest_law`.
+ 3. Look at a picture of it on a desk and on a phone, in Light and Dark.
+diff --git a/docs/areas/ai.md b/docs/areas/ai.md
+index 0c5423e392..7568792796 100644
+--- a/docs/areas/ai.md
++++ b/docs/areas/ai.md
+@@ -25,24 +25,40 @@ left on screen.
+ 
+ 1. **Its words**: a function in `neue-core/src/ai/ai_tools.rs` (or the `*_tools.rs` of its subject) that returns a `ToolSpec`: name, what it
+    is for, the input's schema, its `ToolGroup`. Set `spec.phase = 2` unless it is part of the first release's harness; a build offers up
+-   to 3. Add it at the end of the list in `ALL`.
++   to 3. A subject's file adds it at the end of its own `all()`; one of no subject goes at the very end of `ALL`, after the `extend`s.
+ 2. **What it is allowed as**:
+    - it only looks: at the end of `READ_ONLY_LISTED` in the same file. Helpers and look-only agents then have it;
+    - it reaches outside the app: `OUTWARD` in `tool_tiers.rs`, and `reads_outside` in `crew/taint.rs` when it brings words in;
+    - it deletes: `spec.destructive = true`;
+-   - it changes a deck: `DECK_CHANGING`; and what it changes, for a crew's scope, in `crew/scope_targets.rs`;
++   - it changes a deck: `DECK_CHANGING`;
+    - none of these: it changes something, and is asked about as a change.
++
++   **Every tool that changes anything, a deck or not, joins two lists more, and some a third.** A test fails without each:
++   - what it touches, for a crew's scope: `crew/scope_targets.rs`;
++   - whether the person reviews what a crew wrote with it: `REVIEWED` in `crew/review_targets.rs`, with its file in `target`, or `UNREVIEWED`
++     under the reason that is true of it. The lane `crew-review` moves. `neue-core --test crew` asks both of every such tool;
++   - if that reason is `NONE_YET`, what the morning report calls the change: `changes` in `report/night/telling.rs`. `neue-core --test nights` asks it.
++
++   And one question no test asks: may a crew do it with nobody there? If it is the person's alone under a crew, it joins `PERSONS_UNDER_A_CREW` in
++   `crew/claim_scope.rs`, and the refusal says so.
+ 3. **What it does**: a line in the `answer` of its group in `neue-pages/src/tools/`, returning `Answer::ok(what the model reads, one line for
+-   the chat)` or `Err(words that teach)`. Long work is done off the window's thread and answered as `Reply::Waits`. A new group is one line in
++   the chat)` or `Err(words that teach)`: which field is wrong, and what to send instead. **Do not ask a field by `must`** as the older tools do: it
++   answers with Kotlin's own `NullPointerException`, which teaches nobody; a new tool says its own words. Long work is done off the window's thread and answered as `Reply::Waits`. A new group is one line in
+    `Host::new`.
+ 4. A tool that writes about a deck asks [the deck's rules](nights.md#hold-one-more-of-ais-doors-to-the-rules) last. One that changes what the person
+    made by hand is a question to them first: [the tray](nights.md#have-ai-ask-before-something-of-yours-is-changed).
+ 5. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law`, then the
+-   [kept answers](../../CLAUDE.md#the-kept-answers): `ai-catalogue`, `ai-tiers` and `crew-claims` move. A case of your tool's own in
+-   `ai-tiers` says what it is allowed as.
++   [kept answers](../../CLAUDE.md#the-kept-answers): `ai-catalogue` moves, and for a tool that changes something `crew-claims` and
++   `crew-review`. Add a case of your tool's own to `ai-tiers`: it says what it is allowed as, and that lane moves by nothing else. A tool that a crew is offered is a
++   line in `only_here.rs` as well ([whole crews](../../CLAUDE.md#the-kept-answers)).
+    `cargo test -p neue-pages --test tools` moves too, by words that count or list the tools: `agent_roles` names each one a look-only agent
+    has, and `context_status` says how much of the conversation the tools take. `NEUE_ANSWERS_WRITE=1` writes them.
+-6. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks.
++6. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks, with no model:
++   that is enough for what it answers and what it changes. To see it at work in a real run, a made-up model calls it: `neue-runs/src/tools_tests.rs`, whose `Room` is the
++   window with the panel and whose `Says` is what the model says to each request. `neue-ai/tests/scripted/` is the same for a run without a window.
++   No test asks a real provider.
++7. **Who is told of it**: a tool's own words reach every model that is offered it. If it is a step of work that a skill teaches
++   (`neue-core/src/ai/skills/`), that skill has to name it, or Ai goes the old way. The lane `ai-skills` moves with its words.
+ 
+ ## Add a kind of conversation
+ 
+diff --git a/docs/areas/crews.md b/docs/areas/crews.md
+index 13745f2ed9..f63ca98c3f 100644
+--- a/docs/areas/crews.md
++++ b/docs/areas/crews.md
+@@ -30,8 +30,9 @@ you write: `git grep` its name.
+ 
+ ## Let a crew use a new tool
+ 
+-A tool that changes something says what it changes in `scope_targets.rs`, and one that reads from outside is named by `reads_outside` in
+-`taint.rs`. Without the first a crew is refused it. Without the second what it brings in passes for the person's own.
++A tool that changes something says what it changes in `scope_targets.rs`; that is no choice, `neue-core --test crew` asks it of every one. What else it joins is in
++[add a tool](ai.md#add-a-tool), step 2, with the question whether a crew may do it at all while nobody is there. One that reads from outside is named by `reads_outside` in
++`taint.rs`: without that, what it brings in passes for the person's own, and no test can know it.
+ 
+ ## Add a limit
+ 
+diff --git a/docs/areas/new-feature.md b/docs/areas/new-feature.md
+index 9883c5b700..d233838179 100644
+--- a/docs/areas/new-feature.md
++++ b/docs/areas/new-feature.md
+@@ -5,10 +5,14 @@ The times are of 1 January 2027, on four cores and 16 GB with everything built o
+ 
+ ## Before the first line
+ 
++**First of all, ask the kept answers, before you change anything**: `cargo xtask parity`, and the picture, tool and `_asked` tests of your area. Say so if one is red
++already, and write none of it with your own. The first stranger to build here did not ask, and took 35 minutes to find that some 300 answers were red before it came.
++
+ 1. **Is it wanted?** kai picks what is built, from [the improvements](../IMPROVEMENTS.md). What a person would see anew is shown to kai before it ships.
+ 2. **May it be stored?** While the way back is open, settings, webs, Prep and decks get no new field. A file of its own beside them is the way
+    ([storage](storage.md#while-the-way-back-is-open)).
+ 3. **Read the area's page** in this folder. It names the files, the tests and how the usual thing is added.
++4. **Set the two settings that keep the disk**, for the whole session and in every shell: `export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`.
+ 
+ ## Where each part goes
+ 
+@@ -40,7 +44,7 @@ If a rule cannot be tested without a window, it stands too high.
+ | --- | --- | --- |
+ | `cargo fmt --all --check` | a second | |
+ | `cargo clippy --workspace --all-targets --locked -- -D warnings` | 3 minutes | a call in a crate you did not open |
+-| `cargo xtask parity` | 12 minutes | an answer you did not know you moved |
++| `cargo xtask parity` | 3 to 12 minutes | an answer you did not know you moved |
+ | `cargo test -p neue-lanes --test coverage --test stale --test rest_law --test guest_law --test settings_places --test log_law` | 3 minutes | a public function no lane asks, a wait nobody named, a door a friend may come to |
+ | `cargo test -p neue-pages --test every_picture --test screen_reader --test every_press --test large_letters` | 5 minutes | a state with no picture, a press with no name, a word cut off |
+ | The other tests of your page, and of whoever calls what you changed: `grep -rl "<its name>" crates/*/tests` | as many as they are | a button another crate's test presses too |
+@@ -48,6 +52,8 @@ If a rule cannot be tested without a window, it stands too high.
+ **The last row is the one that is forgotten.** When seventeen series were laid together on this day, every fall but one was a test in another crate
+ than the change: a word on a page that `neue-operator` reads, a press in front of one that `neue-runs` makes.
+ 
++Several test programs in one `cargo test` stop at the first that fails: add `--no-fail-fast`.
++
+ All of it at once is `tools/release/every-test.py`: two hours, and 15 GB of disk. An ordinary change does not need it here.
+ 
+ ## What GitHub asks besides
+diff --git a/docs/areas/nights.md b/docs/areas/nights.md
+index d9aadecdf4..8fd30e7472 100644
+--- a/docs/areas/nights.md
++++ b/docs/areas/nights.md
+@@ -1,6 +1,7 @@
+ # A night's work: goals, questions, rules, the report
+ 
+-Paths are under `rust/crates/`. How each came to be: `docs/IMPROVEMENTS.md` 122 to 133, and `docs/improve/`.
++Paths are under `rust/crates/`. How they began: `docs/IMPROVEMENTS.md` 122 and 123, and `docs/improve/`.
++The numbers in brackets below are the ones they were planned by; 124 to 133 have no entry there.
+ 
+ **What it does.** Ai works on a deck while nobody is there. It works towards goals that the app judges, asks in a tray where it is unsure, is held to
+ rules made of its own mistakes, and leaves a report of what came of it. The app then plays the deck with what it knew before and with what it knows
+diff --git a/docs/rust/start/proof.md b/docs/rust/start/proof.md
+index 2b2cecc79c..d51864eaab 100644
+--- a/docs/rust/start/proof.md
++++ b/docs/rust/start/proof.md
+@@ -61,7 +61,7 @@ kit's page warned of the one fault (a row that fits a desk is cut on a phone: th
+ | A key | The person's alone: Ai was told to move "with `duel_act`" when it asked for *Mute*, and `tools_law` was red | Said where the words are |
+ | A key | The palette's rows of a page are in the page, not in `commands.rs`; `desk-menu-bar` moves with every key; `ai-catalogue` only with one that Ai may run | Said |
+ | The first page | Nothing said that a key is in the builder's page, whatever page it is for | Said |
+-| Kept answers | A state added to a `shots.json` that nobody drew passes without a word where the folder has no test for it (`takes`) | Said. A test for every folder would be better |
++| Kept answers | A state added to a `shots.json` that nobody drew passes without a word where the folder has no test for it (`takes`) | `neue-pages --test every_picture` asks it of every folder |
+ | `switched.sh` | Its head did not say that `fixtures/whole/` comes first, or how to try it without | Said |
+ 
+ ## A fourth, on the joined tree

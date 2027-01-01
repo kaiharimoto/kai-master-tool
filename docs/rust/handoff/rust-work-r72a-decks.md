@@ -13,6 +13,11 @@
 5. **B1677**: [a patch](cover-stays-here.patch) for `git am`, once usability's series is laid, for it stands on the cover's commits (`25da657318` to `e479ee7813`), which this branch does not have. The switch moves to
    `duel-here/cover.json`: every version's sync holds back only `current.json` in the duel's folder, a Kotlin backup takes all of it, and none looks in a folder it does not know. Tried with those commits on this tree.
 6. The test for every folder of pictures is there: `neue-pages --test every_picture`.
+7. **The pages after a stranger**: [the patch](the-pages-after-a-stranger.patch), for `git apply` on `781d720f37` (the second tree, with the first patch and `new-feature.md` in it), from Reviewer A's sixteen finds.
+   First of all: ask the kept answers before changing anything; and the lists a tool that changes something joins. Of the sixteen, 11 (the words of `parity --words` itself) and 16 (a test that fell once) are no
+   page's. It wants `959c6e9d08` laid, whose test the page names. `fixtures/crews/` gets its line changed once Reviewer A's writer for it is there.
+8. **Present**: B1720 (`95e52bc0ea`), a press beside the slide, a title that says deck once. `fixtures/ui/present/new-lying` is to be written once more: the title's grey words.
+9. **The decks' rules, codes and ban lists**: `a76cbf5618`, `neue-core/tests/deck_codes.rs` and `banlist_edges.rs`, as item 9 below for the rest of `neue-core`'s decks.
 
 # 31 December, on the joined tree (`3903b9609f`)
 
