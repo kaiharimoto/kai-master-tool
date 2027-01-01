@@ -1,9 +1,9 @@
 //! What the person reads: several reports laid into one page, and the app's words for it. The words of others stand beside them, quoted.
 
 use super::report::{
-    AI, ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE, Item, LEFT,
-    Line, NEW, OTHER, OVER, PARTS, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, SWARM, TRAY,
-    UNDONE, UNSEEN, WAITS, WORKING,
+    AI, ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CLAUDE, CREW, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE, Hand,
+    Item, LEFT, Line, NEW, OTHER, OVER, PARTS, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED,
+    SWARM, TRAY, UNDONE, UNSEEN, WAITS, WORKING,
 };
 use crate::ai::goal::record as goal;
 use crate::ai::web::one_line;
@@ -51,7 +51,7 @@ pub struct Asked<'a> {
 }
 
 /// How a thing of a report stands now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Now {
     /// This device has no record that says: it is as it was written.
     Unknown,
@@ -59,8 +59,8 @@ pub enum Now {
     Waits,
     /// It waits for nobody: it was answered, kept, or let go.
     Settled,
-    /// It was taken back.
-    Undone,
+    /// It was taken back, by whose hand as its record says.
+    Undone(Hand),
 }
 
 impl Row {
@@ -197,9 +197,12 @@ pub fn together_on(reports: &[&Report], here: Option<&str>, now: &dyn Fn(&Asked<
                 WAITS | LEFT if !last => {}
                 part if !PARTS.contains(&part) => page.newer += 1,
                 CHANGED if taken_back(r, line) => {}
-                CHANGED if now(&Asked { deck: &r.deck, on: &r.on, line, id: "" }) == Now::Undone => {
-                    page.lay(r, &Line { part: UNDONE.to_string(), ..line.clone() }, now);
-                }
+                CHANGED => match now(&Asked { deck: &r.deck, on: &r.on, line, id: "" }) {
+                    Now::Undone(hand) => {
+                        page.lay(r, &Line { part: UNDONE.to_string(), ..line.clone() }.by_hand(hand), now);
+                    }
+                    _ => page.lay(r, line, now),
+                },
                 _ => page.lay(r, line, now),
             }
         }
@@ -353,6 +356,12 @@ fn as_engines(id: &str) -> String {
     if own { id.to_string() } else { one_line::quoted(id, 60) }
 }
 
+/// One of a thing, as it is said: "line of play".
+#[must_use]
+pub fn one_of(what: &str) -> &'static str {
+    noun(what).0
+}
+
 /// One of a thing, with a capital: "A line", "An agent that needs your answer".
 fn one(what: &str) -> String {
     let (one, _) = noun(what);
@@ -409,6 +418,17 @@ impl Row {
         let read = outside.then(|| "written after reading outside the app".to_string());
         let quiet = kind.into_iter().chain(self.became().map(str::to_string)).chain(read).chain(proven).chain(whose);
         (name.unwrap_or_else(|| self.nameless()), quiet.collect())
+    }
+
+    /// That Claude took it back for the person, with its reason; none where its record names nobody.
+    #[must_use]
+    pub fn by_claude(&self) -> Option<String> {
+        let back = [UNDONE, DROPPED].contains(&self.line.part.as_str()) && self.line.by == CLAUDE;
+        back.then(|| {
+            let why = one_line::flat(&self.line.why, one_line::MAX).replace(['"', '\u{201c}', '\u{201d}'], "");
+            let why = if why.is_empty() { ".".to_string() } else { format!(": {}", in_marks(&why)) };
+            format!("Taken back by Claude, for you{why}")
+        })
     }
 
     /// Where its record is, for one who cannot `opens` it with a press.
@@ -606,6 +626,12 @@ fn ends_with(words: &str) -> String {
     let said = quoted(words);
     let stopped = said.trim_end_matches('\u{201d}').ends_with(['.', '!', '?', '\u{2026}']);
     if stopped { said } else { format!("{said}.") }
+}
+
+/// Words that have no mark of their own in quotation marks, at the end of a sentence.
+fn in_marks(words: &str) -> String {
+    let stop = if words.ends_with(['.', '!', '?', '\u{2026}']) { "" } else { "." };
+    format!("\u{201c}{words}\u{201d}{stop}")
 }
 
 /// How far a goal is, in words.

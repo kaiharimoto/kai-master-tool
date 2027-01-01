@@ -122,6 +122,8 @@ kotlinx_class! {
 pub const AI: &str = "ai";
 /// The names are the person's.
 pub const PERSON: &str = "person";
+/// Claude at the desk took it back, for the person.
+pub const CLAUDE: &str = "claude";
 /// The names are the app's.
 pub const APP: &str = "app";
 
@@ -147,10 +149,37 @@ kotlinx_class! {
         "from" => pub from: Place = Place::default(),
         /// On [`UNDONE`]: the number of the record, in the same place, that it takes back.
         "undoes" => pub undoes: i32 = 0,
+        /// Of what was taken back: [`CLAUDE`] where the record says that it was Claude for the person; empty where it names nobody.
+        "by" => pub by: String = String::new(),
+        /// And why, in Claude's own words and on one line; empty where it gave no reason.
+        "why" => pub why: String = String::new(),
+    }
+}
+
+/// Who took something back, and why, as its record says it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Hand {
+    /// [`Line::by`].
+    pub by: String,
+    /// [`Line::why`].
+    pub why: String,
+}
+
+impl Hand {
+    /// Claude's for the person, with its reason.
+    #[must_use]
+    pub fn of_claude(why: &str) -> Self {
+        Self { by: CLAUDE.to_string(), why: why.trim_matches(['\u{201c}', '\u{201d}']).to_string() }
     }
 }
 
 impl Line {
+    /// Taken back by `hand`.
+    #[must_use]
+    pub fn by_hand(self, hand: Hand) -> Self {
+        Self { by: hand.by, why: hand.why, ..self }
+    }
+
     /// How many it speaks of.
     #[must_use]
     pub fn count(&self) -> usize {

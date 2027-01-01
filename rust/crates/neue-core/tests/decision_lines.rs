@@ -15,6 +15,7 @@ fn a_decision_from_a_file_says_nothing_in_the_apps_voice() {
         who: DecidedWho::Person,
         source: "ai/proposals/d1.json".into(),
         id: words.to_string(),
+        reason: String::new(),
         ops: Vec::new(),
         value: None,
         print: None,

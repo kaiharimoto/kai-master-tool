@@ -1636,6 +1636,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "left",
         "`Reviews::gone` keeps by it what waits of a deleted conversation, as neue-ai's crew_reviews asks",
     ),
+    ("ai/crew/crew_review.rs", "by_claude", "`decision_log::crew` says whose by it, which operator-decisions asks"),
+    ("ai/crew/crew_review.rs", "claudes_reason", "the morning report tells it, which neue-core's nights asks"),
     ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
@@ -4132,6 +4134,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/questions/telling.rs", "telling", "../neue-core/tests/questions.rs"),
     ("ai/report/night/report.rs", "night", "../neue-core/tests/nights.rs"),
     ("ai/report/night/report.rs", "Place", "../neue-core/tests/nights.rs"),
+    ("ai/report/night/report.rs", "Hand", "../neue-core/tests/nights.rs"),
     ("ai/report/night/own.rs", "own", "../neue-core/tests/nights.rs"),
     ("ai/report/night/own.rs", "Own", "../neue-core/tests/nights.rs"),
     ("ai/report/night/taking.rs", "taking", "../neue-core/tests/nights.rs"),

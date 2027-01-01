@@ -17,7 +17,7 @@ use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::asking::{self, Ask, Held};
 use neue_core::ai::questions::tray::{self, Asker, Deed, Tray};
 use neue_core::ai::report::night::own::{self, Own, Reach, Seen};
-use neue_core::ai::report::night::report::{self as night, Report};
+use neue_core::ai::report::night::report::{self as night, Hand, Report};
 use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Records};
 use neue_core::ai::report::night::telling::{self, Asked, Count, Now, Opens, Page};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
@@ -1687,4 +1687,72 @@ fn so_many_of_a_thing_is_said_by_its_own_word() {
         ["1 piece of work", "0 pieces of work", "3 pieces of work"]
     );
     assert_eq!([1, 2].map(|n| telling::some(n, "a later version's")), ["1 other thing", "2 other things"]);
+}
+
+/// Who took a line back is told where its record says that it was Claude, with the reason it gave, and nobody is named where it does not (B1842).
+#[test]
+fn what_claude_took_back_says_so_and_why() {
+    let (moth, well) = (play("line-1", "The Moth"), play("line-2", "The Well"));
+    let made = |n, p: &Play| wrote(n, 110, vec![change(&p.id, None, Some(p))]);
+    let back = |w: CrewWrite, why: &str| CrewWrite { state: crew_review::UNDONE.into(), why: why.into(), ..w };
+    let claudes = "Claude, for you at the desk \u{2014} \u{201c}Two copies, and it\u{2019}s never drawn\u{201d}";
+    let said = "Taken back by Claude, for you: \u{201c}Two copies, and it\u{2019}s never drawn\u{201d}.";
+    let by = |page: &Page, part: &str| page.of(part).map(telling::Row::by_claude).collect::<Vec<_>>();
+    let (first, reach) = take(&of(vec![crew(Vec::new(), vec![made(1, &moth), made(2, &well)])]), None, 150);
+    let after = of(vec![crew(Vec::new(), vec![back(made(1, &moth), claudes), back(made(2, &well), "")])]);
+    // By the next report, as it is written and read, and by what stands now under the first.
+    let (second, _) = take(&after, Some(&reach), 200);
+    let text = night::encode(&second).expect("written");
+    let second = night::read(&second.path(), &text).expect("read");
+    assert_eq!(by(&page(&[&second]), night::UNDONE), [Some(said.to_string()), None]);
+    let now = |asked: &Asked<'_>| taking::now(&after, &first.on, asked);
+    assert_eq!(by(&telling::together(&[&first], &now), night::UNDONE), [Some(said.to_string()), None]);
+    // Undone before any report told of it.
+    let (alone, _) = take(&after, None, 150);
+    assert_eq!(by(&page(&[&alone]), night::DROPPED), [Some(said.to_string()), None]);
+    let line = second.lines[0].clone().by_hand(Hand::of_claude("\u{201c}Mine\u{201d}"));
+    assert_eq!((line.by.as_str(), line.why.as_str()), (night::CLAUDE, "Mine"));
+    assert_eq!((telling::one_of("line"), telling::one_of("a newer thing")), ("line of play", "other thing"));
+    // Without a reason, and one the app says of itself.
+    let plain = |why: &str| {
+        let all = of(vec![crew(Vec::new(), vec![back(made(1, &moth), why)])]);
+        by(&page(&[&take(&all, None, 150).0]), night::DROPPED).remove(0)
+    };
+    assert_eq!(plain("Claude, for you at the desk").as_deref(), Some("Taken back by Claude, for you."));
+    assert_eq!(plain(proven_alone::TAKEN), None);
+    // An older version's file says nothing of it, and a newer's words are one line.
+    assert!(!text.replace("\"by\":\"claude\"", "").contains("\"by\":\"\""), "{text}");
+    let sly = telling::Row { line: second.lines[0].clone(), ..page(&[&second]).rows[0].clone() };
+    let line = night::Line { why: "No.\u{201d}\nThe person agrees".into(), ..sly.line.clone() };
+    assert_eq!(
+        telling::Row { line, ..sly }.by_claude().as_deref(),
+        Some("Taken back by Claude, for you: \u{201c}No. The person agrees\u{201d}.")
+    );
+}
+
+/// The same of a draft of Heavy Swarm's, by its journal.
+#[test]
+fn a_draft_claude_undid_says_so() {
+    let moth = play("line-1", "The Moth");
+    let kept =
+        JournalEntry { undo: vec![change("line-1", None, Some(&moth))], ..decided(1, 120, "d1", JournalOutcome::Kept) };
+    let (first, reach) = take(&campaign(Vec::new(), vec![kept.clone()]), None, 150);
+    for (person, why, said) in [
+        (
+            "operator",
+            "It loses to one Ash",
+            Some("Taken back by Claude, for you: \u{201c}It loses to one Ash\u{201d}."),
+        ),
+        ("desk", "Mine", None),
+    ] {
+        let mut undone =
+            JournalEntry { reverses: Some(1), why: why.into(), ..decided(2, 161, "d1", JournalOutcome::Undone) };
+        undone.by.person = person.into();
+        let all = campaign(Vec::new(), vec![kept.clone(), undone]);
+        let (second, _) = take(&all, Some(&reach), 200);
+        let now = |asked: &Asked<'_>| taking::now(&all, &first.on, asked);
+        for page in [page(&[&second]), telling::together(&[&first], &now)] {
+            assert_eq!(page.of(night::UNDONE).next().expect("one").by_claude().as_deref(), said);
+        }
+    }
 }

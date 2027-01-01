@@ -4,6 +4,7 @@ use neue_pages_common as common;
 
 use common::crews::{Acts, over};
 use common::window::Window;
+use neue_core::ai::chat::{AiSession, ChatTurn};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use neue_core::ai::crew::proven_alone;
@@ -229,6 +230,54 @@ fn only_what_was_made_here_is_taken_back_from_here() {
     acts.changes(|kept| kept.nights = Some(after));
     settles(&mut w);
     assert!(undoes(&w).is_empty() && w.mentions("aken back"), "{:?}", w.said());
+}
+
+/// What Claude at the desk took back says so where it stands, with the reason; and Ai, asked where the line has gone, answers from the same report
+/// (B1842).
+#[test]
+fn what_claude_took_back_is_said_to_the_person_and_by_ai() {
+    let (mut w, acts) = desk();
+    let writes = || vec![write(1, "Lantern into the Harbour"), write(2, "The Moth"), write(3, "The Well")];
+    let before = read(vec![("c1", 1_000, writes(), HERE)]);
+    let mut after = before.clone();
+    let why = "Claude, for you at the desk \u{2014} \u{201c}It needs three cards, and we hold two\u{201d}";
+    if let Some(writes) = &mut after.records.crews[0].writes {
+        (writes[0].state, writes[0].why) = (crew_review::UNDONE.into(), why.into());
+        writes[2].state = crew_review::UNDONE.into();
+    }
+    there(&mut w, &acts, before);
+    let session = AiSession {
+        turns: vec![ChatTurn::user("Where is the line?", None, 1, Vec::new())],
+        deck_id: Some(DECK.into()),
+        ..AiSession::new("conv-1")
+    };
+    w.hands.app.with(|host: &mut neue_pages::tools::Host, _| host.talk.session = Some(session));
+    let asks = |w: &mut Window, query: &str| {
+        let input = format!(r#"{{"query":"{query}","deck_id":"{DECK}"}}"#);
+        common::mapper::asked(w, "playbook_search", &input).1
+    };
+    assert!(!asks(&mut w, "lantern harbour").contains("Not in it any more"));
+    // Undone meanwhile, and no report was opened since: it is asked again of what stands.
+    acts.changes(|kept| kept.nights = Some(after));
+    let said = asks(&mut w, "harbour lantern");
+    let line = "- \u{201c}Lantern into the Harbour\u{201d}, a line of play: Taken back by Claude, at the desk for the person: \u{201c}It needs three \
+                cards, and we hold two\u{201d}.";
+    assert!(said.contains(line) && !said.contains("The Well") && !said.contains("The Moth"), "{said}");
+    // Asked of nothing it has by name, both are told; what nobody put a name to is said to be that.
+    let said = asks(&mut w, "clock");
+    assert!(
+        said.contains(line)
+            && said.contains("\u{201c}The Well\u{201d}, a line of play: Taken back. The record names nobody"),
+        "{said}"
+    );
+    w.click("ai:nights");
+    settles(&mut w);
+    let words = "Taken back by Claude, for you: \u{201c}It needs three cards, and we hold two\u{201d}.";
+    assert!(w.says(words) && w.says("Taken back"), "{:?}", w.said());
+    look(&w, "nights-taken-back");
+    // Whoever is no person's own answer reads what the playbook holds and no more.
+    w.hands.app.with(|host: &mut neue_pages::tools::Host, _| host.talk.session = None);
+    assert!(!asks(&mut w, "clock").contains("Not in it any more"));
 }
 
 /// What the app kept by itself nobody has decided: its Undo is on the page as on the crew's own.

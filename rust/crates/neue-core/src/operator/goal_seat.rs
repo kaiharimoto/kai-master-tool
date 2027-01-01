@@ -338,6 +338,7 @@ pub fn decisions(book: &GoalBook, source: &str) -> Vec<Decision> {
         who: who(by),
         source: source.to_string(),
         id: one_line::called(id, NAME),
+        reason: String::new(),
         ops: Vec::new(),
         value: None,
         print: None,

@@ -679,6 +679,28 @@ Reviewer C wrote the same 2–1 down each way it can be and asked every page wha
   with the reason.
 - **Found on the way**: *Test scores* looked for the duels' records in `records/`, where there are none, and so never settled what Ai had called of a duel. It reads `duel/records/` now.
 
+- **B1861 and B1862** are in the same commit: the proposals' score read Prep's document alone, and *Test scores* looked in `records/`. By its lines Kotlin has neither (`AiProposals.kt` reads the
+  ledger, `AiPredict.kt` the table's results).
+- Reviewer C: yes, with a best of three played through the Lounge's own window. Of two matchups with one deck the last made lends its cover cards now, as on every page. **Left**: of a match
+  with no Game 1 written down, the draws of an earlier one with the same opponent count too, which offers one *Game* more than there is.
+
+# Who took a line back, and why (B1842), 1 January
+
+Claude at the desk takes back one line of a night's work, with a reason. The morning report said "Taken back", and Ai could not say where the line had gone.
+
+- **The report**: "Taken back by Claude, for you: “It needs three cards, and we hold two”." under the line. Without a reason, "Taken back by Claude, for you." Where the record names nobody it is
+  "Taken back", as before: the person's own undo says nothing of itself, and nor does one of Claude's from before B1800. `desk_digest` has the same words.
+- **Kept in the night's own file** as two fields of a line, `by` and `why`, empty by default. Only the Rust app makes these files. What stands now is read from the crew's record or Heavy Swarm's
+  journal, so a report of yesterday says it too.
+- **Ai** answers by `playbook_search`, in the panel and to the person alone: under what it found stands what of a night's work was taken back and is in the playbook no more, by whom and why. Those that
+  the query names, or the last five. An exam, the lab and a swarm's agent are told nothing of it.
+- **Nowhere the person's own no**: in Heavy Swarm an undo of Claude's was counted as theirs, "you reversed 2 of its last 10", which paused the advisor for a kind of draft, and its reason was handed to
+  the advisor as the person's. Kotlin does both, by reading. It counts for neither now. The list of decisions names Claude (B1800, r68a).
+- **Four small files and a test are r68a's**, taken as they stand there, for `by_claude` and `claudes_reason`: the join has nothing to settle in them. Without r68a's undo that writes the name, nothing
+  is said, as today.
+- **Left**: what the app kept by itself and Claude took back names nobody, since an older build goes by exactly those words to keep no more by itself (r68a). The review of a crew in the panel still
+  shows no more of an undone line.
+
 # The small mistakes of the seminars' files, 1 January
 
 1,097 planted that compile; 885 are noticed now (769 before `tests/seminars/small.rs`), 191 get through and 21 are reached by no test. All were read by their line, and this is why each was left. **Read, not proved.**

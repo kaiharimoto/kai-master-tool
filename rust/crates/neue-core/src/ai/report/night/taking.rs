@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use super::own::{Mark, Own, Reach, Seen};
 use super::report::{
     self, AI, ANSWERED, APP, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE,
-    Item, LEFT, Line, NEW, OTHER, OVER, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, SWARM,
-    TRACES, TRAY, UNDONE, UNSEEN, Unread, WAITS, WORKING,
+    Hand, Item, LEFT, Line, NEW, OTHER, OVER, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED,
+    SWARM, TRACES, TRAY, UNDONE, UNSEEN, Unread, WAITS, WORKING,
 };
 use super::telling::{Asked, Now};
 use crate::ai::crew::claim_scope;
@@ -38,6 +38,8 @@ use crate::sync::sha256;
 
 /// The longest name of a thing, in characters.
 pub const NAME: usize = 100;
+/// The longest reason of Claude's that is told, in characters: as long as one is kept with a crew's write.
+const WHY: usize = 300;
 /// What the conversations of a campaign's units begin with: their work is told by the campaign's own records, and not twice.
 const UNITS: &str = "swarm-";
 
@@ -451,6 +453,8 @@ fn line(part: &str, what: &str, from: Place, at: i64) -> Line {
         at,
         from,
         undoes: 0,
+        by: String::new(),
+        why: String::new(),
     }
 }
 
@@ -476,7 +480,7 @@ fn crew_told(
     let writes = || crew.writes.iter().flatten();
     for w in writes().zip(&new).filter(|(w, new)| **new && mine(w)).map(|(w, _)| w) {
         let part = if w.state == crew_review::UNDONE { DROPPED } else { CHANGED };
-        report.lines.extend(wrote(w, part, stands, &place(w.n)));
+        report.lines.extend(wrote(w, part, stands, &place(w.n)).into_iter().map(|l| l.by_hand(took_back(w))));
     }
     // One that was told as changed and has been taken back since: it has no new number, and is told by the old one.
     let took = |told: &[i32]| -> Vec<i32> {
@@ -487,7 +491,8 @@ fn crew_told(
         let told = going.told(&key, took);
         for w in writes().filter(|w| w.state == crew_review::UNDONE && told.contains(&w.n)) {
             let lines = wrote(w, UNDONE, stands, &place(w.n));
-            report.lines.extend(lines.into_iter().map(|l| Line { at: report.to, undoes: w.n, ..l }));
+            let back = |l: Line| Line { at: report.to, undoes: w.n, ..l }.by_hand(took_back(w));
+            report.lines.extend(lines.into_iter().map(back));
         }
     }
     // One that the tray asks about waits there, and is told by its question.
@@ -674,6 +679,18 @@ fn plays(changes: &[EntryChange], outside: bool, stands: Stands<'_>, of: &Line) 
 }
 
 /// What a write of an agent's changed, as lines of `part`.
+/// Whose hand took a crew's write back, as its record says: nobody's where that names nobody, as with the person's own and with those of before
+/// Claude's were written down as its own (B1800).
+fn took_back(w: &CrewWrite) -> Hand {
+    let claudes = w.state == crew_review::UNDONE && w.by_claude();
+    if claudes { Hand::of_claude(&w.claudes_reason()) } else { Hand::default() }
+}
+
+/// The same of a draft of Heavy Swarm's.
+fn reversed(e: &JournalEntry) -> Hand {
+    if e.by.person == keep_journal::OPERATOR { Hand::of_claude(&one_line::flat(&e.why, WHY)) } else { Hand::default() }
+}
+
 fn wrote(w: &CrewWrite, part: &str, stands: Stands<'_>, place: &Place) -> Vec<Line> {
     let base = Line { whose: AI.to_string(), outside: w.tainted(), ..line(part, "", place.clone(), w.at) };
     let of = |what: &str, items: Vec<Item>| vec![Line { what: what.to_string(), items, ..base.clone() }];
@@ -739,9 +756,9 @@ fn campaign_told(c: &Campaign, stands: Stands<'_>, going: &mut Going<'_>, report
             JournalOutcome::Undone if new(e.n) => match kept.filter(|k| !new(k.n)) {
                 Some(k) => {
                     let lines = plays(&k.undo, e.outside_sourced(), stands, &base(UNDONE));
-                    report.lines.extend(lines.into_iter().map(|l| Line { undoes: k.n, ..l }));
+                    report.lines.extend(lines.into_iter().map(|l| Line { undoes: k.n, ..l }.by_hand(reversed(e))));
                 }
-                None => report.lines.push(Line { items: draft(), ..base(DROPPED) }),
+                None => report.lines.push(Line { items: draft(), ..base(DROPPED) }.by_hand(reversed(e))),
             },
             JournalOutcome::Refused if new(e.n) => report.lines.push(Line { items: draft(), ..base(DROPPED) }),
             _ => {}
@@ -861,7 +878,7 @@ pub fn now(all: &Records, here: &str, asked: &Asked<'_>) -> Now {
         let standing = keep_journal::standing(journal).into_iter().find(|e| Some(e.draft.as_str()) == draft);
         return match standing {
             None => Now::Unknown,
-            Some(e) if e.outcome == JournalOutcome::Undone && e.n > place.n => Now::Undone,
+            Some(e) if e.outcome == JournalOutcome::Undone && e.n > place.n => Now::Undone(reversed(e)),
             Some(e) => of(e.outcome == JournalOutcome::Held),
         };
     }
@@ -876,7 +893,7 @@ pub fn now(all: &Records, here: &str, asked: &Asked<'_>) -> Now {
     let n = if place.n > 0 { Some(place.n) } else { id.parse().ok() };
     match crew.writes.as_ref().and_then(|all| all.iter().find(|w| Some(w.n) == n)) {
         None => Now::Unknown,
-        Some(w) if w.state == crew_review::UNDONE => Now::Undone,
+        Some(w) if w.state == crew_review::UNDONE => Now::Undone(took_back(w)),
         Some(w) => of(w.pending() && w.tainted()),
     }
 }

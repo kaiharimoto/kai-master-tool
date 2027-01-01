@@ -54,6 +54,9 @@ by the old one. **In doubt a form refuses nothing.**
 `report.rs`: a version that does not know it says that there is something newer, and counts it. A number a record does not have is not in the
 report. A new kind of record has a line in `Place::file`, so that the report can say where it is from.
 
+A line that was taken back says whose hand it was where its record does (`Line::by`, `why`), and `playbook_search` tells the person's own Ai the same (`nights::taken_back`). What Claude undoes is
+never read as the person's own no.
+
 ## What breaks when done wrong
 
 - **Something in one of these files believed.** A question with a yes in it, a goal marked done, a report with an Undo: each may have come from

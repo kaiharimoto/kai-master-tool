@@ -195,6 +195,11 @@ pub fn by_advisor(e: &JournalEntry) -> bool {
         && e.outcome != JournalOutcome::Waiting
 }
 
+/// Whether Claude at the desk decided it: for the person, and never their own word on the advisor (B1842).
+fn by_claude(e: &JournalEntry) -> bool {
+    e.by.person == keep_journal::OPERATOR
+}
+
 /// `KeeperCalibration.reviews(all)`: each decision the person looked at, with their final word on it, read down its reversals.
 #[must_use]
 pub fn reviews(all: &[JournalEntry]) -> Vec<(&JournalEntry, Review)> {
@@ -207,7 +212,7 @@ pub fn reviews(all: &[JournalEntry]) -> Vec<(&JournalEntry, Review)> {
                 *last = e;
             }
         }
-        if let Some(of) = e.agrees {
+        if let Some(of) = e.agrees.filter(|_| !by_claude(e)) {
             *agreed.entry(of).or_insert(false) |= e.sampled;
         }
     }
@@ -219,17 +224,20 @@ pub fn reviews(all: &[JournalEntry]) -> Vec<(&JournalEntry, Review)> {
         let agreement = agreed.get(&e.n);
         let mut touched = agreement.is_some();
         let mut sampled = agreement.copied().unwrap_or(false);
-        let mut last = e;
+        let (mut last, mut word) = (e, e);
         let mut seen = HashSet::new();
         while seen.insert(last.n)
             && let Some(by) = next.get(&last.n)
         {
-            touched = true;
-            sampled |= by.sampled;
             last = by;
+            if !by_claude(by) {
+                touched = true;
+                sampled |= by.sampled;
+                word = by;
+            }
         }
         if touched {
-            out.push((e, Review { agreed: last.outcome == e.outcome, sampled }));
+            out.push((e, Review { agreed: word.outcome == e.outcome, sampled }));
         }
     }
     out
@@ -286,7 +294,7 @@ pub fn sample<'a>(
 pub fn precedents(all: &[JournalEntry], cls: Cls) -> Vec<String> {
     let by_n: HashMap<i32, &JournalEntry> = all.iter().map(|e| (e.n, e)).collect();
     let reverses = |e: &&JournalEntry| e.reverses.and_then(|n| by_n.get(&n)).is_some_and(|r| of(r) == cls);
-    all.iter().filter(|e| !kotlin::is_blank(&e.why)).filter(reverses).map(|e| e.why.clone()).collect()
+    all.iter().filter(|e| !kotlin::is_blank(&e.why) && !by_claude(e)).filter(reverses).map(|e| e.why.clone()).collect()
 }
 
 /// `KeeperCalibration.heldUp(all, cls, contradicted)`: of the drafts the advisor kept in a class, how many no check has

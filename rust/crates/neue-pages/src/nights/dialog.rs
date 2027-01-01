@@ -125,6 +125,8 @@ fn thing(kit: &Kit, app: &App, line: &Line) -> Node {
     }
     if line.undo.is_some() {
         ways.push(does(kit, "Undo", format!("{UNDO}{}", keyed(line))));
+    } else if let Some(words) = row.by_claude() {
+        parts.push(kit.words(&words, false, true));
     } else if back {
         // In the place of its Undo and as high, so that nothing under it moves.
         ways.push(kit.action("Taken back", ActionStyle { disabled: true, ..ActionStyle::default() }));

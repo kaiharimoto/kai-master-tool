@@ -8,11 +8,13 @@ pub(crate) mod dialog;
 pub use dialog::open;
 
 use neue_core::ai::crew::proven_alone;
+use neue_core::ai::playbook::playbook::Kind;
 use neue_core::ai::report::night::own::{self, Own, Seen};
-use neue_core::ai::report::night::report::{CHANGED, CREW, Report};
+use neue_core::ai::report::night::report::{CHANGED, CREW, DROPPED, Report, UNDONE};
 use neue_core::ai::report::night::taking::{self, Read};
 use neue_core::ai::report::night::telling::{self, Opens, Page, Row, Said};
 use neue_core::ai::web::one_line;
+use neue_core::kotlin;
 
 use crate::ai::crews;
 use crate::shell::{App, Held, Note};
@@ -20,6 +22,8 @@ use crate::tools::{known_file, write_file};
 use crate::tray;
 use crate::work::{Came, Work};
 
+/// How many of what was taken back Ai is told where it asked for none of them by name.
+const GONE: usize = 5;
 /// The most reports that can be gone back to.
 const MOST: usize = 40;
 
@@ -228,6 +232,47 @@ pub(crate) fn stands(app: &mut App) {
     }
 }
 
+/// Whether the reports are on their way to being read, or read again as the crews have said since that something is another.
+pub(crate) fn begins_reading(app: &mut App) -> bool {
+    stands(app);
+    being_read(app)
+}
+
+/// Whether they are still being read.
+pub(crate) fn being_read(app: &App) -> bool {
+    here(app) && app.held::<Nights>().is_some_and(Nights::reads)
+}
+
+/// What the morning reports say was taken back of `deck`'s playbook and is there no more (`has`, by an entry's id), the newest first, each in a line
+/// for Ai: whoever asks it where a line has gone is told whose hand it was and why, as far as the record says (B1842). Where `query` names one,
+/// those it names; else the last few.
+pub(crate) fn taken_back(app: &App, deck: &str, query: &str, has: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let Some(nights) = app.held::<Nights>().filter(|_| here(app)) else { return Vec::new() };
+    let query = kotlin::lowercase(kotlin::trim(query));
+    let mut told: Vec<(&str, String, String)> = Vec::new();
+    for row in nights.laid.pages.iter().flat_map(|page| &page.rows).map(|line| &line.row) {
+        let Some(item) = row.item.as_ref().filter(|i| !i.name.is_empty() && !has(&i.id)) else { continue };
+        let back = row.line.part == UNDONE || row.line.part == DROPPED && row.line.from.kind == CREW;
+        // A name that somebody outside may have given is not told here.
+        let plays = back && !row.line.outside && Kind::of(Some(&row.line.what)).is_some();
+        if !plays || row.deck != deck || told.iter().any(|(id, ..)| *id == item.id) {
+            continue;
+        }
+        let by = row.by_claude().map_or_else(
+            || "Taken back. The record names nobody: it may have been the person".to_string(),
+            |words| words.replacen("for you", "at the desk for the person", 1),
+        );
+        let words = format!("- {}, a {}: {}", row.name(), telling::one_of(&row.line.what), by);
+        told.push((&item.id, kotlin::lowercase(&item.name), words));
+    }
+    let named = |name: &str| {
+        let words: Vec<&str> = query.split(' ').filter(|w| !w.is_empty()).collect();
+        !words.is_empty() && words.iter().all(|w| name.contains(w))
+    };
+    let those: Vec<String> = told.iter().filter(|(_, name, _)| named(name)).map(|(.., words)| words.clone()).collect();
+    if those.is_empty() { told.into_iter().take(GONE).map(|(.., words)| words).collect() } else { those }
+}
+
 /// New reports were made here: they are read, and the person is told once they are.
 pub fn made(app: &mut App) {
     if here(app) {
@@ -320,6 +365,7 @@ pub fn told(read: &Read, back: usize, says: &Says<'_>) -> Result<String, String>
             let named = |words: &str| one_line::quoted(words, one_line::MAX);
             known.extend((says.deck)(&l.row.deck).map(|deck| format!("deck {}", named(&deck))));
             known.extend(Some(&l.on).filter(|on| !on.is_empty()).map(|on| format!("on {}", named(on))));
+            known.extend(l.row.by_claude());
             known.extend(l.row.line.from.file().map(|file| format!("ai/{file}")));
             line(&format!("  {name} [{}]", known.join("; ")));
         }
