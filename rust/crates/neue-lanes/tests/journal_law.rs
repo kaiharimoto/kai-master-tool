@@ -53,7 +53,8 @@ const fn reader(
 }
 
 /// What counts crashes, and so asks for them and not for the entries.
-const COUNT: [(&str, &str); 8] = [
+const COUNT: [(&str, &str); 9] = [
+    ("neue-host/src/guard.rs", "restarted"),
     ("neue-host/src/crash.rs", "crashes"),
     ("neue-host/src/crash.rs", "at_launch"),
     ("neue-host/src/crash.rs", "loop_trace"),
@@ -157,6 +158,13 @@ const CRASHES: Journal = Journal {
             &[],
             &["CAUGHT", "UNCLEAN", "NATIVE", "GUARD"],
             "two runs that crashed at start, whatever way; never the guard's",
+        ),
+        reader(
+            "neue-host/src/guard.rs",
+            "restarted",
+            &[],
+            &["CAUGHT", "UNCLEAN", "NATIVE", "GUARD"],
+            "when the last crash was, by which a deck's copy is as it was left or older, by `crashes`",
         ),
         reader(
             "neue-host/src/guard.rs",

@@ -496,7 +496,7 @@ impl Host {
                     name => format!("Your deck \u{201c}{name}\u{201d}"),
                 };
                 // The copy is of the moment it broke, unless there was no room for another than an earlier one.
-                let broke = crash::entries(root).iter().map(|entry| entry.at).max();
+                let broke = crash::crashes(root).iter().map(|entry| entry.at).max();
                 let was = broke.and_then(|at| earlier(file, at.saturating_add((self.app.zone)(at))));
                 let was = was.map_or_else(|| "as you left it".to_string(), |when| format!("as it was at {when}"));
                 format!("{} {deck} is {was}.", crash::SAID)
