@@ -253,6 +253,16 @@ pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object], ctx: &Context)
         let Some(title) = primitive(o, "title")?.filter(|t| !blank(t)) else { continue };
         let id = primitive(o, "id")?.unwrap_or_default();
         let at = chapter_at(book, id, title);
+        // Not Kotlin's: it stood there twice, each of its blocks under the same id, and whatever is done by an id was done to one of them.
+        if let Some(c) = at.filter(|at| used.contains(at)).and_then(|at| book.chapters.get(at)) {
+            return Ok(refused(
+                book,
+                format!(
+                    "Not set: two of these are the one chapter \"{}\" [{}]. Name each chapter once.",
+                    c.title, c.id
+                ),
+            ));
+        }
         used.extend(at);
         let mut chapter = at.and_then(|at| book.chapters.get(at).cloned()).unwrap_or_else(|| Chapter::new(id, title));
         chapter.title = title.to_string();
