@@ -333,6 +333,16 @@ impl MatchTable {
         (self.on_move)(&self.game);
     }
 
+    /// The cue's moves counted from none: those made until now.
+    pub(super) fn counts_anew(&mut self) -> i32 {
+        std::mem::take(&mut self.cue.moves)
+    }
+
+    /// Those made before counted in again.
+    pub(super) fn counts_on_from(&mut self, moves: i32) {
+        self.cue.moves = self.cue.moves.saturating_add(moves);
+    }
+
     /// What each seat is asked about by a move of this cue: nothing while it resolves its own link.
     fn windows(&self, seat: i32) -> [String; 2] {
         let resolving = match_law::resolving(self.state(), seat, self.cue.kind);

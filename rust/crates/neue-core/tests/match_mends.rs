@@ -105,7 +105,11 @@ impl Sat {
 
     /// The match's table, seat 1 cued.
     fn table(self, kind: CueKind) -> MatchTable {
-        let rules = MatchRules { pace_ms: 0, ..MatchRules::default() };
+        self.ruled(kind, MatchRules::default())
+    }
+
+    fn ruled(self, kind: CueKind, rules: MatchRules) -> MatchTable {
+        let rules = MatchRules { pace_ms: 0, ..rules };
         let mut t = MatchTable::new(self.game, Rc::new(bench::kit().catalog), rules, Reaches::default());
         t.begin_cue(1, Some(kind));
         t
@@ -133,6 +137,26 @@ fn two_monsters_of_equal_atk_both_leave() {
     // What battle does not send away is still the other player's.
     assert!(door.ops(&["g om4"]).1);
     assert!(in_gy(&t, attacker) && in_gy(&t, target) && !in_gy(&t, other));
+}
+
+/// The cue's last move was the first half of a battle: the monster was destroyed, and nobody took the
+/// life points off it.
+#[test]
+fn a_battle_is_made_whole_on_the_last_move_of_a_cue() {
+    for cue_moves in [2, 3] {
+        let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100; 5]]);
+        let target = sat.monster(0, PAWN_1500, 1, CardPosition::FaceUpAtk);
+        sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        sat.battle();
+        let mut t = sat.ruled(CueKind::Play, MatchRules { cue_moves, ..MatchRules::default() });
+        let mut door = MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit());
+        assert!(!door.ops(&["a m3 om2"]).1);
+        assert!(door.settle(), "the battle is made with {cue_moves} moves");
+        // And what the cue has made is not begun anew by it.
+        assert!(door.ops(&["m2"]).1, "{cue_moves} moves are spent");
+        assert!(in_gy(&t, target));
+        assert_eq!(t.state().seat(0).expect("a seat").lp, 7400, "{cue_moves} moves");
+    }
 }
 
 /// The app's search, or one that is told to stop before it has weighed anything.
