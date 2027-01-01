@@ -649,14 +649,16 @@ impl Sheet<'_> {
 
     fn record(&self) -> Node {
         let here = if self.app.android { "device" } else { "computer" };
+        let (page, press) =
+            if self.app.builder.form.touch() { ("Present", "tap") } else { ("Present (Ctrl 6)", "click") };
         self.column(
             16.0,
             vec![
-                self.ink(
-                    "Present (Ctrl 6) records deck profiles for YouTube: present your slides, and your camera, your voice \
-                     and every click are recorded; then the video is made from them, the slides drawn to the pixel with you \
+                self.ink(&format!(
+                    "{page} records deck profiles for YouTube: present your slides, and your camera, your voice \
+                     and every {press} are recorded; then the video is made from them, the slides drawn to the pixel with you \
                      in the camera's zone.",
-                ),
+                )),
                 devices::Step::draw(self.kit, self.app, self.column),
                 self.actions(vec![
                     self.action(RECORDS, "These are the ones", false),
