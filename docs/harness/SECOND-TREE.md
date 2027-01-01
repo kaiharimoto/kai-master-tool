@@ -69,7 +69,7 @@ is found from now on. Reviewer A read what r710a-sync settled by hand, against b
 | 32 | r72a-decks, for the next round | `2bc1c48117` (B1679, a video's large cards), `ed703c6b4b` (LATER 82's other half: a show and an export ask for the originals first); then `docs/rust/handoff/cover-stays-here.patch` at `7d9370cebf` (B1677), after usability's covers; reviewer A: yes | hunt/pages: yes to both, by reading. A talk with a card the pool does not know waits ten seconds at each render (told to r72a-decks, no reason to wait) |
 | 33 | r713, in this round if its yes is there in time | `bc0601b18a` (B1697) | Reviewer A: yes |
 | 34 | r64b-studying, for the next round | `7912065659` (B1696); `2fef28f1d5`, `2c0d1a92b9` (B1663, once kai has seen it), with B1660 to B1662 before them where they are not in yet | reviewer B reads |
-| 35 | r78a, for the next round | `a0e9fa2adc`, `05ab547f28` (B1674), `0dd9a7c94e` (B1665 knows its deck by the name it has now), `5e3fdc633c` (the walk) | hunt/pages reads; run 53125599294 |
+| 35 | r78a, for the next round | `a0e9fa2adc`, `05ab547f28` (B1674), `0dd9a7c94e` (B1665 knows its deck by the name it has now), `5e3fdc633c` (the walk), `bf9b7de83c` (an app ended between the write and the rename, and five small mistakes) | hunt/pages reads; run 53125599294 is at `5e3fdc633c` |
 | 36 | r67b-apps, for the next round | `21e0f72bb1` (B1678), `46df49b1e0` (B1675, B1676, B1701, B1702) | Reviewer A: yes |
 | 37 | usability, for the next round | `3f11a7d698`, `d4d5eef460`, `040b69e97d`, and `9567c03d93` where it is not in yet | Critic A: yes; kai sees laid-tree-mends.md first (TO-SHOW 14) |
 

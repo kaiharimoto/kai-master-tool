@@ -45,6 +45,33 @@ started by the lead alone. **Push after every step**: the usage may end in the m
 | release-prep/installs | kai's three devices over one sync folder as the week goes: 1.90.3 on one, 1.3.9 and 1.5.15 on the others, in each order the page lets them move | Reviewer A |
 | Reviewers A and B | The second tree against 1.90.3 as one difference: what two series do together. A the stores and the pages, B Ai's harness, the World and sound | The owner of what falls |
 
+**What each is at now** (1 January, 10:50 UTC; the word of the lead that gave it stands before this line where the two differ):
+
+| Session | At now | Then | Reader |
+| --- | --- | --- | --- |
+| release-prep/installs | **Before all else: the check of kai's week on three devices**, which passed over six kinds of loss (r76b), mended, each kind planted, the weeks played again, with forced ends; B1710 first if it is within the hour | There and back on the second tree; the update from the week's commit to it | r76b; hunt/platform for B1710 |
+| r710a-sync | 407 lanes and the pages on `7a5a5203c5` | `switched.sh` with `true-words.sh` so that the closed stage runs through; then the next round | Reviewer A |
+| hunt/duel | B1709, B1698 | B1705 | Reviewer C |
+| hunt/ai | Small mistakes in `ai/wire`, `ai/cli`, `agent_loop.rs` | The two numbers for IMPROVEMENTS 134 | Reviewer B |
+| r67c | B1695 | B1683 with a picture | Reviewer B |
+| improve-a | `4d47ce9245` by the road *New duel* takes; B1708 | Entry 110's rest as a form with pictures | Critic A, Reviewer C |
+| r68a | B1690 to B1693; B1601's steps 3 to 5 | Its trial with two computers | Reviewer B, critic A |
+| release-prep/security | Every answer of the desk's tools | Random input at every door that takes words from outside | Reviewer B |
+| r64b | B1706, a lesson's review left open (B1663) | Small mistakes in seminar and study | Reviewer B |
+| r62-book | B1707 | Small mistakes in `ai/report/book` | Critic A, Reviewer B |
+| r67b-apps | B1701 on the week's commit; the table of what starts, spends or lets somebody in and comes back whole | 1.3.9's half of `every_age.rs`; `backup.rs` | Reviewer A |
+| hunt/platform | B1672's Android half; the five long walks of the second tree on Android, read | What Android's side says when the system says no | hunt/pages |
+| r712 | Small mistakes in `lounge`; its long evenings' numbers for SLOW.md | The page's keys with r713 | Reviewer C |
+| r713 | What run 53124893784 heard; B1700 | LATER 85 | Reviewer C |
+| r78a | One whole event day on a phone, nine rounds and a cut, with everything that happens to a phone | The time the checks take: the twenty longest tests | hunt/pages |
+| r76b | B1699 measured; the soak 53125505525 | The second reading of kai's week on three devices | Reviewer C |
+| hunt/pages | r78a's five; one long evening over all pages with a memory | Controls that are off with no reason told | Reviewer A |
+| r72a-decks | The pages for whoever begins a feature, after Reviewer A's stranger | Small mistakes in the decks' legality and codecs | hunt/pages |
+| usability | B1704; rows 15 and 16 of TO-SHOW | A whole Lounge duel by the help page alone | Reviewer C, critic A |
+| Reviewer A | A stranger's trial of the pages: one tool of Ai's | What comes in | |
+| Reviewer B, Reviewer C | The mends as they are pushed | The duel and the Lounge of the tree read as one (C) | |
+| Critic A | The second tree's other hour: Present, the Lounge, sync, the World, the Mapper, Shootout | The forms of B1707 and improve-a | |
+
 Who meets a fault that is not in their own area writes to its owner, with the steps; a number is asked of the lead first. A fault that 1.90.3 has as well and
 that loses something or shows a person's own work wrong is told to the lead **at once**: kai's week runs on it from Monday.
 
